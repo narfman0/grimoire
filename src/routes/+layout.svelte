@@ -6,12 +6,14 @@
   import { api } from '$lib/client/api';
   import ConfirmHost from '$lib/components/ui/ConfirmHost.svelte';
   import DiceTray from '$lib/components/dice/DiceTray.svelte';
+  import FeedbackDialog from '$lib/components/FeedbackDialog.svelte';
   import { liveEncounterRound, roundFor } from '$lib/client/encounter-round';
   import type { LayoutData } from './$types';
   export let data: LayoutData;
 
   let loggingOut = false;
   let homebrewOpen = false;
+  let feedbackOpen = false;
 
   async function logout() {
     loggingOut = true;
@@ -87,6 +89,9 @@
             {/if}
           </div>
           {/if}
+          {#if data.feedbackEnabled}
+            <button class="text-xs hover:text-slate-200" on:click={() => (feedbackOpen = true)}>Feedback</button>
+          {/if}
           <a href="/me/change-password" class="font-mono text-xs hover:text-slate-200">{data.user.username}</a>
           <button
             class="rounded border border-slate-700 px-2 py-0.5 text-xs hover:text-slate-200 disabled:opacity-40"
@@ -120,6 +125,9 @@
     <slot />
   </main>
   <ConfirmHost />
+  {#if feedbackOpen}
+    <FeedbackDialog page={$page.url.pathname} on:close={() => (feedbackOpen = false)} />
+  {/if}
   <!-- Available to every role on every page: before this, TurnControls' bar
        was the only roller in the app and it was gated on DM + live encounter,
        so a player could not roll a d20 anywhere. Encounter context is read

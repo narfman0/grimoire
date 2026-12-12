@@ -20,3 +20,6 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Agent workflow scratch (agent.yml, triage.yml)
+.agent/

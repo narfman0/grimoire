@@ -1,0 +1,326 @@
+# The agent lane (docs/feedback-flow.md), after fullpod's: an open issue
+# labelled `agent` is fixed by one agent (FIX_MODEL), checked by this
+# workflow itself (gate.sh: check, test, build, e2e), and reviewed by a second
+# agent (REVIEW_MODEL). An approved fix with passing checks lands on `master`
+# and ci.yml is dispatched, whose deploy job ships it to production, unless
+# it touches a protected path (protected.sh: the schema, migrations, sign-in,
+# the deploy, dependencies). Then, after two rounds, or when the fixer gives
+# up, the issue gets `needs-owner` and the branch `agent/issue-N` is pushed
+# for a person. Every run ends with a comment on the issue.
+#
+# Triggers: the owner labelling an issue `agent`; triage.yml dispatching one
+# (a label added with the repository token starts no workflow); a daily net.
+#
+# The agents never hold a push credential: the checkout has none, `git push`,
+# `gh` and `fly` are denied to them, and everything that writes to GitHub is a
+# step here, from scripts copied out of the tree before the agent runs.
+# Secret: CLAUDE_CODE_OAUTH_TOKEN (the owner's subscription, `claude
+# setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN`).
+name: Agent
+
+on:
+  issues:
+    types: [labeled]
+  schedule:
+    - cron: "40 12 * * *"
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: "issue number (default: every open `agent` issue)"
+        required: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write # dispatch ci.yml
+  id-token: write # the Claude Code action
+
+env:
+  FIX_MODEL: claude-opus-5-5
+  REVIEW_MODEL: claude-fable-5-2
+
+jobs:
+  plan:
+    if: github.event_name != 'issues' || github.event.label.name == 'agent'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: The subscription token is set
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: '[ -n "$TOKEN" ] || { echo "::error::CLAUDE_CODE_OAUTH_TOKEN is not a repository secret (claude setup-token, then gh secret set)"; exit 1; }'
+      - id: plan
+        run: |
+          want="${{ github.event.issue.number || inputs.issue }}"
+          gh issue list --state open --label agent --limit 50 --json number,labels --jq '
+            [.[] | select([.labels[].name] | index("needs-owner") | not) | .number]' > queue.json
+          if [ -n "$want" ]; then
+            jq --argjson w "$want" 'map(select(. == $w))' queue.json > q && mv q queue.json
+          fi
+          matrix=$(jq -c '[.[] | {issue: .}]' queue.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "runs: $matrix" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  work:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]' && needs.plan.outputs.matrix != ''
+    name: issue ${{ matrix.issue }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: agent-${{ matrix.issue }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    # No token at the job level: the agents run in this job, so GH_TOKEN is
+    # only on the steps that write to GitHub.
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Taken before any agent runs: the gate and the landing are what this
+      # commit of master says, whatever the working tree says later.
+      - name: Keep the scripts and prompts
+        run: |
+          A="$RUNNER_TEMP/agent"
+          cp -r .github/agent "$A"
+          chmod +x "$A"/*.sh
+          echo "A=$A" >> "$GITHUB_ENV"
+
+      - name: Pick the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          n="${{ matrix.issue }}"
+          ok=$(gh issue view "$n" --json state,labels --jq '.state == "OPEN" and ([.labels[].name] | index("agent") != null) and ([.labels[].name] | index("needs-owner") == null)')
+          [ "$ok" = true ] || { echo "#$n is closed, unlabelled or waiting on the owner; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          echo "N=$n" >> "$GITHUB_ENV"
+          mkdir -p .agent
+          {
+            gh issue view "$n" --json number,title,labels,body \
+              --jq '"#\(.number) \(.title)\nlabels: \([.labels[].name] | join(", "))\n\n\(.body)"'
+            echo; echo "## Comments"
+            gh issue view "$n" --json comments \
+              --jq '.comments[] | "\n### \(.author.login), \(.createdAt)\n\n\(.body)"'
+          } > .agent/issue.md
+          grep -q "^#$n " .agent/issue.md || { echo "::error::could not read #$n"; exit 1; }
+          echo "Working #$n: $(gh issue view "$n" --json title --jq .title)" | tee -a "$GITHUB_STEP_SUMMARY"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "agent/issue-$n"
+
+      - uses: pnpm/action-setup@v6
+        if: env.N != ''
+        with:
+          version: latest
+      - uses: actions/setup-node@v7
+        if: env.N != ''
+        with:
+          node-version: 26
+          cache: pnpm
+      - if: env.N != ''
+        run: pnpm install --frozen-lockfile
+      - if: env.N != ''
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Prompts
+        id: prompts
+        if: env.N != ''
+        run: |
+          sub() { sed -e "s/{{N}}/$N/g" -e "s/{{ROUND}}/$2/g" "$A/$1"; }
+          sub fix.md 1 > "$A/fix-1.prompt"
+          { cat "$A/fix-1.prompt"; sub fix-again.md 2; } > "$A/fix-2.prompt"
+          sub review.md 1 > "$A/review.prompt"
+          for p in fix-1 fix-2 review; do
+            { echo "${p//-/_}<<PROMPT_EOF"; cat "$A/$p.prompt"; echo "PROMPT_EOF"; } >> "$GITHUB_OUTPUT"
+          done
+
+      # ---- round 1 ----
+      - name: Fix (round 1)
+        id: f1
+        if: env.N != ''
+        continue-on-error: true
+        timeout-minutes: 90
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: github-actions
+          prompt: ${{ steps.prompts.outputs.fix_1 }}
+          claude_args: |
+            --model ${{ env.FIX_MODEL }}
+            --max-turns 300
+            --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,TodoWrite"
+            --disallowedTools "Bash(git push:*),Bash(gh:*),Bash(fly:*),Bash(flyctl:*),WebFetch,WebSearch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger,PushNotification"
+      - name: Gate (round 1)
+        id: g1
+        if: env.N != ''
+        run: '"$A/gate.sh" "$N"'
+      - name: Context for the review (round 1)
+        if: env.N != '' && steps.g1.outputs.result != 'empty'
+        run: '"$A/context.sh"'
+      - name: Review (round 1)
+        if: env.N != '' && steps.g1.outputs.result != 'empty'
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: github-actions
+          prompt: ${{ steps.prompts.outputs.review }}
+          claude_args: |
+            --model ${{ env.REVIEW_MODEL }}
+            --max-turns 80
+            --allowedTools "Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*),Bash(wc:*)"
+      - name: Verdict (round 1)
+        id: d1
+        if: env.N != '' && steps.g1.outputs.result != 'empty'
+        run: '"$A/verdict.sh" 1 "${{ steps.g1.outputs.result }}"'
+
+      # ---- round 2: only when round 1 produced commits and did not pass ----
+      - name: Fix (round 2)
+        id: f2
+        if: env.N != '' && steps.g1.outputs.result != 'empty' && steps.d1.outputs.ok != 'true'
+        continue-on-error: true
+        timeout-minutes: 90
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: github-actions
+          prompt: ${{ steps.prompts.outputs.fix_2 }}
+          claude_args: |
+            --model ${{ env.FIX_MODEL }}
+            --max-turns 300
+            --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,TodoWrite"
+            --disallowedTools "Bash(git push:*),Bash(gh:*),Bash(fly:*),Bash(flyctl:*),WebFetch,WebSearch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger,PushNotification"
+      - name: Gate (round 2)
+        id: g2
+        if: steps.f2.outcome != 'skipped'
+        run: '"$A/gate.sh" "$N"'
+      - name: Context for the review (round 2)
+        if: steps.g2.outcome == 'success' && steps.g2.outputs.result != 'empty'
+        run: '"$A/context.sh"'
+      - name: Review (round 2)
+        if: steps.g2.outcome == 'success' && steps.g2.outputs.result != 'empty'
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allowed_bots: github-actions
+          prompt: ${{ steps.prompts.outputs.review }}
+          claude_args: |
+            --model ${{ env.REVIEW_MODEL }}
+            --max-turns 80
+            --allowedTools "Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(ls:*),Bash(wc:*)"
+      - name: Verdict (round 2)
+        id: d2
+        if: steps.g2.outcome == 'success' && steps.g2.outputs.result != 'empty'
+        run: '"$A/verdict.sh" 2 "${{ steps.g2.outputs.result }}"'
+
+      # ---- the outcome ----
+      - name: Protected paths
+        id: guard
+        if: env.N != '' && (steps.d1.outputs.ok == 'true' || steps.d2.outputs.ok == 'true')
+        run: |
+          if hits=$("$A/protected.sh"); then
+            echo "protected=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "protected=true" >> "$GITHUB_OUTPUT"
+            { echo "The approved fix touches paths that only land by the owner's hand:"; echo; echo "$hits" | sed 's/^/- `/; s/$/`/'; } > .agent/protected.md
+            cat .agent/protected.md | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Land
+        id: land
+        if: steps.guard.outputs.protected == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          "$A/land.sh" "$N"
+          # A push with the repository token starts no workflow; ci.yml's
+          # deploy job runs on a dispatch to master too.
+          gh workflow run ci.yml --ref master
+
+      - name: The fixer did not run
+        if: ${{ !cancelled() && (steps.f1.outcome == 'failure' && steps.g1.outputs.result == 'empty') }}
+        run: |
+          echo "::error::the fixer step failed without a commit; #$N is left as it was (see the Fix step's log)"
+          exit 1
+
+      - name: Tell the issue
+        if: ${{ !cancelled() && env.N != '' && !(steps.f1.outcome == 'failure' && steps.g1.outputs.result == 'empty') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LANDED: ${{ steps.land.outputs.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMPARE: ${{ github.server_url }}/${{ github.repository }}/compare/master...agent/issue-${{ env.N }}?expand=1
+        run: |
+          last=""
+          for f in .agent/review-1.md .agent/review-2.md; do if [ -f "$f" ]; then last="$f"; fi; done
+          body="$RUNNER_TEMP/comment.md"
+          {
+            if [ -n "$LANDED" ]; then
+              echo "**Landed on \`master\` in $LANDED** (fixer \`$FIX_MODEL\`, reviewer \`$REVIEW_MODEL\`). CI deploys it to production once check, e2e and the image build pass. [Run]($RUN)"
+            elif [ -f .agent/protected.md ]; then
+              echo "**Approved, not landed: needs the owner.** $(cat .agent/protected.md)"
+              echo
+              echo "The branch is \`agent/issue-$N\`: [open a PR]($COMPARE). [Run]($RUN)"
+            else
+              echo "**Not landed: needs the owner.** The fix did not pass the gate and review, or the fixer gave up (fixer \`$FIX_MODEL\`, reviewer \`$REVIEW_MODEL\`). Any work so far is on the branch \`agent/issue-$N\`. Remove \`needs-owner\` to put it back in the queue. [Run]($RUN)"
+            fi
+            echo
+            echo "<details><summary>The fixer's report</summary>"; echo
+            cat .agent/report.md 2>/dev/null || echo "(no report written)"
+            echo; echo "</details>"
+            if [ -n "$last" ]; then
+              echo; echo "<details><summary>The review</summary>"; echo
+              cat "$last"
+              echo; echo "</details>"
+            fi
+            if [ -z "$LANDED" ]; then
+              for f in .agent/land.log .agent/gate.log; do
+                [ -s "$f" ] || continue
+                echo; echo "<details><summary>$(basename "$f") (tail)</summary>"; echo; echo '```'
+                tail -40 "$f"
+                echo '```'; echo "</details>"
+              done
+            fi
+          } > "$body"
+          gh issue comment "$N" --body-file "$body"
+          if [ -n "$LANDED" ] && [ "$(gh issue view "$N" --json state --jq .state)" = OPEN ]; then
+            gh issue close "$N" --reason completed
+          fi
+
+      - name: Hand it to the owner
+        if: ${{ !cancelled() && env.N != '' && steps.land.outputs.sha == '' && !(steps.f1.outcome == 'failure' && steps.g1.outputs.result == 'empty') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue edit "$N" --add-label needs-owner
+          if [ "$(git rev-list --count origin/master..HEAD)" != 0 ]; then
+            git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/agent/issue-$N"
+          fi
+          echo "::warning::#$N needs the owner"
+
+      - name: The run's files
+        if: always() && env.N != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-${{ env.N }}
+          path: .agent/
+          include-hidden-files: true
+          if-no-files-found: ignore
