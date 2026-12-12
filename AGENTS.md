@@ -40,6 +40,15 @@ migration integrity + populated-data migration rehearsal), `pnpm test`
 (vitest, per-worker in-memory DBs), `pnpm build`, and `pnpm test:e2e`
 (Playwright two-client smoke — runs in CI as a non-blocking job).
 
+## Feedback and agent fixes
+
+Player feedback becomes GitHub issues; `triage.yml` labels them and
+`agent.yml` fixes issues labelled `agent`, landing approved fixes on
+`master` (docs/feedback-flow.md). When you are that agent, the prompt in
+`.github/agent/` is your brief on top of this file. Labels: `feedback`,
+`triaged`, `agent`, `needs-owner`, `idea`. Never edit `.github/agent/` or the
+workflows from inside an agent run.
+
 ## Commit message format
 
 [Conventional Commits](https://www.conventionalcommits.org/) prefixes, lowercase, no scope unless it clarifies:
