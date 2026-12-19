@@ -327,3 +327,57 @@ quiet window, not a parallel fleet.
 HP/slots/conditions, the standalone sheet still works, migration rehearsed on
 a prod copy with row-count + spot-value assertions, and the two-browser e2e
 gains a cross-campaign isolation test.
+
+---
+
+## WS6 — Feedback loop: in-app reports, party-editable packs, agent fixes run from srv
+
+Added 2026-12-19. Full plan, decisions and rollout:
+[`docs/ws6-feedback-loop-plan.md`](docs/ws6-feedback-loop-plan.md).
+
+**Todos.**
+
+- [ ] **6.1 Feedback mechanism in grimoire, like fullpod's.** A header
+  button files the report as a GitHub issue.
+- [ ] **6.2 Open grimoire-packs on GitHub** so the party can update their
+  own content.
+- [ ] **6.3 Reports are triaged and fixed by agents automatically, driven
+  from a service on srv** (an "Actions"-like runner) rather than
+  GitHub-hosted Actions.
+
+**Goal.** A player reports a problem or edits their own content, and it
+reaches prod without the owner unless a person is really needed.
+
+**Current state** (2026-12-19). PR #32 (`feat/feedback-flow`) already has
+6.1 and a GitHub-Actions version of 6.3, unmerged and inert (no secrets
+set). It prints the page path, which carries campaign codes and watch
+tokens, into a public issue. grimoire-packs exists only as a bare repo on
+srv; it holds content that is not openly licensed, a history that predates
+the move of script credentials to `.env`, and the party's sheet PDFs. Prod
+content is pushed by hand with `push-to-prod.py`.
+
+**Plan.**
+
+1. **[B]+[C] Ship the button.** Land PR #32's app half with the path leak
+   fixed (send the route id, not the pathname); drop its two workflows, keep
+   `.github/agent/`. Owner sets `GITHUB_FEEDBACK_TOKEN` on Fly.
+2. **Packs to a private GitHub repo.** Owner changes the prod login the
+   pack scripts use first. Party as collaborators, `owners.json` mapping each player to their
+   paths, `master` protected, a short CONTRIBUTING for players.
+3. **srv runner, app lane.** A poller under `/media/data/other/agent-runner/`
+   (cron + flock, one job at a time) that runs triage → fix → gate → review
+   → land from the `.github/agent/` prompts and scripts. Each step is its own
+   container with only the secret it needs and no LAN route. Rolled out dry
+   run → triage → fix without landing → landing.
+4. **srv runner, packs lane.** Check party PRs with `master`'s validators
+   (the PR is data, never executed), merge own-path PRs that pass, run
+   `push-to-prod.py` when packs `master` moves, and let the fixer change
+   pack data when triage says the bug is content.
+
+**Parallelization.** Step 1 stands alone. Steps 2 and 3 are independent;
+step 4 needs both.
+
+**Done when** a report filed from a sheet is fixed in prod and its issue
+closed with no owner action; a player's edit to their own file reaches prod
+after the checks pass; protected changes reach the owner as one Matrix
+message; and no agent runs on a GitHub-hosted or LAN-exposed runner.
