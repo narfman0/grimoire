@@ -74,7 +74,7 @@ import type {
   TriggerGrant,
   ValidationIssue
 } from './types';
-import { ABILITIES, KNOWN_TRIGGER_EVENTS } from './types';
+import { ABILITIES, CUSTOM_INVENTORY_KIND, KNOWN_TRIGGER_EVENTS } from './types';
 import { coerceRandomTable, validateRandomTable } from './random-tables';
 import {
   coerceSpellModifier,
@@ -926,6 +926,8 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   for (let slotIndex = 0; slotIndex < character.inventory.length; slotIndex++) {
     const slot = character.inventory[slotIndex];
     if (!slot.equipped) continue;
+    // Free-text items have no content row — nothing to resolve or warn on.
+    if (slot.contentKind === CUSTOM_INVENTORY_KIND) continue;
     refs.push({
       ref: { kind: slot.contentKind, slug: slot.contentSlug, version: slot.version },
       sourceKind: 'item',

@@ -18,7 +18,7 @@ import { describe, it, expect } from 'vitest';
 import { derive } from '../derive';
 import type { CharacterDocument, ContentLookup, ContentRow } from '../types';
 
-const ROWS: ContentRow[] = [
+const RAW_ROWS: Array<Omit<ContentRow, 'source'>> = [
   {
     kind: 'class',
     slug: 'wizard',
@@ -141,6 +141,7 @@ const ROWS: ContentRow[] = [
   }
 ];
 
+const ROWS: ContentRow[] = RAW_ROWS.map((r) => ({ ...r, source: 'test' }));
 const MAP = new Map(ROWS.map((r) => [`${r.kind}/${r.slug}`, r]));
 const lookup: ContentLookup = (ref) => MAP.get(`${ref.kind}/${ref.slug}`);
 
@@ -243,5 +244,20 @@ describe('modifierFromChoice picks recorded in the feature-pick shape', () => {
     );
     const ids = d.toggles.map((t) => t.id).sort();
     expect(ids).toEqual(['adept-extended-spell', 'adept-twinned-spell']);
+  });
+});
+
+describe('custom (free-text) inventory slots', () => {
+  it('are skipped by derive with no content-missing warning, even when equipped', () => {
+    const d = derive(
+      wizard(11, {
+        inventory: [
+          { contentKind: 'custom', contentSlug: 'scrolls', name: 'scrolls', equipped: true, attuned: false },
+          { contentKind: 'custom', contentSlug: 'lucky-coin', name: 'Lucky coin', equipped: false, attuned: false, quantity: 3 }
+        ]
+      }),
+      lookup
+    );
+    expect(d.validations.filter((v) => v.code === 'content-missing')).toEqual([]);
   });
 });

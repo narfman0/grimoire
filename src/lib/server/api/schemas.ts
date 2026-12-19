@@ -162,8 +162,16 @@ const InventorySlotSchema = z.object({
         label: z.string().optional()
       })
     )
-    .optional()
+    .optional(),
+  /** Stack size (default 1). Mirrors InventorySlot.quantity. */
+  quantity: z.number().int().nonnegative().optional(),
+  /** Display-name override; the only name a `custom` slot has. */
+  name: z.string().max(200).optional(),
+  /** Per-unit weight override in lb (else the item row's data.weight). */
+  weight: z.number().nonnegative().optional()
 });
+
+const DetailText = z.string().max(20000).optional();
 
 export const CharacterDocument = z
   .object({
@@ -296,7 +304,46 @@ export const CharacterDocument = z
       .optional(),
     /** Portrait image URL — either a pre-generated gallery path (/portraits/*)
      *  or an uploaded portrait served via /api/portraits/[id]. */
-    portrait: z.string().url().or(z.string().startsWith('/')).optional()
+    portrait: z.string().url().or(z.string().startsWith('/')).optional(),
+    /** Advancement mode — the header's EXPERIENCE POINTS box. */
+    advancement: z
+      .object({
+        mode: z.enum(['milestone', 'xp']),
+        xp: z.number().int().nonnegative().optional()
+      })
+      .optional(),
+    heroicInspiration: z.boolean().optional(),
+    currency: z
+      .object({
+        cp: z.number().int().nonnegative().optional(),
+        sp: z.number().int().nonnegative().optional(),
+        ep: z.number().int().nonnegative().optional(),
+        gp: z.number().int().nonnegative().optional(),
+        pp: z.number().int().nonnegative().optional()
+      })
+      .optional(),
+    /** Free-text character details (appearance, backstory, personality…). */
+    details: z
+      .object({
+        gender: DetailText,
+        age: DetailText,
+        size: DetailText,
+        height: DetailText,
+        weight: DetailText,
+        faith: DetailText,
+        skin: DetailText,
+        eyes: DetailText,
+        hair: DetailText,
+        appearance: DetailText,
+        backstory: DetailText,
+        personalityTraits: DetailText,
+        ideals: DetailText,
+        bonds: DetailText,
+        flaws: DetailText,
+        alliesAndOrganizations: DetailText,
+        additionalNotes: DetailText
+      })
+      .optional()
   })
   .openapi('CharacterDocument');
 

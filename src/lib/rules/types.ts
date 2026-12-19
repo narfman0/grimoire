@@ -57,6 +57,40 @@ export interface InventorySlot {
    *  `attackBonus` when recorded (else the wearer's own numbers).
    *  Per-inventory-slot state, like `choices`. */
   stored?: StoredSpell[];
+  /** Stack size; absent means 1. */
+  quantity?: number;
+  /** Display-name override ("Scroll of chain lightning [copying to
+   *  spellbook]"). For `contentKind: 'custom'` slots it is the only name. */
+  name?: string;
+  /** Per-unit weight override in lb (players can zero a weight); else the
+   *  item row's `data.weight`. */
+  weight?: number;
+}
+
+/** `InventorySlot.contentKind` for free-text items with no content row —
+ *  derive() and every inventory consumer skip the lookup for these. */
+export const CUSTOM_INVENTORY_KIND = 'custom';
+
+/** Free-text character details (the D&D Beyond "Characteristics" and
+ *  "Notes" page). All optional, all display-only. */
+export interface CharacterDetails {
+  gender?: string;
+  age?: string;
+  size?: string;
+  height?: string;
+  weight?: string;
+  faith?: string;
+  skin?: string;
+  eyes?: string;
+  hair?: string;
+  appearance?: string;
+  backstory?: string;
+  personalityTraits?: string;
+  ideals?: string;
+  bonds?: string;
+  flaws?: string;
+  alliesAndOrganizations?: string;
+  additionalNotes?: string;
 }
 
 /** One spell held inside a spell-storage item (see InventorySlot.stored). */
@@ -164,6 +198,13 @@ export interface CharacterDocument {
   /** Portrait image URL — pre-generated gallery path (/portraits/*) or
    *  uploaded portrait served via /api/portraits/[id]. */
   portrait?: string;
+  /** Header EXPERIENCE POINTS: milestone advancement or an XP total. */
+  advancement?: { mode: 'milestone' | 'xp'; xp?: number };
+  /** Heroic Inspiration (2024 rules) — a player toggle. */
+  heroicInspiration?: boolean;
+  /** Coin purse. */
+  currency?: { cp?: number; sp?: number; ep?: number; gp?: number; pp?: number };
+  details?: CharacterDetails;
   /** Currently-active polymorph form. Null/absent when in base form. The
    *  slug references a content row of kind 'monster' (the form's
    *  statblock). When present, derive() resolves the form via the

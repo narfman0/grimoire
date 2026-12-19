@@ -163,7 +163,12 @@ function partyMember(c: LoadedCharacter): DashboardPartyMember {
       .sort((a, b) => a.level - b.level),
     resources,
     inventory: (Array.isArray(doc.inventory) ? doc.inventory : []).map((slot) => ({
-      name: nameOf(slot.contentKind, slot.contentSlug, slot.authorUserId),
+      name:
+        typeof slot.name === 'string' && slot.name
+          ? slot.name
+          : slot.contentKind === 'custom'
+            ? slot.contentSlug
+            : nameOf(slot.contentKind, slot.contentSlug, slot.authorUserId),
       equipped: !!slot.equipped,
       attuned: !!slot.attuned,
       charges: typeof slot.charges === 'number' ? slot.charges : null

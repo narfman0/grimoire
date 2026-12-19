@@ -261,6 +261,61 @@ describe('PATCH /api/characters/[id]', () => {
     expect(reBody.document.inventory).toEqual(docIn.inventory);
   });
 
+  it('round-trips the sheet-parity fields (advancement, inspiration, currency, details, slot extras)', async () => {
+    const { owner, characterId } = await fixture(db);
+    const docIn = {
+      ...minDoc(characterId),
+      advancement: { mode: 'xp' as const, xp: 6500 },
+      heroicInspiration: true,
+      currency: { cp: 0, sp: 7, ep: 0, gp: 198, pp: 14 },
+      details: {
+        gender: 'M',
+        age: '120',
+        size: 'Medium',
+        height: "5'2\"",
+        weight: '400 lb',
+        faith: 'none',
+        skin: 'green',
+        eyes: 'black',
+        hair: 'none',
+        appearance: 'shell',
+        backstory: 'line one\nline two',
+        personalityTraits: 'curious',
+        ideals: 'knowledge',
+        bonds: 'a lost friend',
+        flaws: 'obsessive',
+        alliesAndOrganizations: '=== Organizations ===\nThe library',
+        additionalNotes: 'notes'
+      },
+      inventory: [
+        {
+          contentKind: 'item',
+          contentSlug: 'rations',
+          version: 1,
+          equipped: false,
+          attuned: false,
+          quantity: 10,
+          name: 'Rations (1 day)',
+          weight: 0
+        },
+        // Free-text slot: no content row, no version.
+        { contentKind: 'custom', contentSlug: 'scrolls', name: 'scrolls', equipped: false, attuned: false }
+      ]
+    };
+    const res = await PATCH(
+      makeEvent({ user: ownerOf(owner), params: { id: characterId }, body: { document: docIn } })
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    for (const key of ['advancement', 'heroicInspiration', 'currency', 'details', 'inventory'] as const) {
+      expect(body.document[key]).toEqual(docIn[key]);
+    }
+    const reread = await GET(makeEvent({ user: ownerOf(owner), params: { id: characterId } }));
+    const reBody = await reread.json();
+    expect(reBody.document.details).toEqual(docIn.details);
+    expect(reBody.document.inventory).toEqual(docIn.inventory);
+  });
+
   it('rewrites document.id to match the row id (no spoofing)', async () => {
     const { owner, characterId } = await fixture(db);
     const docIn = { ...minDoc('imposter-id') };
