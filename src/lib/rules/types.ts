@@ -1347,6 +1347,12 @@ export interface Resource {
   appliesCondition?: string;
   /** Description prose shown on hover in the UI. */
   description?: string;
+  /** Action-economy cost of using the pool's source (the activity /
+   *  activation's authored `cost`: 'action', 'bonus', 'reaction',
+   *  'special', …). Lets the sheet bucket a use-counted feature under
+   *  Actions / Bonus Actions / Reactions. Absent when the source didn't
+   *  author one (item charge pools, granted pool bumps). */
+  cost?: unknown;
 }
 
 /** Per-class spendable pool (Bardic Inspiration, Ki / Focus, Sorcery Points,
