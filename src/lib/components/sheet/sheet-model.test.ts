@@ -9,6 +9,9 @@ import {
   fmtWeight,
   headerInfo,
   inventoryRows,
+  spellDurationLabels,
+  spellTable,
+  spellTimeLabel,
   totalCarriedWeight
 } from './sheet-model';
 
@@ -80,5 +83,84 @@ describe('sheet-model (Ray)', () => {
     expect(adept.badges).toContain('Sorcery Points (Metamagic Adept): 2 / Long Rest');
     const expert = feats.entries.find((e) => e.key.startsWith('feat:skill-expert'))!;
     expect(expert.choices).toEqual(['+1 INT', 'Skill: Acrobatics', 'Expertise: Arcana']);
+  });
+
+  it('spell table: groups, slots, columns and item spells', () => {
+    const groups = spellTable(ray.CHARACTER, derived, lookup);
+    expect(groups.map((g) => g.label)).toEqual([
+      'Cantrips (At Will)',
+      '1st Level',
+      '2nd Level',
+      '3rd Level',
+      '4th Level',
+      '5th Level',
+      '6th Level'
+    ]);
+    expect(groups.map((g) => g.slots?.max ?? null)).toEqual([null, 4, 3, 3, 3, 2, 1]);
+    const all = groups.flatMap((g) => g.rows);
+    // 34 known spells + Driftglobe's Light and Daylight.
+    expect(all).toHaveLength(36);
+
+    const fireBolt = all.find((r) => r.slug === 'fire-bolt')!;
+    expect(fireBolt).toMatchObject({
+      source: 'Wizard',
+      saveAtk: '+9',
+      time: '1A',
+      range: '120 ft.',
+      components: 'V,S',
+      duration: 'Instantaneous',
+      notes: 'V/S',
+      prepared: null
+    });
+    const web = all.find((r) => r.slug === 'web')!;
+    expect(web).toMatchObject({
+      saveAtk: 'DEX 17',
+      range: '60 ft./20 ft. Cube',
+      components: 'V,S,M',
+      duration: 'Concentration, up to 1 hour',
+      notes: 'D: 1h, 20 ft. Cube, V/S/M',
+      prepared: true
+    });
+    const steed = all.find((r) => r.slug === 'phantom-steed')!;
+    expect(steed).toMatchObject({ ritual: true, time: '11m' });
+
+    const itemSpells = all.filter((r) => r.source === 'Driftglobe');
+    expect(itemSpells.map((r) => [r.name, r.level])).toEqual([
+      ['Light', 0],
+      ['Daylight', 3]
+    ]);
+    expect(itemSpells[1].notes.startsWith('1 Charge')).toBe(true);
+    // Consumable scrolls stay out of the list.
+    const scrolls = spellTable(
+      {
+        ...ray.CHARACTER,
+        inventory: [{ contentKind: 'item', contentSlug: 'scroll', equipped: false, attuned: false }]
+      },
+      derived,
+      (ref) =>
+        ref.kind === 'item'
+          ? {
+              kind: 'item',
+              slug: 'scroll',
+              version: 1,
+              source: 'test',
+              name: 'Scroll',
+              data: { itemType: 'scroll', activities: [{ id: 'c', type: 'cast-spell', spell: { slug: 'fire-bolt' } }] }
+            }
+          : lookup(ref)
+    ).flatMap((g) => g.rows);
+    expect(scrolls.filter((r) => r.source === 'Scroll')).toEqual([]);
+  });
+
+  it('spell formatting helpers', () => {
+    expect(spellTimeLabel('action', true)).toBe('1A + 10m');
+    expect(spellTimeLabel('bonus action', false)).toBe('1BA');
+    expect(spellTimeLabel('reaction', false)).toBe('1R');
+    expect(spellTimeLabel('10 minutes', false)).toBe('10m');
+    expect(spellDurationLabels('1 round', false)).toEqual({ full: '1 round', short: '1Rnd' });
+    expect(spellDurationLabels('concentration, up to 10 minutes', false)).toEqual({
+      full: 'Concentration, up to 10 minutes',
+      short: '10m'
+    });
   });
 });

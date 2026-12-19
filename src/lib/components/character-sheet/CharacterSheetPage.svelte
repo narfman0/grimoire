@@ -21,11 +21,13 @@
     fmtWeight,
     headerInfo,
     inventoryRows,
+    spellTable,
     totalCarriedWeight,
     type Coin
   } from '$lib/components/sheet/sheet-model';
   import InventorySummary from '$lib/components/sheet/InventorySummary.svelte';
   import CharacterDetails, { type DetailsPatch } from '$lib/components/sheet/CharacterDetails.svelte';
+  import SpellListTable from '$lib/components/sheet/SpellListTable.svelte';
   import FeaturesTraits from '$lib/components/sheet/FeaturesTraits.svelte';
   import { confirmDialog } from '$lib/components/ui/confirm';
   import {
@@ -3088,8 +3090,8 @@
     </section>
   {/if}
 
-  <!-- Spellcasting: header + slots -->
-  {#if spellSlotRows.length > 0}
+  <!-- Spellcasting: header + slots + the spell list -->
+  {#if spellSlotRows.length > 0 || charDoc.spells.known.length > 0}
     <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
       <h2 class="mb-2 text-sm font-semibold text-slate-200">Spellcasting</h2>
       {#if derived.stats.spellcastingAbility}
@@ -3108,6 +3110,17 @@
         on:use={(e) => spendSlot(e.detail)}
         on:restore={(e) => restoreSlot(e.detail)}
       />
+      <div class="mt-4 border-t border-slate-800 pt-3">
+        <SpellListTable
+          groups={spellTable(charDoc, derived, contentLookup)}
+          className={header?.classes.find((c) => contentLookup({ kind: 'class', slug: c.slug })?.data.spellcasting)?.name ?? header?.classes[0]?.name ?? ''}
+          ability={derived.stats.spellcastingAbility}
+          saveDC={derived.stats.spellSaveDC}
+          attackBonus={derived.stats.spellAttackBonus}
+          {busy}
+          onTogglePrepared={(slug, on) => togglePrepared(slug, on)}
+        />
+      </div>
     </section>
   {/if}
 

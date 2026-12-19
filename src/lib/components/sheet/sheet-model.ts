@@ -852,3 +852,242 @@ export function featuresAndTraits(
   });
   return sections;
 }
+
+// ---------------------------------------------------------------------------
+// Spell list
+// ---------------------------------------------------------------------------
+
+/** Casting time → "1A", "1BA", "1R", "10m", "1h"; rituals add the 10
+ *  minute ritual tail ("1A + 10m", 1 minute → "11m") like D&D Beyond. */
+export function spellTimeLabel(castingTime: unknown, ritual: boolean): string {
+  const raw = typeof castingTime === 'string' ? castingTime.trim().toLowerCase() : '';
+  let base = '';
+  let minutes: number | null = null;
+  if (raw === 'action' || raw === '1 action') base = '1A';
+  else if (/^(1 )?bonus([\s_-]?action)?$/.test(raw)) base = '1BA';
+  else if (/^(1 )?reaction/.test(raw)) base = '1R';
+  else {
+    const m = raw.match(/^(\d+)\s*(minute|min|hour|hr|h|m)s?\b/);
+    if (m) {
+      const n = Number(m[1]);
+      if (m[2].startsWith('h')) base = `${n}h`;
+      else {
+        minutes = n;
+        base = `${n}m`;
+      }
+    } else base = raw ? raw : '--';
+  }
+  if (!ritual) return base;
+  if (minutes != null) return `${minutes + 10}m`;
+  return `${base} + 10m`;
+}
+
+/** Area from the first activity's `target` ("20 ft. Cube"). */
+export function spellAreaLabel(target: unknown): string {
+  if (!target || typeof target !== 'object') return '';
+  const t = target as { affects?: string; shape?: string; size?: number; radius?: number; length?: number };
+  if (t.affects !== 'area' || !t.shape) return '';
+  const size = t.size ?? t.radius ?? t.length;
+  const shape = t.shape === 'radius' ? 'Sphere' : titleCase(t.shape);
+  return size ? `${size} ft. ${shape}` : shape;
+}
+
+export function spellRangeLabel(range: unknown): string {
+  if (typeof range === 'string') return titleCase(range);
+  if (!range || typeof range !== 'object') return '--';
+  const r = range as { value?: number; units?: string };
+  const units = (r.units ?? '').toLowerCase();
+  if (units === 'touch') return 'Touch';
+  if (units === 'self') return 'Self';
+  if (units === 'sight') return 'Sight';
+  if (units === 'unlimited') return 'Unlimited';
+  if (units === 'ft' || units === 'feet') return `${r.value ?? 0} ft.`;
+  if (units === 'mi' || units === 'mile' || units === 'miles') return `${r.value ?? 0} mi.`;
+  if (units) return units[0].toUpperCase() + units.slice(1);
+  return r.value != null ? `${r.value} ft.` : '--';
+}
+
+/** Duration text with the concentration prefix ("Concentration, up to 1
+ *  minute"), plus the compact form used in Notes ("1m"). */
+export function spellDurationLabels(
+  duration: unknown,
+  concentration: boolean
+): { full: string; short: string | null } {
+  let text = '';
+  if (typeof duration === 'string') text = duration.trim();
+  else if (duration && typeof duration === 'object') {
+    const d = duration as { value?: number; units?: string; concentration?: boolean };
+    if (d.concentration) concentration = true;
+    text = d.units ? `${d.value ?? 1} ${d.units}${(d.value ?? 1) === 1 ? '' : 's'}` : '';
+  }
+  text = text.replace(/^concentration,?\s*(up to\s*)?/i, () => {
+    concentration = true;
+    return '';
+  });
+  const lower = text.toLowerCase();
+  const base = text ? text[0].toUpperCase() + text.slice(1) : '--';
+  const full = concentration ? `Concentration, up to ${lower}` : base;
+  if (!text || lower.startsWith('instant')) return { full, short: null };
+  const m = lower.match(/^(\d+)\s*(round|minute|hour|day)s?/);
+  const short = m ? `${m[1]}${{ round: 'Rnd', minute: 'm', hour: 'h', day: 'd' }[m[2] as 'round']}` : text;
+  return { full, short };
+}
+
+export interface SpellRow {
+  key: string;
+  slug: string;
+  level: number;
+  name: string;
+  ritual: boolean;
+  /** Class name or granting item name. */
+  source: string;
+  /** null = not preparable from this list (cantrips, item spells). */
+  prepared: boolean | null;
+  saveAtk: string;
+  time: string;
+  range: string;
+  components: string;
+  duration: string;
+  book: string;
+  notes: string;
+}
+
+export interface SpellLevelGroup {
+  level: number;
+  label: string;
+  slots: { max: number; used: number } | null;
+  rows: SpellRow[];
+}
+
+const ORDINAL = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+
+interface SpellDerived {
+  stats: {
+    spellSaveDC: number | null;
+    spellAttackBonus: number | null;
+    spellSlots: Record<number, { max: number; used: number }>;
+  };
+  resources: ResourceLike[];
+}
+
+function spellRowFrom(
+  key: string,
+  slug: string,
+  lookup: ContentLookup,
+  derived: SpellDerived,
+  opts: { source: string; prepared: boolean | null; chargeNote?: string; authorUserId?: string | null }
+): SpellRow | null {
+  const row = lookup({ kind: 'spell', slug, authorUserId: opts.authorUserId ?? undefined });
+  const data = (row?.data ?? {}) as Record<string, unknown>;
+  const level = typeof data.level === 'number' ? data.level : 0;
+  const ritual = data.ritual === true;
+  const act = (Array.isArray(data.activities) ? data.activities[0] : undefined) as
+    | { attack?: unknown; save?: { ability?: string }; target?: unknown; type?: string }
+    | undefined;
+  let saveAtk = '--';
+  if (act?.attack && derived.stats.spellAttackBonus != null) saveAtk = fmtMod(derived.stats.spellAttackBonus);
+  else if (act?.save?.ability && derived.stats.spellSaveDC != null)
+    saveAtk = `${abilityAbbr(act.save.ability)} ${derived.stats.spellSaveDC}`;
+  const area = spellAreaLabel(act?.target);
+  const range = spellRangeLabel(data.range);
+  const letters = spellComponentLetters(data.components);
+  const dur = spellDurationLabels(data.duration, data.concentration === true);
+  const notes = [
+    opts.chargeNote,
+    dur.short ? `D: ${dur.short}` : null,
+    area || null,
+    letters.length ? letters.join('/') : null
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return {
+    key,
+    slug,
+    level,
+    name: row?.name ?? titleCase(slug),
+    ritual,
+    source: opts.source,
+    prepared: opts.prepared,
+    saveAtk,
+    time: spellTimeLabel(data.castingTime, ritual),
+    range: area ? `${range}/${area}` : range,
+    components: letters.join(','),
+    duration: dur.full,
+    book: sourceLabel(row?.source),
+    notes
+  };
+}
+
+/** The spell list grouped Cantrips / 1st … 9th like the PDF: known
+ *  spells (prep toggle, class as source) plus spells cast from items in
+ *  the inventory (item name as source, charge state in Notes). Mechanical
+ *  fields only. */
+export function spellTable(
+  doc: CharacterDocument,
+  derived: SpellDerived,
+  lookup: ContentLookup
+): SpellLevelGroup[] {
+  const casterClass =
+    doc.classes.find((c) => lookup({ kind: 'class', slug: c.slug })?.data.spellcasting) ?? doc.classes[0];
+  const className = casterClass ? rowName(lookup, 'class', casterClass.slug) : 'Known';
+  const prepared = new Set(doc.spells.prepared);
+  const rows: SpellRow[] = [];
+  for (const ref of doc.spells.known) {
+    const r = spellRowFrom(`known:${ref.slug}:${ref.authorUserId ?? ''}`, ref.slug, lookup, derived, {
+      source: className,
+      prepared: null,
+      authorUserId: ref.authorUserId
+    });
+    if (!r) continue;
+    r.prepared = r.level === 0 ? null : prepared.has(ref.slug);
+    rows.push(r);
+  }
+  // Item-granted casts (Driftglobe → Light, Daylight). Attunement items
+  // only count while attuned, mirroring derive()'s attunement gate.
+  const seenItems = new Set<string>();
+  doc.inventory.forEach((slot) => {
+    if (slot.contentKind === 'custom' || seenItems.has(slot.contentSlug)) return;
+    const item = lookup({ kind: slot.contentKind, slug: slot.contentSlug, authorUserId: slot.authorUserId ?? undefined });
+    if (!item) return;
+    if (item.data.requiresAttunement && !slot.attuned) return;
+    // Single-use consumables (spell scrolls, potions) aren't part of the
+    // castable list — D&D Beyond leaves them in Equipment only.
+    const itemType = String(item.data.itemType ?? item.data.category ?? '').toLowerCase();
+    if (itemType === 'scroll' || itemType === 'potion') return;
+    seenItems.add(slot.contentSlug);
+    const acts = Array.isArray(item.data.activities) ? (item.data.activities as Array<Record<string, unknown>>) : [];
+    for (const act of acts) {
+      if (act.type !== 'cast-spell') continue;
+      const spell = act.spell as { slug?: string } | undefined;
+      if (!spell?.slug) continue;
+      const uses = act.uses as { max?: unknown; per?: string } | undefined;
+      let chargeNote: string | undefined;
+      if (typeof uses?.max === 'number') {
+        const id = `item/${slot.contentSlug}/${act.id as string}`;
+        const pool = derived.resources.find((r) => r.id === id);
+        const used = pool?.used ?? Math.min(uses.max, doc.resourcesSpent?.[id] ?? 0);
+        chargeNote = `${uses.max} Charge${uses.max === 1 ? '' : 's'}${used >= uses.max ? ' (Used)' : used > 0 ? ` (${used} used)` : ''}`;
+      }
+      const r = spellRowFrom(`item:${slot.contentSlug}:${act.id as string}`, spell.slug, lookup, derived, {
+        source: item.name,
+        prepared: null,
+        chargeNote
+      });
+      if (r) rows.push(r);
+    }
+  });
+
+  const groups: SpellLevelGroup[] = [];
+  for (let level = 0; level <= 9; level++) {
+    const at = rows.filter((r) => r.level === level);
+    const slots = level > 0 ? (derived.stats.spellSlots[level] ?? null) : null;
+    if (at.length === 0 && !(slots && slots.max > 0)) continue;
+    groups.push({
+      level,
+      label: level === 0 ? 'Cantrips (At Will)' : `${ORDINAL[level]} Level`,
+      slots: slots && slots.max > 0 ? slots : null,
+      rows: at
+    });
+  }
+  return groups;
+}
