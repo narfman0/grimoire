@@ -15,7 +15,16 @@
   import ResourcesPanel from '$lib/components/ResourcesPanel.svelte';
   import SpellcastingSummary from '$lib/components/SpellcastingSummary.svelte';
   import IdentityLine, { type IdentityEntry } from '$lib/components/IdentityLine.svelte';
-  import { featuresAndTraits, headerInfo } from '$lib/components/sheet/sheet-model';
+  import {
+    carryingCapacity,
+    featuresAndTraits,
+    fmtWeight,
+    headerInfo,
+    inventoryRows,
+    totalCarriedWeight,
+    type Coin
+  } from '$lib/components/sheet/sheet-model';
+  import InventorySummary from '$lib/components/sheet/InventorySummary.svelte';
   import FeaturesTraits from '$lib/components/sheet/FeaturesTraits.svelte';
   import { confirmDialog } from '$lib/components/ui/confirm';
   import {
@@ -1719,6 +1728,66 @@
       }
     }
     return { armorType, shield };
+  }
+
+  $: invRows = charDoc ? inventoryRows(charDoc, contentLookup) : [];
+  $: carry = carryingCapacity(derived?.stats.abilities.str.score ?? 10, derived?.stats.size);
+  /** Index of the row whose display name is being edited inline. */
+  let renamingIndex: number | null = null;
+  let renameDraft = '';
+
+  async function setQuantity(index: number, raw: number) {
+    const q = Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 1;
+    await patchDocument((d) => {
+      const s = d.inventory[index];
+      if (!s) return;
+      if (q === 1) delete s.quantity;
+      else s.quantity = q;
+    });
+  }
+
+  function startRename(index: number) {
+    renamingIndex = index;
+    renameDraft = invRows[index]?.name ?? '';
+  }
+
+  async function commitRename(index: number) {
+    const name = renameDraft.trim();
+    renamingIndex = null;
+    await patchDocument((d) => {
+      const s = d.inventory[index];
+      if (!s) return;
+      if (s.contentKind === 'custom') {
+        if (name) s.name = name; // a custom slot always keeps a name
+        return;
+      }
+      if (name) s.name = name;
+      else delete s.name;
+    });
+  }
+
+  async function addCustomItem(item: { name: string; quantity: number; weight: number | null }) {
+    await patchDocument((d) => {
+      d.inventory.push({
+        contentKind: 'custom',
+        contentSlug: item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item',
+        name: item.name,
+        equipped: false,
+        attuned: false,
+        ...(item.quantity !== 1 ? { quantity: item.quantity } : {}),
+        ...(item.weight != null ? { weight: item.weight } : {})
+      });
+    });
+  }
+
+  async function setCurrency(coin: Coin, value: number) {
+    await patchDocument((d) => {
+      d.currency = { ...(d.currency ?? {}), [coin]: value };
+    });
+  }
+
+  function numberValue(e: Event): number {
+    return Number((e.currentTarget as HTMLInputElement).value);
   }
 
   async function removeInventoryItem(index: number) {
@@ -3729,18 +3798,49 @@
   {/if}
 
   <!-- Inventory -->
-  <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-    <h2 class="mb-3 text-sm font-semibold text-slate-200">Inventory</h2>
+  <section id="sheet-inventory" class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4" aria-label="Equipment">
+    <h2 class="mb-3 text-sm font-semibold text-slate-200">Equipment</h2>
+
+    <InventorySummary
+      currency={charDoc.currency ?? {}}
+      weightCarried={totalCarriedWeight(invRows)}
+      encumbered={carry.encumbered}
+      pushDragLift={carry.pushDragLift}
+      rows={invRows}
+      attunementMax={derived.stats.attunementMax ?? 3}
+      {busy}
+      onCurrency={setCurrency}
+      onAddCustom={addCustomItem}
+    />
 
     {#if charDoc.inventory.length > 0}
-      <ul class="mb-3 divide-y divide-slate-800">
+      <div class="grid grid-cols-[1fr_4rem_5rem_15rem] gap-3 border-b border-slate-800 pb-1 text-[11px] uppercase tracking-wide text-slate-500">
+        <span>Name</span><span class="text-center">Qty</span><span class="text-right">Weight</span><span></span>
+      </div>
+      <ul class="mb-3 divide-y divide-slate-800" aria-label="Inventory">
         {#each charDoc.inventory as slot, i}
-          {@const meta = itemMeta(slot.contentSlug)}
-          <li class="py-2 text-sm">
-            <div class="flex items-center justify-between gap-3">
-            <div class="flex-1">
+          {@const meta = slot.contentKind === 'custom' ? undefined : itemMeta(slot.contentSlug)}
+          {@const row = invRows[i]}
+          <li class="py-2 text-sm" data-testid="inventory-row">
+            <div class="grid grid-cols-[1fr_4rem_5rem_15rem] items-center gap-3">
+            <div class="min-w-0">
+              {#if renamingIndex === i}
+                <form class="flex gap-1" on:submit|preventDefault={() => commitRename(i)}>
+                  <!-- svelte-ignore a11y-autofocus -->
+                  <input
+                    class="w-full rounded border border-slate-600 bg-slate-950 px-1 py-0.5 text-sm"
+                    maxlength="200"
+                    placeholder={row?.baseName ?? ''}
+                    aria-label="Display name"
+                    autofocus
+                    bind:value={renameDraft}
+                  />
+                  <button type="submit" class="text-xs text-emerald-300">save</button>
+                  <button type="button" class="text-xs text-slate-500" on:click={() => (renamingIndex = null)}>cancel</button>
+                </form>
+              {:else}
               <HoverPopup>
-                <span class="font-medium">{meta?.name ?? slot.contentSlug}</span>
+                <span class="font-medium">{row?.name ?? meta?.name ?? slot.contentSlug}</span>
                 <svelte:fragment slot="popup">
                   <div class="mb-1 font-semibold text-slate-200">{meta?.name ?? slot.contentSlug}</div>
                   <div class="text-slate-400">
@@ -3802,6 +3902,19 @@
                   <div class="mt-1 text-[10px] text-slate-600">{meta?.source ?? ''}</div>
                 </svelte:fragment>
               </HoverPopup>
+              <button
+                class="ml-1 text-[10px] text-slate-500 hover:text-emerald-300"
+                title="Rename (display name)"
+                disabled={busy}
+                on:click={() => startRename(i)}
+              >✎</button>
+              {/if}
+              {#if row?.baseName}
+                <span class="ml-1 text-[10px] text-slate-500">({row.baseName})</span>
+              {/if}
+              {#if row?.custom}
+                <span class="ml-1 rounded border border-slate-700 px-1 text-[9px] uppercase tracking-wide text-slate-400">custom</span>
+              {/if}
               {#if meta?.kindHint}
                 <span class="ml-2 text-xs text-slate-500">{meta.kindHint}</span>
               {/if}
@@ -3809,6 +3922,18 @@
                 <span class="ml-2 rounded border border-amber-800/60 bg-amber-950/40 px-1 text-[9px] uppercase tracking-wide text-amber-300">needs choice</span>
               {/if}
             </div>
+            <input
+              type="number"
+              min="0"
+              class="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-center font-mono text-xs"
+              value={row?.quantity ?? 1}
+              disabled={busy}
+              aria-label="Quantity"
+              on:change={(e) => setQuantity(i, numberValue(e))}
+            />
+            <span class="text-right font-mono text-xs text-slate-300">{fmtWeight(row?.totalWeight ?? null)}</span>
+            <div class="flex items-center justify-end gap-2">
+            {#if !row?.custom}
             <label class="flex items-center gap-1 text-xs text-slate-400">
               <input
                 type="checkbox"
@@ -3818,7 +3943,8 @@
               />
               equipped
             </label>
-            {#if meta?.requiresAttunement}
+            {/if}
+            {#if meta?.requiresAttunement || row?.requiresAttunement}
             <label class="flex items-center gap-1 text-xs text-slate-400">
               <input
                 type="checkbox"
@@ -3837,6 +3963,7 @@
             >
               remove
             </button>
+            </div>
             </div>
 
             <!-- Item choice slots (parametric spell / base weapon) -->
