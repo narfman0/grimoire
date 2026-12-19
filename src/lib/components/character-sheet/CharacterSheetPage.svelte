@@ -15,6 +15,8 @@
   import ResourcesPanel from '$lib/components/ResourcesPanel.svelte';
   import SpellcastingSummary from '$lib/components/SpellcastingSummary.svelte';
   import IdentityLine, { type IdentityEntry } from '$lib/components/IdentityLine.svelte';
+  import { featuresAndTraits, headerInfo } from '$lib/components/sheet/sheet-model';
+  import FeaturesTraits from '$lib/components/sheet/FeaturesTraits.svelte';
   import { confirmDialog } from '$lib/components/ui/confirm';
   import {
     d20OptionsForAttack,
@@ -214,30 +216,33 @@
   // The header subtitle (class/species/subclass/background) as hoverable
   // tokens. Each resolves to the content row's name + description.
   $: identityEntries = charDoc ? buildIdentityEntries(charDoc) : [];
+  $: header = charDoc ? headerInfo(charDoc, contentLookup) : null;
   function buildIdentityEntries(doc: CharacterDocument): IdentityEntry[] {
     const entries: IdentityEntry[] = [];
+    const info = headerInfo(doc, contentLookup);
     doc.classes.forEach((c, i) => {
       const cls = contentMeta('class', c.slug);
+      const line = info.classes[i];
       entries.push({
-        text: `${c.slug}${c.subclass ? ` (${c.subclass})` : ''} ${c.level}`,
+        text: `${line.name} ${c.level}${line.subclassName ? ` (${line.subclassName})` : ''}`,
         sep: i === 0 ? '' : ', ',
         name: cls.name ?? c.slug,
-        kindLabel: `Class · level ${c.level}${c.subclass ? ` · ${c.subclass}` : ''}`,
+        kindLabel: `Class · level ${c.level}${line.subclassName ? ` · ${line.subclassName}` : ''}`,
         description: cls.description
       });
     });
     const sp = contentMeta('species', doc.species.slug);
     entries.push({
-      text: doc.subspecies ? `${doc.species.slug} (${doc.subspecies.slug})` : doc.species.slug,
+      text: info.species,
       sep: entries.length ? ' · ' : '',
       name: sp.name ?? doc.species.slug,
-      kindLabel: doc.subspecies ? `Species · ${doc.subspecies.slug}` : 'Species',
+      kindLabel: doc.subspecies ? `Species · ${info.species}` : 'Species',
       description: sp.description
     });
     if (doc.background) {
       const bg = contentMeta('background', doc.background.slug);
       entries.push({
-        text: doc.background.slug,
+        text: info.background ?? doc.background.slug,
         sep: ' · ',
         name: bg.name ?? doc.background.slug,
         kindLabel: 'Background',
@@ -952,6 +957,26 @@
       }
     });
   }
+
+  async function toggleHeroicInspiration() {
+    await patchDocument((d) => {
+      d.heroicInspiration = !d.heroicInspiration;
+    });
+  }
+
+  /** Hit-dice box: "11d6" total and what's left, per class (the die size
+   *  comes from the class row's hitDie). */
+  $: hitDiceRows = (charDoc?.classes ?? []).map((c) => {
+    const die = (contentLookup({ kind: 'class', slug: c.slug })?.data as { hitDie?: number } | undefined)
+      ?.hitDie;
+    const spent = charDoc?.hitDiceSpent[c.slug] ?? 0;
+    const remaining = Math.max(0, c.level - spent);
+    return {
+      slug: c.slug,
+      total: die ? `${c.level}d${die}` : `${c.level}`,
+      remaining: die ? `${remaining}d${die}` : `${remaining}`
+    };
+  });
 
   async function setTempHp() {
     const n = Math.max(0, Math.floor(tempHpDraft));
@@ -2256,6 +2281,13 @@
     </h1>
     {#if charDoc}
       <IdentityLine entries={identityEntries} />
+      <dl class="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-xs" aria-label="Character header">
+        <div><dt class="inline text-slate-500">Class &amp; Level</dt> <dd class="inline text-slate-300">{header?.classLevel ?? ''}</dd></div>
+        {#if data.ownerUsername}
+          <div><dt class="inline text-slate-500">Player</dt> <dd class="inline text-slate-300">{data.ownerUsername}</dd></div>
+        {/if}
+        <div><dt class="inline text-slate-500">Experience</dt> <dd class="inline text-slate-300">{header?.experience ?? '—'}</dd></div>
+      </dl>
     {:else}
       <p class="text-sm text-slate-400">no document yet</p>
     {/if}
@@ -2551,7 +2583,7 @@
   {/if}
 
   <!-- ===== Stats / saves / skills / actions ===== -->
-  <Sheet derived={derived} onUseAction={useActionById} useDisabled={busy} />
+  <Sheet derived={derived} onUseAction={useActionById} useDisabled={busy} {contentLookup} />
 
   <!-- ===== Edit panel: HP / hit dice / conditions / toggles / rest ===== -->
   <section class="mb-6 grid gap-4 rounded-lg border border-slate-800 bg-slate-900/30 p-4 md:grid-cols-2">
@@ -2623,14 +2655,37 @@
         </button>
       </div>
 
-      {#if charDoc.currentHp === 0}
+      <div class="mt-3 flex flex-wrap items-center gap-3 text-xs">
+        <button
+          class="rounded border px-2 py-1 {charDoc.heroicInspiration
+            ? 'border-amber-500 bg-amber-900/40 text-amber-200'
+            : 'border-slate-700 text-slate-400 hover:border-slate-500'}"
+          disabled={busy}
+          aria-pressed={charDoc.heroicInspiration === true}
+          title="Toggle Heroic Inspiration"
+          on:click={toggleHeroicInspiration}
+        >
+          {charDoc.heroicInspiration ? '★' : '☆'} Heroic Inspiration
+        </button>
+        <div class="rounded border border-slate-700 px-2 py-1" aria-label="Hit Dice">
+          <span class="uppercase tracking-wide text-slate-500">Hit Dice</span>
+          {#each hitDiceRows as hd (hd.slug)}
+            <span class="ml-2 text-slate-300">
+              Total <span class="font-mono">{hd.total}</span>
+              · Remaining <span class="font-mono">{hd.remaining}</span>
+            </span>
+          {/each}
+        </div>
+      </div>
+
+      {#if charDoc}
         {@const ds = charDoc.deathSaves ?? { successes: 0, failures: 0 }}
-        <div class="mt-3 rounded border border-slate-700 bg-slate-950/40 p-2 text-xs">
+        <div class="mt-3 rounded border border-slate-700 bg-slate-950/40 p-2 text-xs" aria-label="Death Saves">
           <div class="mb-1 flex items-center gap-2">
             <span class="font-semibold text-slate-300">Death saves</span>
             <button
               class="rounded border border-slate-600 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-emerald-600 hover:text-emerald-200 disabled:opacity-40"
-              disabled={busy || ds.successes >= 3 || ds.failures >= 3}
+              disabled={busy || charDoc.currentHp > 0 || ds.successes >= 3 || ds.failures >= 3}
               title="Roll a death saving throw and apply the result"
               on:click={rollDeathSave}
             >Roll</button>
@@ -3175,6 +3230,8 @@
       </div>
     </section>
   {/if}
+
+  <FeaturesTraits sections={featuresAndTraits(charDoc, derived, contentLookup)} />
 
   <!-- Feats -->
   <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">

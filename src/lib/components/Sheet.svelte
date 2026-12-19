@@ -23,6 +23,7 @@
         string,
         {
           bonus: number;
+          ability?: string;
           proficient: boolean;
           expertise: boolean;
           advantage?: boolean;
@@ -56,6 +57,15 @@
       abilityCheckBonusDice?: Record<string, string[]>;
       abilityCheckAutoFail?: Record<string, true>;
       initiativeAdvantage?: boolean;
+      // Proficiencies & Training / defenses / size — optional so the
+      // narrowed test fixtures stay valid.
+      languages?: string[];
+      tools?: string[];
+      armorProficiencies?: string[];
+      weaponProficiencies?: string[];
+      savesAdvantageVs?: string[];
+      savesDisadvantageVs?: string[];
+      size?: string;
     };
     actions: Array<{
       id: string;
@@ -106,7 +116,28 @@
       description?: string;
       grants?: { type: string; [k: string]: unknown };
     }>;
-    resources: Array<{ id: string; name: string; max: number; used: number; per: string; description?: string }>;
+    resources: Array<{
+      id: string;
+      name: string;
+      max: number;
+      used: number;
+      per: string;
+      description?: string;
+      sourceContent: { kind: string; slug: string };
+      cost?: unknown;
+    }>;
+    availableActivations?: Array<{
+      id: string;
+      name: string;
+      sourceContent: { kind: string; slug: string };
+      cost?: unknown;
+      endCost?: unknown;
+      startLabel?: string;
+      endLabel?: string;
+      usesMax: number | null;
+      usesRemaining: number | null;
+      refreshOn: string | null;
+    }>;
     validations: Array<{ severity: string; code: string; message: string }>;
   };
 
@@ -127,6 +158,13 @@
   import { recordRoll } from '$lib/client/dice-log';
   import RollResultChip from '$lib/components/dice/RollResultChip.svelte';
   import RandomTableRoller from '$lib/components/dice/RandomTableRoller.svelte';
+  import SensesBox from '$lib/components/sheet/SensesBox.svelte';
+  import DefensesBox from '$lib/components/sheet/DefensesBox.svelte';
+  import ProficienciesBox from '$lib/components/sheet/ProficienciesBox.svelte';
+  import WeaponAttacksTable from '$lib/components/sheet/WeaponAttacksTable.svelte';
+  import ActionsByEconomy from '$lib/components/sheet/ActionsByEconomy.svelte';
+  import { actionsByEconomy, passiveScores, weaponAttackRows } from '$lib/components/sheet/sheet-model';
+  import type { ContentLookup } from '$lib/rules/types';
 
   export let derived: SerializedDerived;
   /** When set, actions that carry grants or a spendsResource debit render
@@ -134,6 +172,9 @@
    *  surfaces (fixture previews) — no button renders at all. */
   export let onUseAction: ((actionId: string) => void) | null = null;
   export let useDisabled = false;
+  /** Content lookup for row-level display data (weapon properties, spell
+   *  components). Optional — without it those notes are just omitted. */
+  export let contentLookup: ContentLookup | null = null;
 
   $: stats = derived.stats;
   $: actions = derived.actions;
@@ -157,6 +198,36 @@
   );
 
   const abilityOrder = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
+
+  $: passives = passiveScores(stats);
+  $: economy = actionsByEconomy({
+    actions: actions as Parameters<typeof actionsByEconomy>[0]['actions'],
+    resources,
+    triggers,
+    availableActivations: (derived.availableActivations ?? []) as Parameters<
+      typeof actionsByEconomy
+    >[0]['availableActivations']
+  });
+  $: attackRows = weaponAttackRows(
+    { actions: actions as Parameters<typeof weaponAttackRows>[0]['actions'] },
+    contentLookup
+  );
+  $: usableActionIds = new Set(actions.filter((a) => a.grants || a.spendsResource).map((a) => a.id));
+  $: exhaustedActionIds = new Set(
+    actions.filter((a) => !hasResourceBudget(a, resources)).map((a) => a.id)
+  );
+  /** "Saving Throw Modifiers": per-save advantage/disadvantage plus
+   *  condition-qualified advantage ("advantage vs frightened"). */
+  $: saveModifierNotes = [
+    ...abilityOrder.flatMap((ab) => {
+      const s = stats.saves[ab];
+      if (s.advantage && !s.disadvantage) return [`Advantage on ${ab.toUpperCase()} saves`];
+      if (s.disadvantage && !s.advantage) return [`Disadvantage on ${ab.toUpperCase()} saves`];
+      return [];
+    }),
+    ...(stats.savesAdvantageVs ?? []).map((c) => `Advantage on saves vs ${c.replace(/-/g, ' ')}`),
+    ...(stats.savesDisadvantageVs ?? []).map((c) => `Disadvantage on saves vs ${c.replace(/-/g, ' ')}`)
+  ];
 
   function fmt(n: number): string {
     return n >= 0 ? `+${n}` : `${n}`;
@@ -205,8 +276,8 @@
 </script>
 
 <!-- Top stats grid -->
-<section class="mb-6 grid grid-cols-2 gap-4 md:grid-cols-6">
-  {#each [['AC', stats.ac], ['HP', `${stats.hp.current} / ${stats.hp.max}`], ['Init', fmt(stats.initiative)], ['Prof', fmt(stats.proficiencyBonus)], ['Speed', `${stats.speeds.walk ?? 0} ft`], ['Level', stats.totalLevel]] as [label, value]}
+<section class="mb-6 grid grid-cols-2 gap-4 {stats.spellSaveDC != null ? 'md:grid-cols-7' : 'md:grid-cols-6'}">
+  {#each [['AC', stats.ac], ['HP', `${stats.hp.current} / ${stats.hp.max}`], ['Init', fmt(stats.initiative)], ['Prof', fmt(stats.proficiencyBonus)], ['Speed', `${stats.speeds.walk ?? 0} ft`], ['Level', stats.totalLevel], ...(stats.spellSaveDC != null ? [['Save DC', stats.spellSaveDC]] : [])] as [label, value]}
     {#if label === 'Init'}
       <button
         class="rounded border border-slate-800 bg-slate-900/40 p-3 text-center hover:border-emerald-700 hover:bg-slate-900/70"
@@ -292,6 +363,18 @@
         </li>
       {/each}
     </ul>
+    <div class="mt-3 border-t border-slate-800 pt-2" aria-label="Saving Throw Modifiers">
+      <h3 class="text-[11px] uppercase tracking-wide text-slate-500">Saving Throw Modifiers</h3>
+      {#if saveModifierNotes.length === 0}
+        <p class="text-xs text-slate-600">None</p>
+      {:else}
+        <ul class="text-xs text-slate-300">
+          {#each saveModifierNotes as note}
+            <li>{note}</li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   </section>
 
   <section class="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
@@ -305,8 +388,16 @@
             on:click={() => rollSkill(name, skill)}
           >
           <span class={skill.proficient ? 'font-semibold text-emerald-300' : 'text-slate-400'}>
-            {skill.proficient ? '●' : '○'}
+            <span
+              class="inline-block w-4 text-center text-[10px] font-bold {skill.expertise
+                ? 'rounded bg-emerald-800/70 text-emerald-100'
+                : skill.proficient
+                  ? 'rounded border border-emerald-700 text-emerald-300'
+                  : 'text-slate-600'}"
+              title={skill.expertise ? 'Expertise' : skill.proficient ? 'Proficient' : 'Not proficient'}
+            >{skill.expertise ? 'E' : skill.proficient ? 'P' : '○'}</span>
             <span class="capitalize">{name.replace(/-/g, ' ')}</span>
+            {#if skill.ability}<span class="text-[10px] uppercase text-slate-500">{skill.ability}</span>{/if}
             {#if skill.advantage && !skill.disadvantage}
               <span class="ml-1 rounded bg-emerald-900/50 px-1 text-[10px] uppercase text-emerald-300">adv</span>
             {:else if skill.disadvantage && !skill.advantage}
@@ -336,8 +427,35 @@
   </section>
 </div>
 
-<section class="mt-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-  <h2 class="mb-3 text-lg font-semibold">Actions</h2>
+<div class="mt-6 grid gap-4 md:grid-cols-3">
+  <SensesBox {passives} senses={stats.senses} />
+  <DefensesBox
+    resistances={stats.resistances}
+    immunities={stats.immunities}
+    vulnerabilities={stats.vulnerabilities}
+  />
+  <ProficienciesBox
+    armor={stats.armorProficiencies ?? []}
+    weapons={stats.weaponProficiencies ?? []}
+    tools={stats.tools ?? []}
+    languages={stats.languages ?? []}
+  />
+</div>
+
+<div id="sheet-actions" class="mt-6 grid gap-4 lg:grid-cols-2">
+  <WeaponAttacksTable rows={attackRows} />
+  <ActionsByEconomy
+    groups={economy}
+    {usableActionIds}
+    {exhaustedActionIds}
+    onUse={onUseAction}
+    {useDisabled}
+  />
+</div>
+
+<details class="mt-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
+  <summary class="cursor-pointer text-sm font-semibold text-slate-300">Action details</summary>
+  <div class="mt-3">
   {#if nonSpellActions.length === 0}
     <p class="text-sm text-slate-400">No actions resolved.</p>
   {:else}
@@ -488,11 +606,11 @@
       {/each}
     </ul>
   {/if}
-</section>
+  </div>
 
 {#if triggers.length > 0}
-  <section class="mt-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-    <h2 class="mb-3 text-lg font-semibold">Reactions / Triggers</h2>
+  <section class="mt-4">
+    <h3 class="mb-2 text-sm font-semibold text-slate-300">Reactions / Triggers</h3>
     <ul class="space-y-2 text-sm">
       {#each triggers as t}
         <li class="rounded border border-slate-700 bg-slate-950/40 p-2" title={t.description ?? ''}>
@@ -517,23 +635,10 @@
     </ul>
   </section>
 {/if}
+</details>
 
-{#if stats.resistances.length > 0 || Object.keys(stats.senses).length > 0 || (stats.traits ?? []).length > 0}
+{#if (stats.traits ?? []).length > 0}
   <section class="mt-6 flex flex-wrap gap-x-8 gap-y-2 text-sm text-slate-300">
-    {#if stats.resistances.length > 0}
-      <div>
-        <span class="text-slate-400">Resistances:</span>
-        <span class="ml-1">{stats.resistances.join(', ')}</span>
-      </div>
-    {/if}
-    {#if Object.keys(stats.senses).length > 0}
-      <div>
-        <span class="text-slate-400">Senses:</span>
-        {#each Object.entries(stats.senses) as [name, distance], i}
-          <span class="ml-1 capitalize">{name} {distance} ft{i < Object.entries(stats.senses).length - 1 ? ',' : ''}</span>
-        {/each}
-      </div>
-    {/if}
     {#if (stats.traits ?? []).length > 0}
       <div class="flex flex-wrap items-center gap-1">
         <span class="text-slate-400">Traits:</span>

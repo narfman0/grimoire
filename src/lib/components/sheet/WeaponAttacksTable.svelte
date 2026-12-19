@@ -1,0 +1,33 @@
+<script lang="ts">
+  import type { AttackRow } from './sheet-model';
+
+  export let rows: AttackRow[] = [];
+</script>
+
+<section class="rounded-lg border border-slate-800 bg-slate-900/30 p-4" aria-label="Weapon Attacks & Cantrips">
+  <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-400">Weapon Attacks &amp; Cantrips</h2>
+  {#if rows.length === 0}
+    <p class="text-xs text-slate-500">No attacks.</p>
+  {:else}
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-left text-[11px] uppercase tracking-wide text-slate-500">
+          <th class="py-1 pr-2 font-normal">Name</th>
+          <th class="py-1 pr-2 font-normal">Hit / DC</th>
+          <th class="py-1 pr-2 font-normal">Damage / Type</th>
+          <th class="py-1 font-normal">Notes</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-800">
+        {#each rows as r (r.id)}
+          <tr>
+            <td class="py-1 pr-2 text-slate-200">{r.name}</td>
+            <td class="py-1 pr-2 font-mono">{r.hit}</td>
+            <td class="py-1 pr-2 font-mono">{r.damage}</td>
+            <td class="py-1 text-xs text-slate-400">{r.notes}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+</section>
