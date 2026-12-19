@@ -25,6 +25,7 @@
     type Coin
   } from '$lib/components/sheet/sheet-model';
   import InventorySummary from '$lib/components/sheet/InventorySummary.svelte';
+  import CharacterDetails, { type DetailsPatch } from '$lib/components/sheet/CharacterDetails.svelte';
   import FeaturesTraits from '$lib/components/sheet/FeaturesTraits.svelte';
   import { confirmDialog } from '$lib/components/ui/confirm';
   import {
@@ -1777,6 +1778,17 @@
         ...(item.quantity !== 1 ? { quantity: item.quantity } : {}),
         ...(item.weight != null ? { weight: item.weight } : {})
       });
+    });
+  }
+
+  async function saveDetails(p: DetailsPatch) {
+    await patchDocument((d) => {
+      if (Object.keys(p.details).length > 0) d.details = p.details;
+      else delete d.details;
+      if (p.alignment) d.alignment = p.alignment;
+      else delete d.alignment;
+      if (p.advancement) d.advancement = p.advancement;
+      else delete d.advancement;
     });
   }
 
@@ -4108,6 +4120,14 @@
       Add item…
     </button>
   </section>
+
+  <CharacterDetails
+    details={charDoc.details ?? {}}
+    alignment={charDoc.alignment}
+    advancement={charDoc.advancement}
+    {busy}
+    onSave={saveDetails}
+  />
 
   {#if showInventoryPicker}
     <InventoryPicker
