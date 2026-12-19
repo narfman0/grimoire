@@ -1,0 +1,242 @@
+[
+  {
+    "kind": "item",
+    "slug": "arcane-focus",
+    "version": 1,
+    "name": "Arcane Focus",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "backpack",
+    "version": 1,
+    "name": "Backpack",
+    "data": {
+      "weight": 5
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "bedroll",
+    "version": 1,
+    "name": "Bedroll",
+    "data": {
+      "weight": 7
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "book",
+    "version": 1,
+    "name": "Book",
+    "data": {
+      "weight": 5
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "chardalyn-shard",
+    "version": 1,
+    "name": "Chardalyn Shard",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "component-pouch",
+    "version": 1,
+    "name": "Component Pouch",
+    "data": {
+      "weight": 2
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "dramus-wand-of-noises",
+    "version": 1,
+    "name": "Dramus' Wand of Noises",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "ink",
+    "version": 1,
+    "name": "Ink (1 oz. bottle)",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "ink-pen",
+    "version": 1,
+    "name": "Ink Pen",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "liquid-arcana",
+    "version": 1,
+    "name": "Liquid Arcana",
+    "data": {
+      "weight": 0.5
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "little-bag-of-sand",
+    "version": 1,
+    "name": "Little Bag of Sand",
+    "data": {
+      "weight": 0.5
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "mess-kit",
+    "version": 1,
+    "name": "Mess Kit",
+    "data": {
+      "weight": 1
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "mizzium-apparatus",
+    "version": 1,
+    "name": "Mizzium Apparatus",
+    "data": {
+      "weight": 8,
+      "requiresAttunement": true
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "paradox-engine",
+    "version": 1,
+    "name": "Paradox Engine",
+    "data": {
+      "requiresAttunement": true
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "parchment",
+    "version": 1,
+    "name": "Parchment (one sheet)",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "pole-of-collapsing",
+    "version": 1,
+    "name": "Pole of Collapsing",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "potion-of-healing",
+    "version": 1,
+    "name": "Potion of Healing",
+    "data": {
+      "weight": 0.5
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "rations",
+    "version": 1,
+    "name": "Rations (1 day)",
+    "data": {
+      "weight": 2
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "rope-hemp",
+    "version": 1,
+    "name": "Rope, Hemp",
+    "data": {
+      "weight": 10
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-chain-lightning",
+    "version": 1,
+    "name": "Spell Scroll: Chain Lightning",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-knock",
+    "version": 1,
+    "name": "Spell Scroll: Knock",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-major-illusion",
+    "version": 1,
+    "name": "Spell Scroll: Major Image",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-wall-of-light",
+    "version": 1,
+    "name": "Spell Scroll: Wall of Light",
+    "data": {}
+  },
+  {
+    "kind": "item",
+    "slug": "small-knife",
+    "version": 1,
+    "name": "Small Knife",
+    "data": {
+      "weight": 0.5
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "spellbook",
+    "version": 1,
+    "name": "Spellbook",
+    "data": {
+      "weight": 3
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "spellbook-loot",
+    "version": 1,
+    "name": "Spellbook (Looted)",
+    "data": {
+      "weight": 3
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "tinderbox",
+    "version": 1,
+    "name": "Tinderbox",
+    "data": {
+      "weight": 1
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "torch",
+    "version": 1,
+    "name": "Torch",
+    "data": {
+      "weight": 1
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "waterskin",
+    "version": 1,
+    "name": "Waterskin",
+    "data": {
+      "weight": 5
+    }
+  }
+]

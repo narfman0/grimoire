@@ -51,7 +51,7 @@ describe('derive() overlay HP pools', () => {
   });
 
   it('evaluates an arithmetic formula against the character context (Arcane Ward shape)', () => {
-    // Wizard L10, INT mod 5 → 2 × 10 + 5 = 25 (literal Arcane Ward shape).
+    // Wizard L11, INT mod 5 → 2 × 11 + 5 = 27 (literal Arcane Ward shape).
     const feat = fakeFeat('test-overlay-arcane', 'Test Arcane Ward', [
       {
         kind: 'overlay-hp-pool',
@@ -62,7 +62,7 @@ describe('derive() overlay HP pools', () => {
     ]);
     const d = derive(withFeat('test-overlay-arcane'), wrapLookup({ 'feat/test-overlay-arcane': feat }));
     expect(d.overlayHpPools.length).toBe(1);
-    expect(d.overlayHpPools[0].max).toBe(25);
+    expect(d.overlayHpPools[0].max).toBe(27);
     expect(d.overlayHpPools[0].refreshOn).toBe('manual');
   });
 

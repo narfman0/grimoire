@@ -306,8 +306,8 @@ describe('Lunar Dragon Raiment (Spelljammer) — Ray of Frost at will + resistan
     const d = derive(character, chronurgy.makeLookup(PACKS));
     const ray = d.actions.find((a) => a.id.endsWith('/ldr-cast-ray-of-frost'))!;
     expect(ray.attackBonus).toBeTypeOf('number');
-    // Ray'Quasar is level 10 → cantrip scaling's 5th-level step.
-    expect(ray.damageRolls).toEqual([{ formula: '2d8', type: 'cold' }]);
+    // Ray'Quasar is level 11 → cantrip scaling's 11th-level step.
+    expect(ray.damageRolls).toEqual([{ formula: '3d8', type: 'cold' }]);
   });
 
   it('Ray of Frost is at-will — no uses resource emitted', () => {

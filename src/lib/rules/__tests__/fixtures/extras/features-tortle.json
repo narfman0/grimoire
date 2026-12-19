@@ -20,12 +20,46 @@
     "data": {
       "ownerKind": "species",
       "ownerSlug": "tortle",
+      "modifiers": [
+        { "kind": "stat-modifier", "target": "ac", "mode": "ADD", "value": 4, "appliesWhen": { "condition": "shell-defense" } },
+        { "kind": "stat-modifier", "target": "speed.walk", "mode": "OVERRIDE", "value": 0, "appliesWhen": { "condition": "shell-defense" } },
+        { "kind": "stat-modifier", "target": "save.advantage.str", "mode": "OVERRIDE", "value": true, "appliesWhen": { "condition": "shell-defense" } },
+        { "kind": "stat-modifier", "target": "save.advantage.con", "mode": "OVERRIDE", "value": true, "appliesWhen": { "condition": "shell-defense" } },
+        { "kind": "stat-modifier", "target": "save.disadvantage.dex", "mode": "OVERRIDE", "value": true, "appliesWhen": { "condition": "shell-defense" } }
+      ],
+      "activations": [
+        {
+          "id": "shell-defense",
+          "name": "Shell Defense",
+          "cost": "action",
+          "endCost": "bonus",
+          "startLabel": "Withdraw",
+          "endLabel": "Emerge",
+          "condition": "shell-defense"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "claws-tortle",
+    "version": 1,
+    "name": "Claws",
+    "data": {
+      "ownerKind": "species",
+      "ownerSlug": "tortle",
       "activities": [
         {
-          "id": "shell-defense-activate",
-          "type": "utility",
-          "name": "Shell Defense",
-          "cost": "action"
+          "id": "claws-tortle",
+          "name": "Claws",
+          "type": "attack",
+          "cost": "action",
+          "attack": {
+            "ability": "str",
+            "classification": "weapon",
+            "range": "melee",
+            "damage": [{ "dice": "1d6", "type": "slashing" }]
+          }
         }
       ]
     }

@@ -1730,6 +1730,14 @@ export interface ActivationDeclaration {
   /** Action economy cost to activate. Display-only — the planner uses
    *  this to surface "BA to start" in the activation panel. */
   cost?: 'action' | 'bonus' | 'reaction' | 'free' | 'none';
+  /** Action economy cost to end the activation voluntarily, when it
+   *  differs from starting it (Shell Defense: withdraw = action, emerge =
+   *  bonus action). Display-only, like `cost`. */
+  endCost?: 'action' | 'bonus' | 'reaction' | 'free' | 'none';
+  /** Short verbs for the start / end halves ("Withdraw" / "Emerge") the
+   *  sheet's Actions panel shows when `endCost` splits them. */
+  startLabel?: string;
+  endLabel?: string;
   /** Display-only duration string the sheet renders alongside the toggle.
    *  Game-time only — the engine doesn't tick a count-down. Player toggles
    *  off manually when the in-fiction duration ends. */
@@ -1852,6 +1860,9 @@ export interface AvailableActivation {
   sourceContent: { kind: string; slug: string };
   description?: string;
   cost?: ActivationDeclaration['cost'];
+  endCost?: ActivationDeclaration['endCost'];
+  startLabel?: string;
+  endLabel?: string;
   /** Display-only duration string (e.g. "1 minute", "persistent"). */
   duration?: string;
   /** Per-rest cap; null = unlimited. */
