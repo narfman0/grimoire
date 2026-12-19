@@ -2665,6 +2665,14 @@
     </section>
   {/if}
 
+  <!-- Section jump links — the sheet is long; these mirror the D&D
+       Beyond PDF's pages (actions, features, equipment, details, spells). -->
+  <nav class="sticky top-0 z-10 mb-4 flex flex-wrap gap-2 bg-slate-950/90 py-2 text-xs backdrop-blur" aria-label="Sheet sections">
+    {#each [['#sheet-actions', 'Actions'], ['#sheet-spells', 'Spells'], ['#sheet-features', 'Features & Traits'], ['#sheet-inventory', 'Equipment'], ['#sheet-details', 'Details']] as [href, label]}
+      <a class="rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-emerald-600 hover:text-emerald-200" {href}>{label}</a>
+    {/each}
+  </nav>
+
   <!-- ===== Stats / saves / skills / actions ===== -->
   <Sheet derived={derived} onUseAction={useActionById} useDisabled={busy} {contentLookup} />
 
