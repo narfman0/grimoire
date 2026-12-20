@@ -1088,18 +1088,32 @@
     // up). Everything else the hit causes — a saver's floor and spent use,
     // unconscious, auto-cancelled activations — comes from the same rules
     // module and is split into ops / a sheet write by mutateSheet.
+    //
+    // The op also routes through an active polymorph form, which the plan
+    // doesn't model — so the drop-to-0 consequences apply only when the op
+    // itself takes base HP to 0.
     const hpOps = new Set(['adjustHp', 'adjustTempHp', 'adjustFormHp']);
-    const probe = structuredClone(charDoc);
-    applySheetDamage(probe, plan, saver, ctx);
-    const sideOps = vitalsDiffOps(
-      vitalsOf(charDoc as unknown as Record<string, unknown>),
-      vitalsOf(probe as unknown as Record<string, unknown>)
-    ).filter((o) => !hpOps.has(o.op));
-    await mutateSheet((d) => applySheetDamage(d, plan, saver, ctx), [
-      { op: 'damage', amount: plan.amount },
-      ...(saver ? [{ op: 'floorHp', value: saver.setHpTo } as VitalsOp] : []),
-      ...sideOps
-    ]);
+    const beforeVitals = vitalsOf(charDoc as unknown as Record<string, unknown>);
+    const hit = previewVitalsOps(beforeVitals, sheetLimits, [{ op: 'damage', amount: plan.amount }]);
+    const reallyDrops = plan.dropsToZero && beforeVitals.currentHp > 0 && hit.currentHp === 0;
+    let sideOps: VitalsOp[] = [];
+    if (reallyDrops) {
+      const probe = structuredClone(charDoc);
+      applySheetDamage(probe, plan, saver, ctx);
+      sideOps = vitalsDiffOps(beforeVitals, vitalsOf(probe as unknown as Record<string, unknown>)).filter(
+        (o) => !hpOps.has(o.op)
+      );
+    }
+    await mutateSheet(
+      (d) => {
+        if (reallyDrops) applySheetDamage(d, plan, saver, ctx);
+      },
+      [
+        { op: 'damage', amount: plan.amount },
+        ...(reallyDrops && saver ? [{ op: 'floorHp', value: saver.setHpTo } as VitalsOp] : []),
+        ...sideOps
+      ]
+    );
     damageInput = 0;
     if (plan.amount !== plan.rawAmount) {
       toasts.add({
