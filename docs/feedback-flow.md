@@ -14,8 +14,12 @@ Feedback button ─► POST /api/feedback ─► feedback table (status new)
             │ worker claims it (working)
    fixer (Opus) → gate (check/test/build/e2e) → reviewer (second model), ≤ 2 rounds
             │
-   approved, no protected path ─► push master ─► ci.yml ─► deploy ─► fixed
+   approved, no protected path ─► commit to the local batch ─► ready
    otherwise ─► branch agent/feedback-N ─► needs-owner (+ Matrix message)
+            │
+   queue drained, coordinator approves, nobody playing ─► push master
+            ─► ci.yml ─► deploy ─► /api/health shows the commit ─► fixed
+            ─► the reporter gets a notification
 ```
 
 ## 1. Filing
@@ -37,8 +41,40 @@ report `#N` with status `new`.
   overrides). The message is 10–4000 characters.
 
 Players see their own reports and a plain status at **/me/feedback**
-(received, being worked on, waiting for a person, noted as an idea, fixed,
-closed), never the agents' notes.
+(received, being worked on, waiting for a person, fix coming soon, noted as
+an idea, fixed, closed), never the agents' notes. Each report is anchored
+at `#fb-N`. They do see:
+
+- the **player note**, when the owner or the worker wrote one: a short
+  plain-language message for the reporter (`playerNote`), unlike `note`,
+  which stays internal;
+- **Same as #M** for a report closed as a duplicate;
+- **Still broken?** on a `fixed` report: it files a new report with
+  `followUpOf: N`, shown as **Follow-up to #N** (and to the owner at
+  /admin/feedback). The server accepts `followUpOf` only for an existing
+  report of the caller's own, else 400.
+
+### Notifications
+
+When a report's status *changes* to `fixed`, `idea` or `closed` and its
+reporter still has an account, `updateFeedback` inserts one
+`feedback_resolved` notification for them in the same transaction. Its
+`body` is the report's player note after the change, or a default:
+
+| Status | Default |
+|---|---|
+| `fixed` | Your report #N is fixed and live. |
+| `idea` | Your report #N was saved as an idea. |
+| `closed`, `duplicateOf` M | Your report #N is the same as #M; follow that one. |
+| `closed` | Your report #N was closed. |
+
+No other status notifies (`ready` least of all: the fix is not live yet),
+nor does a change that leaves the status as it was. The bell in the header
+shows the unread count; **/notifications** lists them newest first, links
+each one to `/me/feedback#fb-N`, and marks them all read on visit.
+Notifications share the table with homebrew version updates
+(`homebrew_version_published`), whose content and version columns are
+null on feedback rows and vice versa.
 
 ## 2. The queue
 
@@ -48,19 +84,24 @@ closed), never the agents' notes.
 | `queued` | to be fixed | worker (claims it) |
 | `working` | a fix run holds it | worker |
 | `needs-owner` | a person has to look | owner |
+| `ready` | fixed in the worker's local batch, waiting for the release | worker (after the deploy is live) |
 | `idea` | a feature request, for the owner to decide | owner |
-| `fixed` | landed on `master` (`fixCommit`) | — |
+| `fixed` | live in prod (`fixCommit`) | — |
 | `closed` | done without a fix, or a duplicate (`duplicateOf`) | — |
 
 The owner works it at **/admin/feedback**: every report with its history
-(each status change, by `agent` or `owner`, with its note), and buttons to
-send it to the agent (`queued`), triage it again (`new`), take it
+(each status change, by `agent` or `owner`, with its note), its player note
+and follow-up link, filters for open, `ready` and all reports, and buttons
+to send it to the agent (`queued`), triage it again (`new`), take it
 (`needs-owner`), call it an idea, or close it. A note typed there goes to
-the fixer with the report.
+the fixer with the report; a message to the reporter typed there becomes
+the player note, and so the notification text when the change is to idea
+or closed.
 
 The API (admin only): `GET /api/feedback?status=new,queued&events=1`,
 `GET /api/feedback/{n}`, `PATCH /api/feedback/{n}` with `status`, `note`,
-`duplicateOf`, `fixCommit`, `branch` and `expectStatus`. With
+`playerNote` (≤ 2000 characters, `null` clears it), `duplicateOf`,
+`fixCommit`, `branch` and `expectStatus`. With
 `expectStatus` the change applies only if the report is still in that
 status, else 409: the worker claims with `{status: working, expectStatus:
 queued}` and reports back with `expectStatus: working`, so if the owner
@@ -71,8 +112,9 @@ overwriting the owner.
 
 It runs on the owner's machine `ai`, next to the Claude subscription (repository `agent-lane`), every few minutes,
 one job at a time. It reaches grimoire with an admin's personal API token
-whose only scope is `feedback:agent` (the three routes above, nothing else),
-and the grimoire repository with a deploy key.
+whose only scope is `feedback:agent` (the three routes above and
+`GET /api/feedback/activity`, nothing else), and the grimoire repository
+with a deploy key.
 
 **Triage** (`new`). An agent with read-only tools reads the report, the
 other recent reports and the code at `master`, with the prompt in
@@ -94,15 +136,22 @@ other recent reports and the code at `master`, with the prompt in
    `review.md`: `VERDICT: approve` or `VERDICT: changes`.
 4. **Round 2** when round 1 did not pass: the fixer addresses the review,
    then gate and review again.
-5. **Land.** The worker itself, outside any container, applies the patches
-   to its own clean clone and pushes to `master` only when the gate passed on
-   exactly that tree, the reviewer approved, and no touched path is
-   `forbidden` or `protected` in `recipe.json` (`drizzle/`, `schema.ts`,
-   `migrate.mjs`, auth, `hooks.server.ts`, `Dockerfile`, `fly.toml`,
-   `package.json`, the lockfile). If `master` moved, the fix is rebased and
-   gated again first. The push starts `ci.yml`, which deploys after its own
-   checks. The report becomes `fixed`.
-6. **Otherwise** the work is pushed as `agent/feedback-N`, the report becomes
+5. **Batch.** The worker itself, outside any container, applies the patches
+   to its own clean clone and commits them to a local batch only when the
+   gate passed on exactly that tree, the reviewer approved, and no touched
+   path is `forbidden` or `protected` in `recipe.json` (`drizzle/`,
+   `schema.ts`, `migrate.mjs`, auth, `hooks.server.ts`, `Dockerfile`,
+   `fly.toml`, `package.json`, the lockfile). The report becomes `ready`
+   ("fix coming soon" to the player).
+6. **Release.** Once the queue is drained and a coordinator approves the
+   batch, the worker checks `GET /api/feedback/activity` and holds the push
+   while anyone is playing (a deploy restarts the one machine). It then
+   pushes to `master` (rebasing and gating again if `master` moved);
+   `ci.yml` deploys after its own checks with `GIT_SHA` set to the commit.
+   When `GET /api/health` reports that commit as `version`, the release is
+   live and the worker moves each report in it to `fixed`, which notifies
+   the reporter.
+7. **Otherwise** the work is pushed as `agent/feedback-N`, the report becomes
    `needs-owner` with the reasons, and the owner gets one Matrix message.
 
 **What the agents can touch.** Every agent and check runs in a fresh
@@ -122,6 +171,21 @@ behind it.
 verdicts are written to its own log only), `triage`, `fix-branch` (fixes
 are made, gated and reviewed but never landed: always a branch plus
 `needs-owner`), then `land`.
+
+### What the worker reads to release
+
+- `GET /api/health` (public): `{ status: 'ok', version }`, where `version`
+  is the `GIT_SHA` the deploy step passes (`flyctl deploy --env
+  GIT_SHA=…`), or null when it is not set (local dev, manual deploys).
+- `GET /api/feedback/activity` (admin, `feedback:agent`): `{ activeUsers,
+  activeEncounters, lastActivityAt }` over the last 15 minutes.
+  `activeUsers` counts distinct users signed in through a browser session
+  (requests made with an API token, the worker's own included, do not
+  count); `activeEncounters` counts encounters whose state was polled (the
+  2 s poll an open encounter page makes). It is kept in memory
+  (`src/lib/server/activity.ts`): grimoire runs on one machine, and a
+  restart resets it to zero, so right after a deploy it under-counts until
+  the next request or poll.
 
 ## Setup
 

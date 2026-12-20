@@ -348,6 +348,13 @@ works: [`docs/feedback-flow.md`](docs/feedback-flow.md).
   agent worker (`agent-lane`, on ai beside the Claude subscription) polls the queue with a `feedback:agent`
   token and runs each step in a container behind a proxy. Waits for its two
   secrets, then rolls out `dry-run` → `triage` → `fix-branch` → `land`.
+  Releases are batched: an approved fix goes to a local batch (`ready`), and
+  the batch is pushed once the queue is drained, a coordinator approves and
+  `/api/feedback/activity` shows nobody playing; reports turn `fixed` when
+  `/api/health` reports the pushed commit.
+- [x] **6.4 Tell players what happened.** Player notes, `feedback_resolved`
+  notifications (header bell, /notifications), and "Still broken?"
+  follow-ups on /me/feedback.
 
 **Done when** a report filed from a sheet is fixed in prod with no owner
 action, anything touching the schema, auth, deploy or dependencies reaches
