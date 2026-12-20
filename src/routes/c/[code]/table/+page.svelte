@@ -12,6 +12,7 @@
   import { confirmDialog } from '$lib/components/ui/confirm';
   import { createVitalsQueue, type VitalsAck } from '$lib/client/vitals-queue';
   import { memberWithVitals } from '$lib/dashboard/vitals';
+  import { activityFromLog, type ActivityEntry } from '$lib/dashboard/activity';
   import {
     connectDashboard,
     type ConnectedDashboard,
@@ -53,11 +54,8 @@
   $: nameOf = (id: string) => dashboard.party.find((m) => m.id === id)?.name ?? 'Someone';
 
   // ---- activity feed + change flashes ----------------------------------
-  type Activity = { id: string; at: number; text: string };
-  let activity: Activity[] = data.dashboard.log
-    .filter((e) => e.source === 'session')
-    .slice(0, ACTIVITY_LIMIT)
-    .map((e) => ({ id: e.id, at: e.at, text: e.actorName ? `${e.summary} · ${e.actorName}` : e.summary }));
+  // Combat/vitals changes only — no "gained Longbow" build edits.
+  let activity: ActivityEntry[] = activityFromLog(data.dashboard.log, ACTIVITY_LIMIT);
   let flashes: Record<string, { id: number; text: string }> = {};
   let flashSeq = 0;
 
