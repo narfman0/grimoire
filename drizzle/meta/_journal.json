@@ -113,6 +113,13 @@
       "when": 1797776093377,
       "tag": "0015_parched_paladin",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797788173742,
+      "tag": "0016_unknown_lorna_dane",
+      "breakpoints": true
     }
   ]
 }

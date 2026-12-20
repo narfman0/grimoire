@@ -40,3 +40,12 @@ INSERT INTO participants (id, encounter_id, name, kind, initiative, temp_hp, con
 
 INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES
   ('rehearse-s1', 'rehearse-u2', 1750000000000, 4102444800000);
+
+INSERT INTO notifications (id, user_id, type, content_kind, content_slug, author_user_id, from_version, to_version, read_at, created_at) VALUES
+  ('rehearse-notif1', 'rehearse-u2', 'homebrew_version_published', 'spell', 'rehearsal-bolt', 'rehearse-u1', 1, 2, NULL, 1750000000000);
+
+INSERT INTO feedback (id, number, reporter_user_id, kind, message, status, attempts, created_at, updated_at) VALUES
+  ('rehearse-fb1', 1, 'rehearse-u2', 'bug', 'rehearsal report', 'new', 0, 1750000000000, 1750000000000);
+
+INSERT INTO feedback_events (id, feedback_id, actor, status, created_at) VALUES
+  ('rehearse-fbe1', 'rehearse-fb1', 'owner', 'queued', 1750000000000);

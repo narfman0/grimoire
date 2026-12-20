@@ -266,11 +266,17 @@ export const feedback = sqliteTable(
     page: text('page'),
     userAgent: text('user_agent'),
     build: text('build'),
-    /** new | queued | working | needs-owner | idea | fixed | closed */
+    /** new | queued | working | needs-owner | ready | idea | fixed | closed.
+     *  `ready` = fixed in a local batch, waiting for the release to go live. */
     status: text('status').notNull().default('new'),
     /** The latest word from the agents or the owner, markdown. */
     note: text('note'),
     duplicateOf: integer('duplicate_of'),
+    /** A short plain-language message for the reporter (unlike `note`,
+     *  which is internal). Shown on /me/feedback and in their notification. */
+    playerNote: text('player_note'),
+    /** The number of an earlier report this one says is still broken. */
+    followUpOf: integer('follow_up_of'),
     fixCommit: text('fix_commit'),
     branch: text('branch'),
     attempts: integer('attempts').notNull().default(0),
@@ -799,11 +805,15 @@ export type NewContentReport = typeof contentReports.$inferInsert;
 // ---------------------------------------------------------------------------
 // Notifications — in-app inbox surfaced as a bell in the global header.
 //
-// v1 only fans out on `homebrew_version_published`: when an author publishes a
-// new version of a row, /api/homebrew/[kind]/[slug]/publish inserts one row
-// here per subscriber whose pinnedVersion differs from the new toVersion.
-// Future event types (takedown, author-delete, etc.) widen `type` without
-// schema changes.
+// Emitters:
+//  * `homebrew_version_published`: when an author publishes a new version of
+//    a row, /api/homebrew/[kind]/[slug]/publish inserts one row here per
+//    subscriber whose pinnedVersion differs from the new toVersion. Fills the
+//    content_* / author / version columns.
+//  * `feedback_resolved`: updateFeedback (server/feedback.ts) tells the
+//    reporter when their report becomes fixed, idea or closed. Fills
+//    feedback_number and body.
+// The per-type columns are nullable; each type fills its own.
 // ---------------------------------------------------------------------------
 
 export const notifications = sqliteTable(
@@ -813,18 +823,20 @@ export const notifications = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** 'homebrew_version_published' is the only emitter in v1. */
+    /** 'homebrew_version_published' | 'feedback_resolved' */
     type: text('type').notNull(),
-    contentKind: text('content_kind').notNull(),
-    contentSlug: text('content_slug').notNull(),
-    authorUserId: text('author_user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    contentKind: text('content_kind'),
+    contentSlug: text('content_slug'),
+    authorUserId: text('author_user_id').references(() => users.id, { onDelete: 'cascade' }),
     /** Version the subscriber was on before this notification fired. Null when
      *  the pin was tracking latest (NULL pinnedVersion). */
     fromVersion: integer('from_version'),
     /** Version the author just published. */
-    toVersion: integer('to_version').notNull(),
+    toVersion: integer('to_version'),
+    /** feedback_resolved: the report's number (#N). */
+    feedbackNumber: integer('feedback_number'),
+    /** feedback_resolved: the plain-text message shown to the user. */
+    body: text('body'),
     /** Null = unread; populated when the subscriber dismisses or clicks through. */
     readAt: integer('read_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
