@@ -347,7 +347,7 @@ works: [`docs/feedback-flow.md`](docs/feedback-flow.md).
 - [ ] **6.3 Agents triage and fix reports, driven locally.** Built: the
   agent worker (`agent-lane`, on ai beside the Claude subscription) polls the queue with a `feedback:agent`
   token and runs each step in a container behind a proxy. Waits for its two
-  secrets, then rolls out `dry-run` → `triage` → `fix-branch` → `land`.
+  secrets, then rolls out `dry-run` → `batch` → `release`.
   Releases are batched: an approved fix goes to a local batch (`ready`), and
   the batch is pushed once the queue is drained, a coordinator approves and
   `/api/feedback/activity` shows nobody playing; reports turn `fixed` when
