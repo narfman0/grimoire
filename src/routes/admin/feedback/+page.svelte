@@ -6,19 +6,39 @@
   export let data: PageData;
 
   const OPEN = ['new', 'queued', 'working', 'needs-owner'];
-  let show: 'open' | 'all' = 'open';
+  const FILTERS = [
+    ['open', 'Open'],
+    ['ready', 'Ready'],
+    ['all', 'All']
+  ] as const;
+  type Filter = (typeof FILTERS)[number][0];
+  let show: Filter = 'open';
   let busy = 0;
   let notes: Record<number, string> = {};
+  /** Message to the reporter, sent with the next status change. */
+  let playerNotes: Record<number, string> = {};
 
-  $: items = show === 'open' ? data.items.filter((f) => OPEN.includes(f.status)) : data.items;
+  $: items =
+    show === 'open'
+      ? data.items.filter((f) => OPEN.includes(f.status))
+      : show === 'ready'
+        ? data.items.filter((f) => f.status === 'ready')
+        : data.items;
   $: waiting = data.items.filter((f) => f.status === 'needs-owner').length;
+  $: ready = data.items.filter((f) => f.status === 'ready').length;
 
   async function move(number: number, status: string) {
     busy = number;
     try {
       const note = notes[number]?.trim();
-      await api.patch(`/api/feedback/${number}`, { status, ...(note ? { note } : {}) });
+      const playerNote = playerNotes[number]?.trim();
+      await api.patch(`/api/feedback/${number}`, {
+        status,
+        ...(note ? { note } : {}),
+        ...(playerNote ? { playerNote } : {})
+      });
       notes[number] = '';
+      playerNotes[number] = '';
       await invalidateAll();
     } catch {
       // api() already toasted
@@ -37,14 +57,14 @@
     <h1 class="text-2xl font-semibold">Feedback</h1>
     <p class="text-sm text-slate-400">
       Reports from the Feedback button. The agent worker triages <code>new</code> ones and fixes <code>queued</code>
-      ones. {waiting} waiting on you.
+      ones. {waiting} waiting on you, {ready} <code>ready</code> (fixed, waiting for the release).
     </p>
   </div>
   <div class="flex gap-1 text-xs">
-    {#each [['open', 'Open'], ['all', 'All']] as [v, label]}
+    {#each FILTERS as [v, label]}
       <button
         class="rounded border px-2 py-1 {show === v ? 'border-slate-500 text-slate-100' : 'border-slate-800 text-slate-400'}"
-        on:click={() => (show = v === 'all' ? 'all' : 'open')}>{label}</button
+        on:click={() => (show = v)}>{label}</button
       >
     {/each}
   </div>
@@ -66,9 +86,16 @@
           {#if f.fixCommit}<a class="text-emerald-300 hover:underline" href={`https://github.com/narfman0/grimoire/commit/${f.fixCommit}`}>fix {f.fixCommit.slice(0, 7)}</a>{/if}
           {#if f.branch}<a class="text-amber-300 hover:underline" href={`https://github.com/narfman0/grimoire/compare/master...${f.branch}`}>{f.branch}</a>{/if}
           {#if f.duplicateOf}<a class="hover:underline" href={`#f${f.duplicateOf}`}>duplicate of #{f.duplicateOf}</a>{/if}
+          {#if f.followUpOf}<a class="text-amber-300 hover:underline" href={`#f${f.followUpOf}`}>follow-up to #{f.followUpOf}</a>{/if}
           <span class="ml-auto">{when(f.createdAt)}</span>
         </div>
         <p class="mb-3 whitespace-pre-wrap rounded border border-slate-800 bg-slate-950 px-3 py-2 text-slate-300">{f.message}</p>
+        {#if f.playerNote}
+          <p class="mb-3 whitespace-pre-wrap border-l-2 border-emerald-800 pl-2 text-xs text-slate-300">
+            <span class="text-slate-500">To the reporter:</span>
+            {f.playerNote}
+          </p>
+        {/if}
 
         {#if f.events?.length}
           <details class="mb-3" open={f.status === 'needs-owner'}>
@@ -89,6 +116,13 @@
             class="min-w-48 flex-1 rounded border border-slate-800 bg-slate-950 px-2 py-1 text-xs"
             placeholder="note (optional; the fixer reads it)"
             bind:value={notes[f.number]}
+          />
+          <input
+            class="min-w-48 flex-1 rounded border border-slate-800 bg-slate-950 px-2 py-1 text-xs"
+            placeholder={f.playerNote ? 'new message to the reporter (replaces the one above)' : 'message to the reporter (optional; sent when idea/closed)'}
+            aria-label="Message to the reporter"
+            maxlength="2000"
+            bind:value={playerNotes[f.number]}
           />
           {#each [['queued', 'Send to agent'], ['new', 'Triage again'], ['needs-owner', 'Mine'], ['idea', 'Idea'], ['closed', 'Close']] as [status, label]}
             {#if f.status !== status}

@@ -91,6 +91,26 @@
           </div>
           {/if}
           <button class="text-xs hover:text-slate-200" on:click={() => (feedbackOpen = true)}>Feedback</button>
+          <a
+            href="/notifications"
+            class="relative hover:text-slate-200"
+            aria-label={data.notificationsUnread > 0
+              ? `Notifications, ${data.notificationsUnread} unread`
+              : 'Notifications'}
+            title="Notifications"
+          >
+            <svg viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4" aria-hidden="true">
+              <path
+                d="M10 2a5 5 0 0 0-5 5v2.6l-1.3 2.6A1 1 0 0 0 4.6 14h10.8a1 1 0 0 0 .9-1.4L15 9.6V7a5 5 0 0 0-5-5Zm0 16a2.5 2.5 0 0 1-2.45-2h4.9A2.5 2.5 0 0 1 10 18Z"
+              />
+            </svg>
+            {#if data.notificationsUnread > 0}
+              <span
+                class="absolute -right-2 -top-1.5 min-w-[1rem] rounded-full bg-emerald-600 px-1 text-center text-[10px] font-semibold leading-4 text-white"
+                aria-hidden="true">{data.notificationsUnread > 99 ? '99+' : data.notificationsUnread}</span
+              >
+            {/if}
+          </a>
           <a href="/me/change-password" class="font-mono text-xs hover:text-slate-200">{data.user.username}</a>
           <button
             class="rounded border border-slate-700 px-2 py-0.5 text-xs hover:text-slate-200 disabled:opacity-40"
