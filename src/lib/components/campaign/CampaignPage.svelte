@@ -59,13 +59,13 @@
     },
     {
       key: 'editOthersVitals' as const,
-      label: "Adjust other players' HP and conditions",
-      off: "Only a character's owner (and the DM) can change its HP."
+      label: "Adjust other players' HP, slots, resources and conditions",
+      off: "Only a character's owner (and the DM) can change its HP, temp HP, spell slots, class resources, hit dice, conditions, death saves, concentration or inspiration — on the party view or in an encounter."
     },
     {
       key: 'planForOthers' as const,
-      label: "Set other players' planned action",
-      off: "Only a character's owner (and the DM) can broadcast its plan."
+      label: "Set other players' planned action and action economy",
+      off: "Only a character's owner (and the DM) can broadcast its plan or mark its action, bonus action, reaction and movement used."
     }
   ];
 

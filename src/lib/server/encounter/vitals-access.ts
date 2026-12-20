@@ -11,8 +11,10 @@ import type { Role } from '$lib/server/auth/membership';
  * One gate for every per-participant player write, differing only in which
  * campaign permission it consults:
  *
- *   editOthersVitals — HP, temp HP, conditions (the character document's
- *     vitals; see $lib/server/encounter/pc-vitals)
+ *   editOthersVitals — HP, temp HP, slots, resources, hit dice, conditions,
+ *     death saves, concentration, inspiration (the character document's
+ *     vitals; see $lib/rules/vitals-ops). The party view's ops route uses
+ *     this gate too ($lib/server/vitals/route).
  *   planForOthers    — turn plans, token positions and the combat economy,
  *     which are all "what this creature is doing", not "how hurt it is".
  *     The combat-state route used to read `editOthersVitals` instead, so one

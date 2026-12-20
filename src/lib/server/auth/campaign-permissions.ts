@@ -40,11 +40,16 @@ export interface CampaignPermissions {
   /** Submit action-log entries / resolve actions for a PC the actor doesn't
    *  own. */
   actForOthers: boolean;
-  /** Adjust another PC's HP, temp HP and conditions. PC vitals live on the
-   *  character document, so this is a scoped document write (see
-   *  $lib/server/encounter/pc-vitals). */
+  /** Adjust another PC's in-combat state: HP, temp HP, spell and pact
+   *  slots, class resources, hit dice, conditions (incl. exhaustion), death
+   *  saves, concentration and heroic inspiration — from the party view
+   *  (/c/[code]/table) or the encounter screen. PC vitals live on the
+   *  character document, so this is a scoped write of vitals ops only (see
+   *  $lib/rules/vitals-ops and $lib/server/vitals/apply); the rest of the
+   *  sheet stays owner-or-DM. */
   editOthersVitals: boolean;
-  /** Broadcast or clear another PC's plan. */
+  /** Broadcast or clear another PC's plan, and mark their combat economy
+   *  (action / bonus action / reaction / movement used, new-round reset). */
   planForOthers: boolean;
 }
 
