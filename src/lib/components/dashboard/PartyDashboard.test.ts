@@ -9,6 +9,7 @@ const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 function sample(): Dashboard {
   return {
     campaign: { name: 'Night Market' },
+    permissions: { actForOthers: true, editOthersVitals: true, planForOthers: true },
     party: [
       {
         id: ID(1),
@@ -205,6 +206,20 @@ describe('PartyDashboard', () => {
       { characterId: ID(1), ops: [{ op: 'conditionLevel', condition: 'exhaustion', delta: 1 }] },
       { characterId: ID(1), ops: [{ op: 'movement', delta: 5 }] }
     ]);
+  });
+
+  it('spell slots are tappable on the collapsed card, and there are no preset HP amounts', async () => {
+    const ops: unknown[] = [];
+    const { getAllByLabelText, getByTestId, queryAllByRole } = render(PartyDashboard, {
+      props: { data: sample(), status: 'open', access: { [ID(1)]: { vitals: true, economy: true } } },
+      events: { ops: (e) => ops.push(e.detail) }
+    });
+    // Collapsed: no expand needed to spend or restore a slot.
+    getAllByLabelText('Spend Level 1 (3 of 4 left)')[0].click();
+    // The HP row is just −, a typed amount and +.
+    expect(getByTestId('quick-hp').querySelectorAll('button')).toHaveLength(2);
+    expect(queryAllByRole('group', { name: 'Amount' })).toHaveLength(0);
+    expect(ops).toEqual([{ characterId: ID(1), ops: [{ op: 'spend', key: 'spell-slot/L1' }] }]);
   });
 
   it('activation pools (Rage) are tappable and show when active', async () => {

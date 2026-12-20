@@ -27,8 +27,7 @@
   const dispatch = createEventDispatcher<{ ops: VitalsOp[] }>();
   const send = (...ops: VitalsOp[]) => dispatch('ops', ops);
 
-  const AMOUNTS = [1, 2, 3, 5, 8, 10, 15, 20];
-  let amount = 1;
+  /** Typed HP amount; blank means 1. */
   let customAmount: number | undefined;
   let tempDraft: number | undefined;
   let setHpDraft: number | undefined;
@@ -48,7 +47,7 @@
     .map(([id]) => m.limits?.activations?.[id]?.name ?? id);
   $: exhaustion = v?.conditions.includes('exhaustion') ? (v.conditionStacks.exhaustion ?? 1) : 0;
   $: showDeathSaves = !!v && (v.currentHp <= 0 || !!v.deathSaves);
-  $: amt = Math.max(1, Math.floor(Number(customAmount) || amount));
+  $: amt = Math.max(1, Math.floor(Number(customAmount) || 1));
   $: addable = COMMON_CONDITIONS.filter((c) => !v?.conditions.includes(c));
 
   function hpOp(kind: 'damage' | 'heal') {
@@ -155,7 +154,7 @@
           inputmode="numeric"
           min="1"
           class="w-16 rounded border border-slate-700 bg-slate-950 px-1.5 py-2 text-center font-mono text-sm"
-          placeholder={String(amount)}
+          placeholder="1"
           aria-label="HP amount for {m.name}"
           bind:value={customAmount}
         />
@@ -165,21 +164,6 @@
           aria-label="Heal {m.name} by {amt}"
           on:click={() => hpOp('heal')}>+ {amt}</button
         >
-      </div>
-      <div class="mt-1 flex flex-wrap gap-1" role="group" aria-label="Amount">
-        {#each AMOUNTS as a}
-          <button
-            type="button"
-            class="min-w-[2rem] rounded px-1.5 py-1 font-mono text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 {amount === a && customAmount == null
-              ? 'bg-sky-800 text-white'
-              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}"
-            aria-pressed={amount === a && customAmount == null}
-            on:click={() => {
-              amount = a;
-              customAmount = undefined;
-            }}>{a}</button
-          >
-        {/each}
       </div>
     {/if}
 
@@ -235,7 +219,22 @@
     {/if}
 
     {#if !expanded}
-      {#if m.spellSlots.length > 0}
+      {#if slotPools.length > 0}
+        <!-- Slots stay tappable on the collapsed card: they change every round. -->
+        <div class="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2" aria-label="Spell slots">
+          {#each slotPools as p (p.key)}
+            <PoolPips
+              label={p.name}
+              max={p.max}
+              used={spent[p.key] ?? 0}
+              editable={editable}
+              tone={p.group === 'pact' ? 'text-violet-300' : 'text-sky-300'}
+              on:spend={() => send({ op: 'spend', key: p.key })}
+              on:restore={() => send({ op: 'restore', key: p.key })}
+            />
+          {/each}
+        </div>
+      {:else if m.spellSlots.length > 0}
         <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300" aria-label="Spell slots">
           {#each m.spellSlots as s}
             <span title="Level {s.level} slots: {s.max - s.used} of {s.max} left">

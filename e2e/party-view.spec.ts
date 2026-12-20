@@ -43,8 +43,8 @@ test('party view: concurrent damage from two clients sums, sheet stays conflict-
   await expect(playerPage.getByTestId('live-indicator')).toHaveText('● live');
 
   // DM picks 2, player picks 3, both tap at once.
-  await dmCard.getByRole('button', { name: '2', exact: true }).click();
-  await playerCard.getByRole('button', { name: '3', exact: true }).click();
+  await dmCard.getByLabel(`HP amount for ${name}`).fill('2');
+  await playerCard.getByLabel(`HP amount for ${name}`).fill('3');
   await Promise.all([
     dmCard.getByRole('button', { name: `Damage ${name} by 2` }).click(),
     playerCard.getByRole('button', { name: `Damage ${name} by 3` }).click()
