@@ -27,6 +27,7 @@ import {
 import { WireFloorLink } from '$lib/server/api/dungeon-schemas';
 import { loadMonsterDex, participantDex } from '$lib/server/encounter/participant-dex';
 import { logger } from '$lib/server/logger';
+import { recordEncounterPoll } from '$lib/server/activity';
 import type { RequestHandler } from './$types';
 
 const Params = z.object({ id: Uuid });
@@ -188,6 +189,8 @@ export const GET: RequestHandler = async ({ params, locals, request }) => {
 
   const role = await getMembershipByCampaignId(locals.user.id, enc.campaignId);
   if (!role) throw error(403, 'not a member of this campaign');
+  // The 2 s poll: an open encounter page means a session is on.
+  recordEncounterPoll(id);
 
   const allRows = await db
     .select({

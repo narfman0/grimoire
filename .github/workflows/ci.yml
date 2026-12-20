@@ -150,6 +150,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: superfly/flyctl-actions/setup-flyctl@master
       - name: Deploy to Fly
-        run: flyctl deploy --remote-only --app grimoire-wispy-fog-2051
+        # GIT_SHA: GET /api/health reports it, so the feedback worker can
+        # tell its release is live; feedback reports record it as `build`.
+        run: flyctl deploy --remote-only --app grimoire-wispy-fog-2051 --env GIT_SHA=${{ github.sha }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

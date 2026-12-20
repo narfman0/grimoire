@@ -7,6 +7,12 @@ import { scopesAllow } from '$lib/server/auth/token-scopes';
 import { GET as list, POST } from '../+server';
 import { GET as one, PATCH } from '../[number]/+server';
 import { GET as mine } from '../mine/+server';
+import { GET as activity } from '../activity/+server';
+import { GET as health } from '../../health/+server';
+import { GET as listNotifications } from '../../notifications/+server';
+import { Notification } from '$lib/server/api/responses';
+import { ACTIVITY_WINDOW_MS, recordEncounterPoll, recordUserActivity, resetActivity } from '$lib/server/activity';
+import { eq } from 'drizzle-orm';
 
 const player = {
   id: '8a2f0b6e-1c4d-4f2a-9b3e-7d0e2c1b5a48',
@@ -145,6 +151,127 @@ describe('feedback', () => {
     await expectHttpError(patch(99, { status: 'closed' }), 404);
   });
 
+  const notes = async (userId = player.id) =>
+    (await db.select().from(schema.notifications)).filter((n) => n.userId === userId);
+
+  it('accepts ready, and tells the reporter only when a report is resolved', async () => {
+    await file();
+    for (const status of ['queued', 'working', 'needs-owner', 'ready', 'new']) {
+      await patch(1, { status }, { agent: true });
+    }
+    expect((await get(1)).status).toBe('new');
+    expect(await notes()).toEqual([]);
+
+    await patch(1, { status: 'fixed' }, { agent: true });
+    await patch(1, { note: 'internal follow-up' }); // status unchanged
+    await patch(1, { status: 'fixed' }); // same status again
+    const sent = await notes();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      type: 'feedback_resolved',
+      feedbackNumber: 1,
+      body: 'Your report #1 is fixed and live.',
+      readAt: null
+    });
+    expect(await notes(owner.id)).toEqual([]);
+  });
+
+  it('writes the default message for each resolution', async () => {
+    for (let i = 0; i < 4; i++) await file();
+    await patch(1, { status: 'idea' });
+    await patch(2, { status: 'closed' });
+    await patch(3, { status: 'closed', duplicateOf: 1 });
+    await patch(4, { status: 'ready' });
+    await patch(4, { status: 'fixed' });
+    const bodies = (await notes()).map((n) => [n.feedbackNumber, n.body]);
+    expect(bodies).toEqual(
+      expect.arrayContaining([
+        [1, 'Your report #1 was saved as an idea.'],
+        [2, 'Your report #2 was closed.'],
+        [3, 'Your report #3 is the same as #1; follow that one.'],
+        [4, 'Your report #4 is fixed and live.']
+      ])
+    );
+    expect(bodies).toHaveLength(4);
+  });
+
+  it('sends the player note when there is one, set now or earlier', async () => {
+    await file();
+    await file();
+    await patch(1, { status: 'closed', playerNote: 'Works as intended: rests restore slots.' });
+    await patch(2, { playerNote: 'Fixed in the next release.' });
+    await patch(2, { status: 'fixed' });
+    expect((await notes()).map((n) => n.body).sort()).toEqual([
+      'Fixed in the next release.',
+      'Works as intended: rests restore slots.'
+    ]);
+  });
+
+  it('sends nothing when the reporter is gone', async () => {
+    await file();
+    await db.delete(schema.users).where(eq(schema.users.id, player.id));
+    await patch(1, { status: 'fixed' });
+    expect(await db.select().from(schema.notifications)).toEqual([]);
+  });
+
+  it('round-trips the player note through PATCH and validates it', async () => {
+    await file();
+    const res = await patch(1, { playerNote: 'We are on it.' }, { agent: true });
+    expect((await res.json()).playerNote).toBe('We are on it.');
+    expect((await get(1)).playerNote).toBe('We are on it.');
+    expect((await (await patch(1, { playerNote: null })).json()).playerNote).toBeNull();
+    await expectHttpError(patch(1, { playerNote: 'x'.repeat(2001) }), 400);
+  });
+
+  it('shows the reporter the player note and links, never the internal note', async () => {
+    await file();
+    await file();
+    await patch(2, {
+      status: 'closed',
+      duplicateOf: 1,
+      note: 'internal: same root cause',
+      playerNote: 'Same bug as your other report.'
+    });
+    const items = (await (await mine(makeEvent({ user: player }))).json()).items;
+    expect(items[0]).toMatchObject({ number: 2, playerNote: 'Same bug as your other report.', duplicateOf: 1, followUpOf: null });
+    expect(items[0]).not.toHaveProperty('note');
+    expect(JSON.stringify(items)).not.toContain('root cause');
+  });
+
+  it('accepts a follow-up only to the caller’s own existing report', async () => {
+    await file();
+    await file(report, owner);
+    await patch(1, { status: 'fixed' });
+    const res = await POST(makeEvent({ user: player, body: { ...report, message: 'Still resets after the fix.', followUpOf: 1 } }));
+    expect(res.status).toBe(201);
+    const { number } = await res.json();
+    expect((await get(number)).followUpOf).toBe(1);
+    const items = (await (await mine(makeEvent({ user: player }))).json()).items;
+    expect(items.find((f: { number: number }) => f.number === number).followUpOf).toBe(1);
+
+    await expectHttpError(POST(makeEvent({ user: player, body: { ...report, followUpOf: 2 } })), 400);
+    await expectHttpError(POST(makeEvent({ user: player, body: { ...report, followUpOf: 99 } })), 400);
+    await expectHttpError(POST(makeEvent({ user: player, body: { ...report, followUpOf: 'one' } })), 400);
+  });
+
+  it('lists feedback notifications with their number and body', async () => {
+    await file();
+    await patch(1, { status: 'fixed', playerNote: 'Thanks, fixed.' });
+    const res = await listNotifications(makeEvent({ user: player }));
+    const body = await res.json();
+    expect(body.unreadCount).toBe(1);
+    expect(body.notifications[0]).toMatchObject({
+      type: 'feedback_resolved',
+      feedbackNumber: 1,
+      body: 'Thanks, fixed.',
+      contentKind: null,
+      contentSlug: null,
+      authorUserId: null,
+      toVersion: null
+    });
+    expect(Notification.safeParse(body.notifications[0]).success).toBe(true);
+  });
+
   it('shows a reporter their own reports, without the agents’ notes', async () => {
     await file();
     await file(report, owner);
@@ -175,5 +302,50 @@ describe('feedback helpers', () => {
     expect(scopesAllow(s, 'POST', '/api/feedback')).toBe(false);
     expect(scopesAllow(s, 'GET', '/api/feedback/mine')).toBe(false);
     expect(scopesAllow(s, 'POST', '/api/homebrew/import')).toBe(false);
+    expect(scopesAllow(s, 'GET', '/api/feedback/activity')).toBe(true);
+    expect(scopesAllow(['content:import'], 'GET', '/api/feedback/activity')).toBe(false);
+  });
+});
+
+describe('release support', () => {
+  beforeEach(() => resetActivity());
+
+  it('counts distinct users and polled encounters over the last 15 minutes', async () => {
+    const now = Date.now();
+    recordUserActivity('u-old', now - ACTIVITY_WINDOW_MS - 1000);
+    recordUserActivity('u1', now - 60_000);
+    recordUserActivity('u1', now - 30_000);
+    recordUserActivity('u2', now - 5_000);
+    recordEncounterPoll('e1', now - 2_000);
+    recordEncounterPoll('e1', now - 1_000);
+    const res = await activity(makeEvent({ user: owner }));
+    expect(await res.json()).toEqual({ activeUsers: 2, activeEncounters: 1, lastActivityAt: now - 1_000 });
+  });
+
+  it('reports no activity as zeros and null', async () => {
+    expect(await (await activity(makeEvent({ user: owner }))).json()).toEqual({
+      activeUsers: 0,
+      activeEncounters: 0,
+      lastActivityAt: null
+    });
+  });
+
+  it('shows activity only to an admin', async () => {
+    await expectHttpError(activity(makeEvent({ user: player })), 403);
+    await expectHttpError(activity(makeEvent({})), 401);
+  });
+
+  it('reports the deployed commit on health', async () => {
+    setupTestDb();
+    const before = process.env.GIT_SHA;
+    try {
+      delete process.env.GIT_SHA;
+      expect(await (await health(makeEvent({}))).json()).toEqual({ status: 'ok', version: null });
+      process.env.GIT_SHA = 'abc1234def';
+      expect(await (await health(makeEvent({}))).json()).toEqual({ status: 'ok', version: 'abc1234def' });
+    } finally {
+      if (before === undefined) delete process.env.GIT_SHA;
+      else process.env.GIT_SHA = before;
+    }
   });
 });

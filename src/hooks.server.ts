@@ -7,6 +7,7 @@ import { authenticate } from '$lib/server/auth/request-auth';
 import { deleteExpiredSessions } from '$lib/server/auth/sessions';
 import { closeDb, db, schema } from '$lib/server/db';
 import { logger } from '$lib/server/logger';
+import { recordUserActivity } from '$lib/server/activity';
 
 Sentry.init({
   dsn: process.env.SENTRY_DSN,
@@ -42,6 +43,8 @@ export const init: ServerInit = async () => {
 const appHandle: Handle = async ({ event, resolve }) => {
   event.locals.requestId = crypto.randomUUID();
   const refused = await authenticate(event);
+  // A person in a browser, not the worker's token (GET /api/feedback/activity).
+  if (!refused && event.locals.user && !event.locals.apiToken) recordUserActivity(event.locals.user.id);
   const response = refused ?? (await resolve(event));
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'SAMEORIGIN');

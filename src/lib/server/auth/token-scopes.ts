@@ -21,7 +21,12 @@ export const SCOPE_NAMES = Object.keys(SCOPES) as [Scope, ...Scope[]];
  *  names it, e.g. `/api/characters/[id]`). */
 const SCOPE_ROUTES: Record<Scope, readonly string[]> = {
   'content:import': ['POST /api/homebrew/import'],
-  'feedback:agent': ['GET /api/feedback', 'GET /api/feedback/[number]', 'PATCH /api/feedback/[number]']
+  'feedback:agent': [
+    'GET /api/feedback',
+    'GET /api/feedback/[number]',
+    'PATCH /api/feedback/[number]',
+    'GET /api/feedback/activity'
+  ]
 };
 
 export function scopesAllow(scopes: readonly string[], method: string, routeId: string | null): boolean {
