@@ -1,0 +1,664 @@
+// In-combat vitals as *operations*, not values.
+//
+// The party view lets everyone at the table tap anyone's HP, slots and
+// conditions at once. Whole-document writes can't support that: two people
+// tapping "−7" and "−3" would each PATCH a document computed from the same
+// starting HP and one hit would vanish. So vitals edits travel as small ops
+// ("damage 7", "spend spell-slot/L1") that the server applies to whatever is
+// stored at the moment it commits. Deltas commute, so concurrent taps all
+// land. Only the two absolute setters (setHp / setTempHp) carry the value
+// the client saw (`expected`) and refuse when it has moved — a "set to 23"
+// typed against stale numbers is the one edit that genuinely conflicts.
+//
+// The same function runs in three places, which is why it is pure and
+// browser-safe (relative imports only — the rules-purity test pins that):
+//
+//   - the server core ($lib/server/vitals/apply), inside one synchronous
+//     SQLite transaction;
+//   - the party view and the sheet, optimistically: what renders is the last
+//     server snapshot with every unacknowledged op re-applied on top.
+//
+// Ops act on `VitalsState`, a compact projection of the CharacterDocument
+// fields they may touch (`vitalsOf` / `withVitals` convert). Nothing outside
+// that projection can be changed by an op, by construction.
+//
+// Every application also returns `undo`: the inverse, computed from what
+// actually changed and expressed as safe deltas where possible (damage that
+// was partly soaked by temp HP undoes to "+3 temp, +4 HP", not "set HP 20"),
+// so an undo sent seconds later doesn't stomp edits that landed in between.
+
+import { applyDamageDelta, applyFormDamage } from './hp';
+import type { Derived } from './types';
+
+export interface VitalsDeathSaves {
+  successes: number;
+  failures: number;
+}
+
+export interface VitalsEconomy {
+  action: boolean;
+  bonusAction: boolean;
+  reaction: boolean;
+  /** Feet of movement used this round. */
+  movement: number;
+}
+
+/** The slice of a CharacterDocument vitals ops read and write. */
+export interface VitalsState {
+  currentHp: number;
+  tempHp: number;
+  /** Active polymorph / wild-shape form's HP pool, when there is one. */
+  form: { currentHp: number; maxHp: number } | null;
+  /** Null when there are no marks (an all-zero record normalises to null). */
+  deathSaves: VitalsDeathSaves | null;
+  conditions: string[];
+  conditionStacks: Record<string, number>;
+  /** Spent counters keyed like CharacterDocument.resourcesSpent — spell
+   *  slots (incl. pact slots) as `spell-slot/L<n>`, class resources and
+   *  use-limited features by their derive() id. */
+  resourcesSpent: Record<string, number>;
+  /** Hit dice spent, keyed by class slug (CharacterDocument.hitDiceSpent). */
+  hitDiceSpent: Record<string, number>;
+  concentrating: { label: string; sinceRound?: number } | null;
+  heroicInspiration: boolean;
+  economy: VitalsEconomy;
+}
+
+/** Bounds an op is clamped to — computed from derive() by whoever applies
+ *  the op (server: same content scope as the hp route; client: shipped with
+ *  the snapshot). */
+export interface VitalsLimits {
+  /** Derived max HP. Null when derive() couldn't run: healing then refuses
+   *  rather than over-heal. */
+  maxHp: number | null;
+  /** resourcesSpent key → pool maximum. Spending a key not listed is
+   *  refused, so an op can't plant arbitrary keys in the document. */
+  resources: Record<string, number>;
+  /** Class slug → hit dice total (that class's level). */
+  hitDice: Record<string, number>;
+  /** Display names for resource keys, used only for summaries. */
+  names?: Record<string, string>;
+}
+
+export type EconomyField = 'action' | 'bonusAction' | 'reaction';
+
+export type VitalsOp =
+  /** Untyped damage: temp HP absorbs first, then an active form, then HP. */
+  | { op: 'damage'; amount: number }
+  /** Healing, capped at max HP. Rising above 0 clears death saves and ends
+   *  the 0-HP knockout (removes `unconscious`). */
+  | { op: 'heal'; amount: number }
+  /** Raw HP delta with no absorption and no side effects, clamped to
+   *  [0, max]. What undo is made of. */
+  | { op: 'adjustHp'; delta: number }
+  | { op: 'adjustTempHp'; delta: number }
+  /** No-op without an active form. */
+  | { op: 'adjustFormHp'; delta: number }
+  /** Absolute set — refused (conflict) unless current HP equals `expected`. */
+  | { op: 'setHp'; value: number; expected: number }
+  | { op: 'setTempHp'; value: number; expected: number }
+  /** 5e temp HP: keep the higher of current and new. */
+  | { op: 'grantTempHp'; amount: number }
+  /** HP becomes at least `value` (Relentless Endurance's "drop to 1"). */
+  | { op: 'floorHp'; value: number }
+  | { op: 'spend'; key: string; n?: number }
+  | { op: 'restore'; key: string; n?: number }
+  | { op: 'spendHitDie'; classSlug: string; n?: number }
+  | { op: 'restoreHitDie'; classSlug: string; n?: number }
+  | { op: 'addCondition'; condition: string }
+  | { op: 'removeCondition'; condition: string }
+  /** Stack level (exhaustion) ± delta, clamped to [0, 10]; 0 removes the
+   *  condition. */
+  | { op: 'conditionLevel'; condition: string; delta: number }
+  | { op: 'deathSave'; result: 'success' | 'failure'; delta: number }
+  | { op: 'clearDeathSaves' }
+  | { op: 'concentrate'; label: string; sinceRound?: number }
+  | { op: 'dropConcentration' }
+  | { op: 'inspiration'; on: boolean }
+  | { op: 'economy'; field: EconomyField; used: boolean }
+  /** Movement used ± delta, never below 0. */
+  | { op: 'movement'; delta: number }
+  /** Reset action / bonus action / reaction / movement for a new round. */
+  | { op: 'newRound' };
+
+export type VitalsOpKind = VitalsOp['op'];
+
+export const MAX_CONDITION_LEVEL = 10;
+const MAX_DEATH_SAVES = 3;
+
+/** Ops that touch the combat economy rather than "how hurt / how spent" —
+ *  the campaign gates them on `planForOthers`, like combat-state. */
+export const ECONOMY_OPS: ReadonlySet<VitalsOpKind> = new Set(['economy', 'movement', 'newRound']);
+
+/** A compare-and-set op saw a different value than it expected. */
+export class VitalsConflictError extends Error {
+  constructor(
+    readonly field: 'currentHp' | 'tempHp',
+    readonly expected: number,
+    readonly actual: number
+  ) {
+    super(`${field} is ${actual}, not ${expected}`);
+    this.name = 'VitalsConflictError';
+  }
+}
+
+/** An op that can't apply to this character at all (unknown resource, no
+ *  max HP to cap a heal at). */
+export class VitalsOpError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VitalsOpError';
+  }
+}
+
+export interface ApplyVitalsResult {
+  state: VitalsState;
+  /** Ops that put back exactly what this batch changed. Apply them in
+   *  order. Empty when the batch changed nothing. */
+  undo: VitalsOp[];
+  /** Short human description, e.g. "−7 HP; used Level 1 slot". Empty when
+   *  nothing changed. */
+  summary: string;
+}
+
+// ---------------------------------------------------------------------------
+// Document projection
+// ---------------------------------------------------------------------------
+
+const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+function counters(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof n === 'number' && Number.isFinite(n) && n !== 0) out[k] = n;
+  }
+  return out;
+}
+
+function normSaves(v: unknown): VitalsDeathSaves | null {
+  if (!v || typeof v !== 'object') return null;
+  const s = num((v as VitalsDeathSaves).successes);
+  const f = num((v as VitalsDeathSaves).failures);
+  return s === 0 && f === 0 ? null : { successes: s, failures: f };
+}
+
+/** Project a stored character document onto the fields ops work on. Total:
+ *  missing or malformed fields read as their empty value. */
+export function vitalsOf(doc: Record<string, unknown> | null | undefined): VitalsState {
+  const d = (doc ?? {}) as Record<string, unknown>;
+  const form = d.polymorphForm as { currentHp?: unknown; maxHp?: unknown } | null | undefined;
+  const conc = d.concentrating as { label?: unknown; sinceRound?: unknown } | null | undefined;
+  return {
+    currentHp: num(d.currentHp),
+    tempHp: num(d.tempHp),
+    form:
+      form && typeof form === 'object' && typeof form.currentHp === 'number' && typeof form.maxHp === 'number'
+        ? { currentHp: form.currentHp, maxHp: form.maxHp }
+        : null,
+    deathSaves: normSaves(d.deathSaves),
+    conditions: Array.isArray(d.conditions)
+      ? (d.conditions as unknown[]).filter((c): c is string => typeof c === 'string')
+      : [],
+    conditionStacks: counters(d.conditionStacks),
+    resourcesSpent: counters(d.resourcesSpent),
+    hitDiceSpent: counters(d.hitDiceSpent),
+    concentrating:
+      conc && typeof conc === 'object' && typeof conc.label === 'string'
+        ? {
+            label: conc.label,
+            ...(typeof conc.sinceRound === 'number' ? { sinceRound: conc.sinceRound } : {})
+          }
+        : null,
+    heroicInspiration: d.heroicInspiration === true,
+    economy: {
+      action: d.actionUsedThisRound === true,
+      bonusAction: d.bonusActionUsedThisRound === true,
+      reaction: d.reactionUsedThisRound === true,
+      movement: num(d.movementUsedThisRound)
+    }
+  };
+}
+
+/** Merge counters back, touching only keys whose value actually changed, so
+ *  a write that didn't change a pool leaves its stored shape alone (the
+ *  session-log diff stays quiet). */
+function mergeCounters(stored: unknown, next: Record<string, number>): Record<string, number> {
+  const base = stored && typeof stored === 'object' ? { ...(stored as Record<string, number>) } : {};
+  const before = counters(stored);
+  for (const k of new Set([...Object.keys(before), ...Object.keys(next)])) {
+    const want = next[k] ?? 0;
+    if ((before[k] ?? 0) === want) continue;
+    if (want === 0) delete base[k];
+    else base[k] = want;
+  }
+  return base;
+}
+
+/** Write a VitalsState back onto a document. Fields whose meaning didn't
+ *  change keep their stored shape (an absent flag stays absent rather than
+ *  becoming `false`). Everything outside the projection is copied through. */
+export function withVitals<T extends object>(doc: T, v: VitalsState): T {
+  const d = { ...(doc as Record<string, unknown>) };
+  const cur = vitalsOf(d);
+  d.currentHp = v.currentHp;
+  d.tempHp = v.tempHp;
+  if (v.form && d.polymorphForm && typeof d.polymorphForm === 'object' && cur.form?.currentHp !== v.form.currentHp) {
+    d.polymorphForm = { ...(d.polymorphForm as Record<string, unknown>), currentHp: v.form.currentHp };
+  }
+  const saves = normSaves(v.deathSaves);
+  const curSaves = cur.deathSaves;
+  if (saves?.successes !== curSaves?.successes || saves?.failures !== curSaves?.failures) {
+    if (saves) d.deathSaves = saves;
+    else delete d.deathSaves;
+  }
+  if (v.conditions.join('\u0000') !== cur.conditions.join('\u0000')) d.conditions = [...v.conditions];
+  else if (!Array.isArray(d.conditions)) d.conditions = [];
+  if (JSON.stringify(counters(v.conditionStacks)) !== JSON.stringify(cur.conditionStacks)) {
+    d.conditionStacks = mergeCounters(d.conditionStacks, v.conditionStacks);
+  }
+  if (JSON.stringify(counters(v.resourcesSpent)) !== JSON.stringify(cur.resourcesSpent)) {
+    d.resourcesSpent = mergeCounters(d.resourcesSpent, v.resourcesSpent);
+  }
+  if (JSON.stringify(counters(v.hitDiceSpent)) !== JSON.stringify(cur.hitDiceSpent)) {
+    d.hitDiceSpent = mergeCounters(d.hitDiceSpent, v.hitDiceSpent);
+  } else if (!d.hitDiceSpent || typeof d.hitDiceSpent !== 'object') {
+    d.hitDiceSpent = {};
+  }
+  if (JSON.stringify(v.concentrating) !== JSON.stringify(cur.concentrating)) {
+    d.concentrating = v.concentrating ? { ...v.concentrating } : null;
+  }
+  if (v.heroicInspiration !== cur.heroicInspiration) d.heroicInspiration = v.heroicInspiration;
+  if (v.economy.action !== cur.economy.action) d.actionUsedThisRound = v.economy.action;
+  if (v.economy.bonusAction !== cur.economy.bonusAction) d.bonusActionUsedThisRound = v.economy.bonusAction;
+  if (v.economy.reaction !== cur.economy.reaction) d.reactionUsedThisRound = v.economy.reaction;
+  if (v.economy.movement !== cur.economy.movement) d.movementUsedThisRound = v.economy.movement;
+  return d as T;
+}
+
+// ---------------------------------------------------------------------------
+// Application
+// ---------------------------------------------------------------------------
+
+function clone(v: VitalsState): VitalsState {
+  return {
+    ...v,
+    form: v.form ? { ...v.form } : null,
+    deathSaves: v.deathSaves ? { ...v.deathSaves } : null,
+    conditions: [...v.conditions],
+    conditionStacks: { ...v.conditionStacks },
+    resourcesSpent: { ...v.resourcesSpent },
+    hitDiceSpent: { ...v.hitDiceSpent },
+    concentrating: v.concentrating ? { ...v.concentrating } : null,
+    economy: { ...v.economy }
+  };
+}
+
+const int = (n: unknown, d = 0): number => (typeof n === 'number' && Number.isFinite(n) ? Math.trunc(n) : d);
+const count = (n: unknown): number => Math.max(1, int(n, 1));
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const signed = (n: number) => (n >= 0 ? `+${n}` : `−${-n}`);
+
+function capHp(hp: number, limits: VitalsLimits): number {
+  return limits.maxHp == null ? Math.max(0, hp) : clamp(hp, 0, Math.max(0, limits.maxHp));
+}
+
+function levelOf(s: VitalsState, condition: string): number {
+  if (!s.conditions.includes(condition)) return 0;
+  return s.conditionStacks[condition] ?? 1;
+}
+
+function setLevel(s: VitalsState, condition: string, level: number): void {
+  if (level <= 0) {
+    s.conditions = s.conditions.filter((c) => c !== condition);
+    delete s.conditionStacks[condition];
+    return;
+  }
+  if (!s.conditions.includes(condition)) s.conditions.push(condition);
+  // Exhaustion always carries an explicit level (the sheet's convention);
+  // other conditions only once they actually stack.
+  if (level === 1 && condition !== 'exhaustion') delete s.conditionStacks[condition];
+  else s.conditionStacks[condition] = level;
+}
+
+/** Undo ops restoring death saves from `after` back to `before`. */
+function savesUndo(before: VitalsDeathSaves | null, after: VitalsDeathSaves | null): VitalsOp[] {
+  const out: VitalsOp[] = [];
+  const ds = (before?.successes ?? 0) - (after?.successes ?? 0);
+  const df = (before?.failures ?? 0) - (after?.failures ?? 0);
+  if (ds) out.push({ op: 'deathSave', result: 'success', delta: ds });
+  if (df) out.push({ op: 'deathSave', result: 'failure', delta: df });
+  return out;
+}
+
+function nameOf(key: string, limits: VitalsLimits): string {
+  const named = limits.names?.[key];
+  if (named) return named;
+  const slot = /^spell-slot\/L(\d+)$/.exec(key);
+  if (slot) return `level ${slot[1]} slot`;
+  return key.split('/').pop() ?? key;
+}
+
+/** Apply one op to `s` in place; returns its undo ops (in apply order) and a
+ *  summary fragment, or null when the op changed nothing. */
+function applyOne(
+  s: VitalsState,
+  op: VitalsOp,
+  limits: VitalsLimits
+): { undo: VitalsOp[]; text: string } | null {
+  switch (op.op) {
+    case 'damage': {
+      const amount = Math.max(0, int(op.amount));
+      if (amount === 0) return null;
+      const beforeHp = s.currentHp;
+      const beforeTemp = s.tempHp;
+      const beforeForm = s.form?.currentHp ?? 0;
+      if (s.form) {
+        const r = applyFormDamage({ currentHp: s.currentHp, tempHp: s.tempHp }, { current: s.form.currentHp, max: s.form.maxHp }, amount);
+        s.currentHp = r.base.currentHp ?? 0;
+        s.tempHp = r.base.tempHp;
+        s.form.currentHp = r.form.current;
+      } else {
+        const r = applyDamageDelta({ currentHp: s.currentHp, tempHp: s.tempHp }, amount);
+        s.currentHp = r.currentHp ?? 0;
+        s.tempHp = r.tempHp;
+      }
+      const undo: VitalsOp[] = [];
+      if (beforeTemp !== s.tempHp) undo.push({ op: 'adjustTempHp', delta: beforeTemp - s.tempHp });
+      if (s.form && beforeForm !== s.form.currentHp)
+        undo.push({ op: 'adjustFormHp', delta: beforeForm - s.form.currentHp });
+      if (beforeHp !== s.currentHp) undo.push({ op: 'adjustHp', delta: beforeHp - s.currentHp });
+      if (undo.length === 0) return null;
+      return { undo, text: `−${amount} HP` };
+    }
+    case 'heal': {
+      const amount = Math.max(0, int(op.amount));
+      if (amount === 0) return null;
+      if (limits.maxHp == null) throw new VitalsOpError('cannot compute max HP for this character');
+      const before = clone(s);
+      s.currentHp = Math.min(Math.max(limits.maxHp, s.currentHp), s.currentHp + amount);
+      const undo: VitalsOp[] = [];
+      if (s.currentHp !== before.currentHp) undo.push({ op: 'adjustHp', delta: before.currentHp - s.currentHp });
+      if (s.currentHp > 0) {
+        s.deathSaves = null;
+        undo.push(...savesUndo(before.deathSaves, null));
+        if (before.currentHp <= 0 && s.conditions.includes('unconscious')) {
+          s.conditions = s.conditions.filter((c) => c !== 'unconscious');
+          undo.push({ op: 'addCondition', condition: 'unconscious' });
+        }
+      }
+      if (undo.length === 0) return null;
+      return { undo, text: `+${s.currentHp - before.currentHp} HP` };
+    }
+    case 'adjustHp': {
+      const before = s.currentHp;
+      s.currentHp = capHp(s.currentHp + int(op.delta), limits);
+      if (s.currentHp === before) return null;
+      return { undo: [{ op: 'adjustHp', delta: before - s.currentHp }], text: `${signed(s.currentHp - before)} HP` };
+    }
+    case 'adjustTempHp': {
+      const before = s.tempHp;
+      s.tempHp = Math.max(0, s.tempHp + int(op.delta));
+      if (s.tempHp === before) return null;
+      return { undo: [{ op: 'adjustTempHp', delta: before - s.tempHp }], text: `${signed(s.tempHp - before)} temp HP` };
+    }
+    case 'adjustFormHp': {
+      if (!s.form) return null;
+      const before = s.form.currentHp;
+      s.form.currentHp = clamp(before + int(op.delta), 0, s.form.maxHp);
+      if (s.form.currentHp === before) return null;
+      return {
+        undo: [{ op: 'adjustFormHp', delta: before - s.form.currentHp }],
+        text: `${signed(s.form.currentHp - before)} form HP`
+      };
+    }
+    case 'setHp': {
+      if (s.currentHp !== int(op.expected)) throw new VitalsConflictError('currentHp', int(op.expected), s.currentHp);
+      const before = clone(s);
+      s.currentHp = capHp(int(op.value), limits);
+      // Coming back above 0 HP ends death saves — the rule every HP write
+      // has always applied.
+      if (s.currentHp > 0) s.deathSaves = null;
+      const undo: VitalsOp[] = [];
+      if (s.currentHp !== before.currentHp) undo.push({ op: 'adjustHp', delta: before.currentHp - s.currentHp });
+      undo.push(...savesUndo(before.deathSaves, s.deathSaves));
+      if (undo.length === 0) return null;
+      return { undo, text: `HP set to ${s.currentHp}` };
+    }
+    case 'setTempHp': {
+      if (s.tempHp !== int(op.expected)) throw new VitalsConflictError('tempHp', int(op.expected), s.tempHp);
+      const before = s.tempHp;
+      s.tempHp = Math.max(0, int(op.value));
+      if (s.tempHp === before) return null;
+      return { undo: [{ op: 'adjustTempHp', delta: before - s.tempHp }], text: `temp HP set to ${s.tempHp}` };
+    }
+    case 'grantTempHp': {
+      const before = s.tempHp;
+      s.tempHp = Math.max(s.tempHp, Math.max(0, int(op.amount)));
+      if (s.tempHp === before) return null;
+      return { undo: [{ op: 'adjustTempHp', delta: before - s.tempHp }], text: `${s.tempHp} temp HP` };
+    }
+    case 'floorHp': {
+      const before = s.currentHp;
+      s.currentHp = Math.max(s.currentHp, capHp(int(op.value), limits));
+      if (s.currentHp === before) return null;
+      return { undo: [{ op: 'adjustHp', delta: before - s.currentHp }], text: `HP up to ${s.currentHp}` };
+    }
+    case 'spend':
+    case 'restore': {
+      const max = limits.resources[op.key];
+      const spent = s.resourcesSpent[op.key] ?? 0;
+      if (max === undefined && (op.op === 'spend' || spent === 0)) {
+        if (op.op === 'restore') return null;
+        throw new VitalsOpError(`unknown resource: ${op.key}`);
+      }
+      const n = count(op.n);
+      const next =
+        op.op === 'spend' ? Math.min(Math.max(spent, max ?? 0), spent + n) : Math.max(0, spent - n);
+      if (next === spent) return null;
+      if (next === 0) delete s.resourcesSpent[op.key];
+      else s.resourcesSpent[op.key] = next;
+      const moved = Math.abs(next - spent);
+      const name = nameOf(op.key, limits);
+      return op.op === 'spend'
+        ? { undo: [{ op: 'restore', key: op.key, n: moved }], text: `used ${moved > 1 ? `${moved}× ` : ''}${name}` }
+        : { undo: [{ op: 'spend', key: op.key, n: moved }], text: `regained ${moved > 1 ? `${moved}× ` : ''}${name}` };
+    }
+    case 'spendHitDie':
+    case 'restoreHitDie': {
+      const max = limits.hitDice[op.classSlug];
+      const spent = s.hitDiceSpent[op.classSlug] ?? 0;
+      if (max === undefined && (op.op === 'spendHitDie' || spent === 0)) {
+        if (op.op === 'restoreHitDie') return null;
+        throw new VitalsOpError(`no hit dice for class: ${op.classSlug}`);
+      }
+      const n = count(op.n);
+      const next =
+        op.op === 'spendHitDie' ? Math.min(Math.max(spent, max ?? 0), spent + n) : Math.max(0, spent - n);
+      if (next === spent) return null;
+      if (next === 0) delete s.hitDiceSpent[op.classSlug];
+      else s.hitDiceSpent[op.classSlug] = next;
+      const moved = Math.abs(next - spent);
+      return op.op === 'spendHitDie'
+        ? { undo: [{ op: 'restoreHitDie', classSlug: op.classSlug, n: moved }], text: `spent ${moved} hit ${moved > 1 ? 'dice' : 'die'}` }
+        : { undo: [{ op: 'spendHitDie', classSlug: op.classSlug, n: moved }], text: `regained ${moved} hit ${moved > 1 ? 'dice' : 'die'}` };
+    }
+    case 'addCondition': {
+      const c = op.condition;
+      if (!c || s.conditions.includes(c)) return null;
+      setLevel(s, c, 1);
+      return { undo: [{ op: 'removeCondition', condition: c }], text: `+${c}` };
+    }
+    case 'removeCondition': {
+      const c = op.condition;
+      const level = levelOf(s, c);
+      if (level === 0) return null;
+      setLevel(s, c, 0);
+      const undo: VitalsOp[] = [{ op: 'addCondition', condition: c }];
+      if (level > 1) undo.push({ op: 'conditionLevel', condition: c, delta: level - 1 });
+      return { undo, text: `−${c}` };
+    }
+    case 'conditionLevel': {
+      const c = op.condition;
+      if (!c) return null;
+      const before = levelOf(s, c);
+      const next = clamp(before + int(op.delta), 0, MAX_CONDITION_LEVEL);
+      if (next === before) return null;
+      setLevel(s, c, next);
+      const undo: VitalsOp[] =
+        before === 0
+          ? [{ op: 'removeCondition', condition: c }]
+          : next === 0
+            ? [{ op: 'addCondition', condition: c }, ...(before > 1 ? [{ op: 'conditionLevel', condition: c, delta: before - 1 } as VitalsOp] : [])]
+            : [{ op: 'conditionLevel', condition: c, delta: before - next }];
+      return { undo, text: next === 0 ? `−${c}` : `${c} ${next}` };
+    }
+    case 'deathSave': {
+      const before = s.deathSaves;
+      const key = op.result === 'success' ? 'successes' : 'failures';
+      const cur = before?.[key] ?? 0;
+      const next = clamp(cur + int(op.delta), 0, MAX_DEATH_SAVES);
+      if (next === cur) return null;
+      s.deathSaves = normSaves({ successes: before?.successes ?? 0, failures: before?.failures ?? 0, [key]: next });
+      return {
+        undo: [{ op: 'deathSave', result: op.result, delta: cur - next }],
+        text: `death save ${op.result} ${next > cur ? '+' : '−'}${Math.abs(next - cur)}`
+      };
+    }
+    case 'clearDeathSaves': {
+      if (!s.deathSaves) return null;
+      const undo = savesUndo(s.deathSaves, null);
+      s.deathSaves = null;
+      return { undo, text: 'death saves cleared' };
+    }
+    case 'concentrate': {
+      const label = String(op.label ?? '').trim();
+      if (!label) return null;
+      const before = s.concentrating;
+      const next = { label, ...(typeof op.sinceRound === 'number' ? { sinceRound: op.sinceRound } : {}) };
+      if (JSON.stringify(before) === JSON.stringify(next)) return null;
+      s.concentrating = next;
+      return {
+        undo: [before ? { op: 'concentrate', ...before } : { op: 'dropConcentration' }],
+        text: `concentrating on ${label}`
+      };
+    }
+    case 'dropConcentration': {
+      const before = s.concentrating;
+      if (!before) return null;
+      s.concentrating = null;
+      return { undo: [{ op: 'concentrate', ...before }], text: `dropped ${before.label}` };
+    }
+    case 'inspiration': {
+      if (s.heroicInspiration === !!op.on) return null;
+      s.heroicInspiration = !!op.on;
+      return { undo: [{ op: 'inspiration', on: !op.on }], text: op.on ? '+inspiration' : 'used inspiration' };
+    }
+    case 'economy': {
+      const before = s.economy[op.field];
+      if (before === !!op.used) return null;
+      s.economy[op.field] = !!op.used;
+      const label = op.field === 'bonusAction' ? 'bonus action' : op.field;
+      return { undo: [{ op: 'economy', field: op.field, used: before }], text: `${label} ${op.used ? 'used' : 'ready'}` };
+    }
+    case 'movement': {
+      const before = s.economy.movement;
+      s.economy.movement = Math.max(0, before + int(op.delta));
+      if (s.economy.movement === before) return null;
+      return {
+        undo: [{ op: 'movement', delta: before - s.economy.movement }],
+        text: `moved ${signed(s.economy.movement - before)} ft`
+      };
+    }
+    case 'newRound': {
+      const e = s.economy;
+      const undo: VitalsOp[] = [];
+      for (const field of ['action', 'bonusAction', 'reaction'] as const) {
+        if (e[field]) undo.push({ op: 'economy', field, used: true });
+      }
+      if (e.movement > 0) undo.push({ op: 'movement', delta: e.movement });
+      if (undo.length === 0) return null;
+      s.economy = { action: false, bonusAction: false, reaction: false, movement: 0 };
+      return { undo, text: 'new round' };
+    }
+    default: {
+      const unknown: never = op;
+      throw new VitalsOpError(`unknown op: ${(unknown as { op?: string }).op}`);
+    }
+  }
+}
+
+/**
+ * Apply a batch of ops, all-or-nothing: a conflict or invalid op throws and
+ * the input is untouched (it is never mutated anyway). Returns the new
+ * state, the undo batch and a summary.
+ */
+export function applyVitalsOps(
+  state: VitalsState,
+  limits: VitalsLimits,
+  ops: readonly VitalsOp[]
+): ApplyVitalsResult {
+  const s = clone(state);
+  const undoGroups: VitalsOp[][] = [];
+  const texts: string[] = [];
+  for (const op of ops) {
+    const r = applyOne(s, op, limits);
+    if (!r) continue;
+    undoGroups.push(r.undo);
+    texts.push(r.text);
+  }
+  // Undo runs the inverse of the last op first.
+  return { state: s, undo: undoGroups.reverse().flat(), summary: texts.join('; ') };
+}
+
+/** Like applyVitalsOps but never throws: ops that would conflict or are
+ *  invalid are skipped. For rendering an optimistic view — the server is
+ *  the one that refuses. */
+export function previewVitalsOps(
+  state: VitalsState,
+  limits: VitalsLimits,
+  ops: readonly VitalsOp[]
+): VitalsState {
+  let s = state;
+  for (const op of ops) {
+    try {
+      s = applyVitalsOps(s, limits, [op]).state;
+    } catch {
+      // skipped
+    }
+  }
+  return s;
+}
+
+/** Spell-slot key for a level. Pact slots share it: derive() folds Pact
+ *  Magic into `stats.spellSlots`. */
+export const slotKey = (level: number): string => `spell-slot/L${level}`;
+
+/** Limits for a character from its derive() output. Spell slots (incl. pact
+ *  slots), class resources and use-limited features all key into
+ *  `resourcesSpent`; hit dice key by class slug. */
+export function vitalsLimitsFrom(
+  doc: { classes?: Array<{ slug: string; level: number }> } | null | undefined,
+  derived: Pick<Derived, 'stats' | 'resources' | 'classResources'> | null | undefined
+): VitalsLimits {
+  const resources: Record<string, number> = {};
+  const names: Record<string, string> = {};
+  for (const [lvl, slot] of Object.entries(derived?.stats.spellSlots ?? {})) {
+    if (!slot || slot.max <= 0) continue;
+    resources[slotKey(Number(lvl))] = slot.max;
+    names[slotKey(Number(lvl))] = `level ${lvl} slot`;
+  }
+  for (const r of [...(derived?.resources ?? []), ...(derived?.classResources ?? [])]) {
+    if (r.max > 0) {
+      resources[r.id] = r.max;
+      names[r.id] = r.name;
+    }
+  }
+  const hitDice: Record<string, number> = {};
+  for (const c of Array.isArray(doc?.classes) ? doc.classes : []) {
+    if (c && typeof c.slug === 'string' && typeof c.level === 'number') {
+      hitDice[c.slug] = (hitDice[c.slug] ?? 0) + c.level;
+    }
+  }
+  return { maxHp: derived?.stats.hp.max ?? null, resources, hitDice, names };
+}
