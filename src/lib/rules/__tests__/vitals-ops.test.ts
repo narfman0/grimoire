@@ -5,6 +5,8 @@ import {
   vitalsOf,
   withVitals,
   vitalsLimitsFrom,
+  vitalsDiffOps,
+  withoutVitals,
   VitalsConflictError,
   VitalsOpError,
   type VitalsLimits,
@@ -310,6 +312,42 @@ describe('document projection', () => {
     ]);
     expect(s.tempHp).toBe(0);
     expect(s.form?.currentHp).toBe(3);
+  });
+});
+
+describe('vitalsDiffOps', () => {
+  it('reproduces any op-reachable state as deltas', () => {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+    const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+    const gen = (): VitalsOp =>
+      pick<() => VitalsOp>([
+        () => ({ op: 'damage', amount: Math.floor(rnd() * 12) }),
+        () => ({ op: 'heal', amount: Math.floor(rnd() * 12) }),
+        () => ({ op: 'grantTempHp', amount: Math.floor(rnd() * 8) }),
+        () => ({ op: 'spend', key: pick(['spell-slot/L1', 'spell-slot/L2', 'class/barbarian/rage']), n: 1 + Math.floor(rnd() * 2) }),
+        () => ({ op: 'restore', key: pick(['spell-slot/L1', 'class/barbarian/rage']) }),
+        () => ({ op: 'spendHitDie', classSlug: pick(['fighter', 'wizard']) }),
+        () => ({ op: 'addCondition', condition: pick(['prone', 'poisoned', 'exhaustion', 'unconscious']) }),
+        () => ({ op: 'removeCondition', condition: pick(['prone', 'exhaustion']) }),
+        () => ({ op: 'conditionLevel', condition: pick(['exhaustion', 'poisoned']), delta: pick([-1, 1, 2]) }),
+        () => ({ op: 'deathSave', result: pick(['success', 'failure'] as const), delta: pick([-1, 1]) }),
+        () => (rnd() < 0.5 ? { op: 'concentrate', label: pick(['Bless', 'Haste']) } : { op: 'dropConcentration' }),
+        () => ({ op: 'inspiration', on: rnd() < 0.5 }),
+        () => ({ op: 'economy', field: pick(['action', 'bonusAction', 'reaction'] as const), used: rnd() < 0.5 }),
+        () => ({ op: 'movement', delta: pick([-10, 5, 15]) }),
+        () => ({ op: 'newRound' })
+      ])();
+    for (let trial = 0; trial < 200; trial++) {
+      const before = Array.from({ length: 6 }, gen).reduce((s, op) => run(s, [op]).state, state({ form: rnd() < 0.3 ? { currentHp: 5, maxHp: 9 } : null }));
+      const after = Array.from({ length: 6 }, gen).reduce((s, op) => run(s, [op]).state, before);
+      expect(run(before, vitalsDiffOps(before, after)).state).toEqual(after);
+    }
+  });
+
+  it('withoutVitals keeps everything else, including the form', () => {
+    const doc = { name: 'x', currentHp: 3, conditions: ['prone'], polymorphForm: { slug: 'wolf', currentHp: 2, maxHp: 9 } };
+    expect(withoutVitals(doc)).toEqual({ name: 'x', polymorphForm: { slug: 'wolf', maxHp: 9 } });
   });
 });
 

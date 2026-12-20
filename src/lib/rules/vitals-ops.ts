@@ -635,6 +635,89 @@ export function previewVitalsOps(
   return s;
 }
 
+/**
+ * The ops that turn `before` into `after`, as safe deltas (no compare-and-
+ * set). Lets a caller compute an edit with ordinary document code — the
+ * sheet's existing updaters — and still ship it as commuting ops.
+ * `applyVitalsOps(before, limits, vitalsDiffOps(before, after))` gives
+ * `after` whenever `after` is within limits.
+ */
+export function vitalsDiffOps(before: VitalsState, after: VitalsState): VitalsOp[] {
+  const ops: VitalsOp[] = [];
+  if (after.tempHp !== before.tempHp) ops.push({ op: 'adjustTempHp', delta: after.tempHp - before.tempHp });
+  if (before.form && after.form && after.form.currentHp !== before.form.currentHp) {
+    ops.push({ op: 'adjustFormHp', delta: after.form.currentHp - before.form.currentHp });
+  }
+  if (after.currentHp !== before.currentHp) ops.push({ op: 'adjustHp', delta: after.currentHp - before.currentHp });
+  for (const key of new Set([...Object.keys(before.resourcesSpent), ...Object.keys(after.resourcesSpent)])) {
+    const d = (after.resourcesSpent[key] ?? 0) - (before.resourcesSpent[key] ?? 0);
+    if (d > 0) ops.push({ op: 'spend', key, n: d });
+    else if (d < 0) ops.push({ op: 'restore', key, n: -d });
+  }
+  for (const classSlug of new Set([...Object.keys(before.hitDiceSpent), ...Object.keys(after.hitDiceSpent)])) {
+    const d = (after.hitDiceSpent[classSlug] ?? 0) - (before.hitDiceSpent[classSlug] ?? 0);
+    if (d > 0) ops.push({ op: 'spendHitDie', classSlug, n: d });
+    else if (d < 0) ops.push({ op: 'restoreHitDie', classSlug, n: -d });
+  }
+  const lvl = (s: VitalsState, c: string) => (s.conditions.includes(c) ? (s.conditionStacks[c] ?? 1) : 0);
+  for (const c of before.conditions) {
+    if (!after.conditions.includes(c)) ops.push({ op: 'removeCondition', condition: c });
+  }
+  for (const c of after.conditions) {
+    if (!before.conditions.includes(c)) ops.push({ op: 'addCondition', condition: c });
+    // addCondition lands at level 1 (exhaustion explicitly, others implied).
+    const from = before.conditions.includes(c) ? lvl(before, c) : 1;
+    const to = lvl(after, c);
+    if (to !== from) ops.push({ op: 'conditionLevel', condition: c, delta: to - from });
+  }
+  const ds = (after.deathSaves?.successes ?? 0) - (before.deathSaves?.successes ?? 0);
+  const df = (after.deathSaves?.failures ?? 0) - (before.deathSaves?.failures ?? 0);
+  if (ds) ops.push({ op: 'deathSave', result: 'success', delta: ds });
+  if (df) ops.push({ op: 'deathSave', result: 'failure', delta: df });
+  if (JSON.stringify(after.concentrating) !== JSON.stringify(before.concentrating)) {
+    ops.push(after.concentrating ? { op: 'concentrate', ...after.concentrating } : { op: 'dropConcentration' });
+  }
+  if (after.heroicInspiration !== before.heroicInspiration) ops.push({ op: 'inspiration', on: after.heroicInspiration });
+  for (const field of ['action', 'bonusAction', 'reaction'] as const) {
+    if (after.economy[field] !== before.economy[field]) ops.push({ op: 'economy', field, used: after.economy[field] });
+  }
+  if (after.economy.movement !== before.economy.movement) {
+    ops.push({ op: 'movement', delta: after.economy.movement - before.economy.movement });
+  }
+  return ops;
+}
+
+/** Top-level CharacterDocument keys owned by vitals ops (plus
+ *  `polymorphForm.currentHp`). */
+export const VITALS_DOC_KEYS = [
+  'currentHp',
+  'tempHp',
+  'deathSaves',
+  'conditions',
+  'conditionStacks',
+  'resourcesSpent',
+  'hitDiceSpent',
+  'concentrating',
+  'heroicInspiration',
+  'actionUsedThisRound',
+  'bonusActionUsedThisRound',
+  'reactionUsedThisRound',
+  'movementUsedThisRound'
+] as const;
+
+/** A document with every vitals-owned field removed — for asking "did this
+ *  edit change anything besides vitals?". */
+export function withoutVitals(doc: object): Record<string, unknown> {
+  const d = { ...(doc as Record<string, unknown>) };
+  for (const k of VITALS_DOC_KEYS) delete d[k];
+  if (d.polymorphForm && typeof d.polymorphForm === 'object') {
+    const f = { ...(d.polymorphForm as Record<string, unknown>) };
+    delete f.currentHp;
+    d.polymorphForm = f;
+  }
+  return d;
+}
+
 /** Spell-slot key for a level. Pact slots share it: derive() folds Pact
  *  Magic into `stats.spellSlots`. */
 export const slotKey = (level: number): string => `spell-slot/L${level}`;
