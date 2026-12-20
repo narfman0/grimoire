@@ -7,7 +7,7 @@ import { parseJson } from '$lib/server/api/validate';
 import { FeedbackCreate, FeedbackCreated, FeedbackList, FeedbackStatus } from '$lib/server/api/schemas';
 import { requireUser } from '$lib/server/auth/guards';
 import { isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
-import { createFeedback, listFeedback } from '$lib/server/feedback';
+import { createFeedback, FeedbackFollowUpInvalid, listFeedback } from '$lib/server/feedback';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -16,13 +16,20 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (isRateLimited(`feedback:${user.id}`, rateLimitMax('feedback', 5), 60 * 60 * 1000)) {
     throw error(429, 'too much feedback at once; try again in an hour');
   }
-  const filed = createFeedback({
-    kind: body.kind,
-    message: body.message,
-    page: body.page,
-    userAgent: body.userAgent,
-    reporterId: user.id
-  });
+  let filed;
+  try {
+    filed = createFeedback({
+      kind: body.kind,
+      message: body.message,
+      page: body.page,
+      userAgent: body.userAgent,
+      reporterId: user.id,
+      followUpOf: body.followUpOf
+    });
+  } catch (err) {
+    if (err instanceof FeedbackFollowUpInvalid) throw error(400, err.message);
+    throw err;
+  }
   return json(filed, { status: 201 });
 };
 
@@ -45,7 +52,7 @@ export const _openapi = {
     body: FeedbackCreate,
     response: FeedbackCreated,
     status: 201,
-    errors: [401, 429]
+    errors: [400, 401, 429]
   },
   GET: {
     summary: 'The feedback queue, oldest first (admin). `?status=new,queued` filters; `?events=1` adds history.',

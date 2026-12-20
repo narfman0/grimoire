@@ -651,7 +651,7 @@ export const PartyDashboardResponse = z
 
 export const FeedbackKind = z.enum(['bug', 'idea', 'other']);
 export const FeedbackStatus = z
-  .enum(['new', 'queued', 'working', 'needs-owner', 'idea', 'fixed', 'closed'])
+  .enum(['new', 'queued', 'working', 'needs-owner', 'ready', 'idea', 'fixed', 'closed'])
   .openapi('FeedbackStatus');
 
 export const FeedbackCreate = z
@@ -664,7 +664,10 @@ export const FeedbackCreate = z
      *  dropped. */
     page: z.string().max(300).optional(),
     /** Browser user agent, for layout and device bugs. */
-    userAgent: z.string().max(400).optional()
+    userAgent: z.string().max(400).optional(),
+    /** The number of one of your own earlier reports that is still broken.
+     *  Anything else is refused with 400. */
+    followUpOf: z.number().int().positive().optional()
   })
   .openapi('FeedbackCreate');
 
@@ -694,6 +697,9 @@ export const FeedbackItem = z
     reporter: z.string().nullable(),
     note: z.string().nullable(),
     duplicateOf: z.number().int().nullable(),
+    /** Plain-language message for the reporter; `note` is internal. */
+    playerNote: z.string().nullable(),
+    followUpOf: z.number().int().nullable(),
     fixCommit: z.string().nullable(),
     branch: z.string().nullable(),
     attempts: z.number().int(),
@@ -712,6 +718,9 @@ export const FeedbackUpdate = z
      *  How the worker claims a report without racing the owner. */
     expectStatus: FeedbackStatus.optional(),
     note: z.string().max(20000).optional(),
+    /** Shown to the reporter on /me/feedback and in the notification sent
+     *  when the report becomes fixed, idea or closed. Null clears it. */
+    playerNote: z.string().max(2000).nullable().optional(),
     duplicateOf: z.number().int().positive().nullable().optional(),
     fixCommit: z.string().regex(/^[0-9a-f]{7,40}$/).nullable().optional(),
     branch: z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/).nullable().optional()
@@ -719,19 +728,36 @@ export const FeedbackUpdate = z
   .refine((v) => Object.keys(v).some((k) => k !== 'expectStatus'), 'nothing to change')
   .openapi('FeedbackUpdate');
 
-/** What a reporter sees of their own reports: no agent notes. */
+/** What a reporter sees of their own reports: the player note, never the
+ *  internal `note`. */
 export const MyFeedbackItem = z
   .object({
     number: z.number().int().positive(),
     kind: FeedbackKind,
     status: FeedbackStatus,
     message: z.string(),
+    playerNote: z.string().nullable(),
+    followUpOf: z.number().int().nullable(),
+    duplicateOf: z.number().int().nullable(),
     createdAt: TimestampMs,
     updatedAt: TimestampMs
   })
   .openapi('MyFeedbackItem');
 
 export const MyFeedbackList = z.object({ items: z.array(MyFeedbackItem) }).openapi('MyFeedbackList');
+
+/** Who is using the app right now, so the worker can hold a deploy until
+ *  nobody is mid-session. In memory: a restart resets it. */
+export const FeedbackActivity = z
+  .object({
+    /** Distinct signed-in users (browser sessions, not API tokens) seen in
+     *  the last 15 minutes. */
+    activeUsers: z.number().int().nonnegative(),
+    /** Distinct encounters whose state was polled in the last 15 minutes. */
+    activeEncounters: z.number().int().nonnegative(),
+    lastActivityAt: TimestampMs.nullable()
+  })
+  .openapi('FeedbackActivity');
 
 // ---------------------------------------------------------------------------
 // Personal API tokens (auth/api-tokens.ts)

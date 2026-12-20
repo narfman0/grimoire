@@ -228,13 +228,17 @@ export const AuthUserResponse = z
 export const Notification = z
   .object({
     id: Uuid,
+    /** 'homebrew_version_published' (content and version fields set) or
+     *  'feedback_resolved' (feedbackNumber and body set). */
     type: z.string(),
-    contentKind: z.string(),
-    contentSlug: z.string(),
-    authorUserId: Uuid,
+    contentKind: z.string().nullable(),
+    contentSlug: z.string().nullable(),
+    authorUserId: Uuid.nullable(),
     authorUsername: z.string().nullable(),
     fromVersion: z.number().int().nullable(),
     toVersion: z.number().int().nullable(),
+    feedbackNumber: z.number().int().nullable(),
+    body: z.string().nullable(),
     readAt: TimestampMs.nullable(),
     createdAt: TimestampMs
   })

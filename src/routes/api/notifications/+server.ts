@@ -32,6 +32,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
       authorUsername: schema.users.username,
       fromVersion: schema.notifications.fromVersion,
       toVersion: schema.notifications.toVersion,
+      feedbackNumber: schema.notifications.feedbackNumber,
+      body: schema.notifications.body,
       readAt: schema.notifications.readAt,
       createdAt: schema.notifications.createdAt
     })
@@ -62,6 +64,8 @@ export const GET: RequestHandler = async ({ url, locals }) => {
       authorUsername: r.authorUsername,
       fromVersion: r.fromVersion,
       toVersion: r.toVersion,
+      feedbackNumber: r.feedbackNumber,
+      body: r.body,
       readAt: r.readAt ? r.readAt.getTime() : null,
       createdAt: r.createdAt.getTime()
     }))

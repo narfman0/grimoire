@@ -13,7 +13,16 @@ import { db, schema } from '$lib/server/db';
 import { logger } from '$lib/server/logger';
 
 export type FeedbackKind = 'bug' | 'idea' | 'other';
-export const FEEDBACK_STATUSES = ['new', 'queued', 'working', 'needs-owner', 'idea', 'fixed', 'closed'] as const;
+export const FEEDBACK_STATUSES = [
+  'new',
+  'queued',
+  'working',
+  'needs-owner',
+  'ready',
+  'idea',
+  'fixed',
+  'closed'
+] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 export type FeedbackActor = 'agent' | 'owner';
 
@@ -50,13 +59,29 @@ export interface FeedbackInput {
   page?: string;
   userAgent?: string;
   reporterId: string;
+  /** An earlier report of the same reporter's that is still broken. */
+  followUpOf?: number;
 }
 
-/** Store a report. Numbers count up from 1 and are never reused. */
+export class FeedbackFollowUpInvalid extends Error {}
+
+/** Store a report. Numbers count up from 1 and are never reused. A
+ *  follow-up must point at one of the reporter's own reports
+ *  (FeedbackFollowUpInvalid otherwise). */
 export function createFeedback(input: FeedbackInput): { id: string; number: number } {
   const id = crypto.randomUUID();
   const now = new Date();
   const number = db.transaction((tx) => {
+    if (input.followUpOf !== undefined) {
+      const earlier = tx
+        .select({ reporter: schema.feedback.reporterUserId })
+        .from(schema.feedback)
+        .where(eq(schema.feedback.number, input.followUpOf))
+        .get();
+      if (!earlier || earlier.reporter !== input.reporterId) {
+        throw new FeedbackFollowUpInvalid(`#${input.followUpOf} is not one of your reports`);
+      }
+    }
     const row = tx
       .select({ max: sql<number | null>`max(${schema.feedback.number})` })
       .from(schema.feedback)
@@ -73,13 +98,14 @@ export function createFeedback(input: FeedbackInput): { id: string; number: numb
         userAgent: input.userAgent ?? null,
         build: buildVersion(),
         status: 'new',
+        followUpOf: input.followUpOf ?? null,
         createdAt: now,
         updatedAt: now
       })
       .run();
     return next;
   });
-  logger.info({ feedback: number, kind: input.kind }, 'feedback filed');
+  logger.info({ feedback: number, kind: input.kind, followUpOf: input.followUpOf }, 'feedback filed');
   return { id, number };
 }
 
@@ -98,6 +124,8 @@ function item(row: Row, reporter: string | null) {
     reporter,
     note: row.note,
     duplicateOf: row.duplicateOf,
+    playerNote: row.playerNote,
+    followUpOf: row.followUpOf,
     fixCommit: row.fixCommit,
     branch: row.branch,
     attempts: row.attempts,
@@ -179,6 +207,7 @@ export interface FeedbackChange {
   status?: FeedbackStatus;
   expectStatus?: FeedbackStatus;
   note?: string;
+  playerNote?: string | null;
   duplicateOf?: number | null;
   fixCommit?: string | null;
   branch?: string | null;
@@ -187,9 +216,23 @@ export interface FeedbackChange {
 export class FeedbackConflict extends Error {}
 export class FeedbackNotFound extends Error {}
 
+/** Statuses that end a report from the reporter's point of view; reaching
+ *  one notifies them. `ready` does not: the fix is not live yet. */
+const RESOLVED: ReadonlySet<FeedbackStatus> = new Set<FeedbackStatus>(['fixed', 'idea', 'closed']);
+
+/** What the reporter is told when no player note says otherwise. */
+export function defaultResolvedBody(number: number, status: FeedbackStatus, duplicateOf: number | null): string {
+  if (status === 'fixed') return `Your report #${number} is fixed and live.`;
+  if (status === 'idea') return `Your report #${number} was saved as an idea.`;
+  if (duplicateOf !== null) return `Your report #${number} is the same as #${duplicateOf}; follow that one.`;
+  return `Your report #${number} was closed.`;
+}
+
 /** Change a report and record it as an event. With `expectStatus`, nothing
  *  changes unless the report is in that status now (FeedbackConflict).
- *  Moving to `working` counts an attempt. */
+ *  Moving to `working` counts an attempt. When the status changes to fixed,
+ *  idea or closed, the reporter gets a `feedback_resolved` notification in
+ *  the same transaction. */
 export function updateFeedback(number: number, change: FeedbackChange, actor: FeedbackActor): void {
   db.transaction((tx) => {
     const row = tx.select().from(schema.feedback).where(eq(schema.feedback.number, number)).get();
@@ -213,6 +256,7 @@ export function updateFeedback(number: number, change: FeedbackChange, actor: Fe
       .set({
         status,
         ...(change.note !== undefined ? { note: change.note } : {}),
+        ...(change.playerNote !== undefined ? { playerNote: change.playerNote } : {}),
         ...(change.duplicateOf !== undefined ? { duplicateOf: change.duplicateOf } : {}),
         ...(change.fixCommit !== undefined ? { fixCommit: change.fixCommit } : {}),
         ...(change.branch !== undefined ? { branch: change.branch } : {}),
@@ -231,11 +275,26 @@ export function updateFeedback(number: number, change: FeedbackChange, actor: Fe
         createdAt: now
       })
       .run();
+    if (status !== row.status && RESOLVED.has(status) && row.reporterUserId) {
+      const playerNote = change.playerNote !== undefined ? change.playerNote : row.playerNote;
+      const duplicateOf = change.duplicateOf !== undefined ? change.duplicateOf : row.duplicateOf;
+      tx.insert(schema.notifications)
+        .values({
+          id: crypto.randomUUID(),
+          userId: row.reporterUserId,
+          type: 'feedback_resolved',
+          feedbackNumber: row.number,
+          body: playerNote?.trim() || defaultResolvedBody(row.number, status, duplicateOf),
+          createdAt: now
+        })
+        .run();
+    }
   });
   logger.info({ feedback: number, status: change.status, actor }, 'feedback updated');
 }
 
-/** A reporter's own reports, newest first: no agent notes, no internals. */
+/** A reporter's own reports, newest first: the player note, but no agent
+ *  notes and no internals. */
 export async function listMyFeedback(userId: string) {
   const rows = await db
     .select()
@@ -248,6 +307,9 @@ export async function listMyFeedback(userId: string) {
     kind: r.kind as FeedbackKind,
     status: r.status as FeedbackStatus,
     message: r.message,
+    playerNote: r.playerNote,
+    followUpOf: r.followUpOf,
+    duplicateOf: r.duplicateOf,
     createdAt: r.createdAt.getTime(),
     updatedAt: r.updatedAt.getTime()
   }));
