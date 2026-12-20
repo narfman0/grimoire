@@ -1936,7 +1936,11 @@
   }
 
   $: invRows = charDoc ? inventoryRows(charDoc, contentLookup) : [];
-  $: carry = carryingCapacity(derived?.stats.abilities.str.score ?? 10, derived?.stats.size);
+  $: carry = carryingCapacity(
+    derived?.stats.abilities.str.score ?? 10,
+    derived?.stats.size,
+    derived?.stats.traits ?? []
+  );
   /** Index of the row whose display name is being edited inline. */
   let renamingIndex: number | null = null;
   let renameDraft = '';

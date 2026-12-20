@@ -55,6 +55,9 @@ describe('sheet-model (Ray)', () => {
     expect(carryingCapacity(6, 'medium')).toEqual({ encumbered: 90, pushDragLift: 180 });
     expect(carryingCapacity(6, 'large')).toEqual({ encumbered: 180, pushDragLift: 360 });
     expect(carryingCapacity(10, 'tiny')).toEqual({ encumbered: 75, pushDragLift: 150 });
+    // Regression: Powerful Build's trait was never read (Goliath: Large).
+    expect(carryingCapacity(20, 'medium', ['powerful-build'])).toEqual({ encumbered: 600, pushDragLift: 1200 });
+    expect(carryingCapacity(20, 'gargantuan', ['powerful-build'])).toEqual({ encumbered: 2400, pushDragLift: 4800 });
   });
 
   it('features & traits: class/subclass/species/feats with uses, costs and choices', () => {

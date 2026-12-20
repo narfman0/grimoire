@@ -139,8 +139,19 @@ export function sizeMultiplier(size: string | null | undefined): number {
 
 /** Encumbered threshold (carrying capacity, STR × 15) and Push/Drag/Lift
  *  (STR × 30), both scaled by size. */
-export function carryingCapacity(str: number, size: string | null | undefined) {
-  const m = sizeMultiplier(size);
+export function carryingCapacity(
+  str: number,
+  size: string | null | undefined,
+  traits: readonly string[] = []
+) {
+  // Powerful Build (Goliath, …): count as one size larger.
+  const ladder = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
+  let effective = (size ?? 'medium').toLowerCase();
+  if (traits.includes('powerful-build')) {
+    const i = ladder.indexOf(effective);
+    effective = ladder[Math.min(ladder.length - 1, (i < 0 ? 2 : i) + 1)];
+  }
+  const m = sizeMultiplier(effective);
   return { encumbered: str * 15 * m, pushDragLift: str * 30 * m };
 }
 

@@ -15,6 +15,7 @@ import * as zealot from './fixtures/half-orc-zealot-barbarian';
 import * as chronurgy from './fixtures/tortle-chronurgy-wizard';
 import * as eldritch from './fixtures/goliath-eldritch-knight-fighter';
 import {
+  carryingCapacity,
   fmtWeight,
   headerInfo,
   inventoryRows,
@@ -538,6 +539,12 @@ describe('Dratheous — Goliath Eldritch Knight Fighter 12 (D&D Beyond PDF parit
       'Colossus'
     ]);
     expect(totalCarriedWeight(rows)).toBe(250); // PDF p2 Weight Carried 250 lb.
+    // PDF p2 Encumbered "0 lb." / Push-Drag-Lift "0 lb.": D&D Beyond's
+    // encumbrance option is off. RAW (STR 20, Powerful Build → Large):
+    expect(carryingCapacity(d.stats.abilities.str.score, d.stats.size, d.stats.traits)).toEqual({
+      encumbered: 600,
+      pushDragLift: 1200
+    });
     expect(eldritch.CHARACTER.currency).toEqual({ cp: 0, sp: 0, ep: 0, gp: 1, pp: 0 }); // PDF p2 CP/SP/EP/GP/PP
   });
 });
