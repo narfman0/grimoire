@@ -360,3 +360,39 @@ works: [`docs/feedback-flow.md`](docs/feedback-flow.md).
 action, anything touching the schema, auth, deploy or dependencies reaches
 the owner as one Matrix message, and reports never leave grimoire and the
 owner's server except as text sent to the model.
+
+---
+
+## WS7 — Live party view: collaborative in-combat resources
+
+Added 2026-12-20. Design: [`docs/party-view.md`](docs/party-view.md).
+
+**Goal.** In combat the party sits on `/c/<code>/table` and anyone may update
+anyone's HP, temp HP, slots, class resources, hit dice, conditions, death
+saves, concentration, inspiration and action economy — instant, and edits
+never stomp on each other. Open by default; the DM narrows it with the
+existing campaign permissions.
+
+**Todos.**
+
+- [x] **7.1 Vitals ops.** Pure ops with clamping, exact undo and summaries
+  (`src/lib/rules/vitals-ops.ts`).
+- [x] **7.2 One atomic writer.** Read → apply → write in one synchronous
+  transaction, opId idempotency, session log with the actor; every older
+  vitals writer rebuilt on it; the sheet PATCH checks its token inside the
+  write transaction.
+- [x] **7.3 Routes.** Party and sheet `…/vitals` endpoints with CAS 409s,
+  gated by `editOthersVitals` / `planForOthers`.
+- [x] **7.4 Push.** In-process bus + SSE for members and spectators, poll
+  fallback (single machine only — see the bus header).
+- [x] **7.5 Party view UI.** Optimistic pending queue, cards with every
+  control, change flashes, activity feed, undo toast, CAS prompt.
+- [x] **7.6 Sheet on ops.** Vitals edits go through ops; rebase-and-retry
+  up to 3 times for the rest.
+- [ ] **7.7 Follow-ups.** Coalesce rapid taps; let API tokens reach the
+  vitals routes (needs a scope in `token-scopes.ts`); a shared channel if the
+  app ever runs on more than one machine; consider a per-player opt-out.
+
+**Done when** two people damaging the same character at once both land,
+every screen shows the sum within ~2 s, and a player editing their sheet
+meanwhile sees no conflict toast (e2e: `e2e/party-view.spec.ts`).
