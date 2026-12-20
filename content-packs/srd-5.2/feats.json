@@ -1487,6 +1487,9 @@
             "activityType": "attack",
             "predicates": [
               {
+                "attack.classification": "weapon"
+              },
+              {
                 "attack.range": "melee"
               }
             ]

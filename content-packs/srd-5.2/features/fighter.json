@@ -67,14 +67,14 @@
           "defaultEnabled": true,
           "appliesTo": {
             "activityType": "attack",
-            "predicates": [{ "attack.range": "melee" }]
+            "predicates": [{ "attack.classification": "weapon" }, { "attack.range": "melee" }]
           },
           "effects": [
             { "target": "damage.bonus", "mode": "ADD", "value": 2 }
           ]
         }
       ],
-      "note": "+2 damage with melee weapon attacks. SRD: applies only when wielding in one hand with no other weapons — engine cannot check weapon-hold state, applies unconditionally to all melee attacks. Fixed: was a stat-modifier (damage.bonus.melee) that was never evaluated."
+      "note": "+2 damage with melee weapon attacks (not melee spell attacks such as Booming Blade or Shocking Grasp). SRD: applies only when wielding in one hand with no other weapons — engine cannot check weapon-hold state, applies to every melee weapon attack. Fixed: was a stat-modifier (damage.bonus.melee) that was never evaluated."
     }
   },
   {
