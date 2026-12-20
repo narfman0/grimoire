@@ -158,6 +158,65 @@ export async function seedMinimumContent(db: DbType): Promise<void> {
 /** Minimal CharacterDocument referencing the slugs seeded by
  *  seedMinimumContent(). Used as the document column for a PC character
  *  row in load-fn tests. */
+/** Barbarian class + its Rage feature, shaped like the SRD pack's (an
+ *  activation with per-level uses, not a resourcesSpent pool). Call after
+ *  seedMinimumContent. */
+export async function seedBarbarianContent(db: DbType): Promise<void> {
+  await seedContent(db, [
+    {
+      kind: 'class',
+      slug: 'barbarian',
+      name: 'Barbarian',
+      data: {
+        hitDie: 12,
+        primaryAbility: ['str'],
+        saves: ['str', 'con'],
+        armorProficiencies: ['light', 'medium', 'shield'],
+        weaponProficiencies: ['simple', 'martial'],
+        skillChoices: { from: ['athletics'], pick: 1 },
+        spellcasting: null,
+        features: [{ level: 1, slug: 'rage' }]
+      }
+    },
+    {
+      kind: 'feature',
+      slug: 'rage',
+      name: 'Rage',
+      data: {
+        ownerKind: 'class',
+        ownerSlug: 'barbarian',
+        minLevel: 1,
+        condition: 'rage',
+        modifiers: [],
+        activations: [
+          {
+            id: 'rage',
+            name: 'Rage',
+            cost: 'bonus',
+            uses: {
+              max: { perClass: 'barbarian', table: [2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 99] },
+              per: 'long-rest'
+            },
+            condition: 'rage',
+            autoCancelOn: ['unconscious']
+          }
+        ],
+        activities: []
+      }
+    }
+  ]);
+}
+
+/** Ogila: Barbarian 10 → 4 rages per long rest. */
+export function barbarianDoc(id: string) {
+  return {
+    ...minCharDoc(id),
+    name: 'Ogila',
+    classes: [{ slug: 'barbarian', level: 10, hpRolledPerLevel: [12, 7, 7, 7, 7, 7, 7, 7, 7, 7] }],
+    currentHp: 95
+  };
+}
+
 export function minCharDoc(id: string) {
   return {
     id,

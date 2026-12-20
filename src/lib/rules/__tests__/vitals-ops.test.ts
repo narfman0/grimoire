@@ -18,7 +18,13 @@ const LIMITS: VitalsLimits = {
   maxHp: 30,
   resources: { 'spell-slot/L1': 4, 'spell-slot/L2': 2, 'class/barbarian/rage': 3 },
   hitDice: { fighter: 3, wizard: 2 },
-  names: { 'class/barbarian/rage': 'Rage' }
+  names: { 'class/barbarian/rage': 'Rage' },
+  activations: {
+    rage: { name: 'Rage', usesMax: 4, group: 'stance' },
+    bladesong: { name: 'Bladesong', usesMax: 2, group: 'stance' },
+    hex: { name: 'Hex', usesMax: null, concentration: true },
+    bless: { name: 'Bless', usesMax: null, concentration: true }
+  }
 };
 
 function state(over: Partial<VitalsState> = {}): VitalsState {
@@ -336,18 +342,81 @@ describe('vitalsDiffOps', () => {
         () => ({ op: 'inspiration', on: rnd() < 0.5 }),
         () => ({ op: 'economy', field: pick(['action', 'bonusAction', 'reaction'] as const), used: rnd() < 0.5 }),
         () => ({ op: 'movement', delta: pick([-10, 5, 15]) }),
-        () => ({ op: 'newRound' })
+        () => ({ op: 'newRound' }),
+        () => ({ op: 'activate', id: pick(['rage', 'bladesong', 'hex', 'bless']), on: rnd() < 0.6, spendUse: rnd() < 0.5 }),
+        () => ({ op: 'spendActivation', id: pick(['rage', 'bladesong']) }),
+        () => ({ op: 'restoreActivation', id: 'rage' })
       ])();
     for (let trial = 0; trial < 200; trial++) {
-      const before = Array.from({ length: 6 }, gen).reduce((s, op) => run(s, [op]).state, state({ form: rnd() < 0.3 ? { currentHp: 5, maxHp: 9 } : null }));
-      const after = Array.from({ length: 6 }, gen).reduce((s, op) => run(s, [op]).state, before);
-      expect(run(before, vitalsDiffOps(before, after)).state).toEqual(after);
+      const before = previewVitalsOps(state({ form: rnd() < 0.3 ? { currentHp: 5, maxHp: 9 } : null }), LIMITS, Array.from({ length: 6 }, gen));
+      const after = previewVitalsOps(before, LIMITS, Array.from({ length: 8 }, gen));
+      expect(run(before, vitalsDiffOps(before, after, LIMITS)).state).toEqual(after);
     }
   });
 
   it('withoutVitals keeps everything else, including the form', () => {
     const doc = { name: 'x', currentHp: 3, conditions: ['prone'], polymorphForm: { slug: 'wolf', currentHp: 2, maxHp: 9 } };
     expect(withoutVitals(doc)).toEqual({ name: 'x', polymorphForm: { slug: 'wolf', maxHp: 9 } });
+  });
+});
+
+describe('activations (Rage and friends)', () => {
+  it('spend / restore uses clamp to [0, usesMax]; full means nothing stored', () => {
+    let r = expectUndoRestores(state(), [{ op: 'spendActivation', id: 'rage' }]);
+    expect(r.state.activations.rage).toEqual({ active: false, usesRemaining: 3 });
+    expect(r.summary).toBe('used Rage');
+    r = run(r.state, [{ op: 'spendActivation', id: 'rage', n: 9 }]);
+    expect(r.state.activations.rage.usesRemaining).toBe(0);
+    r = run(r.state, [{ op: 'restoreActivation', id: 'rage', n: 9 }]);
+    expect(r.state.activations).toEqual({});
+    expect(() => run(state(), [{ op: 'spendActivation', id: 'hex' }])).toThrow(VitalsOpError);
+    expect(() => run(state(), [{ op: 'spendActivation', id: 'nope' }])).toThrow(VitalsOpError);
+  });
+
+  it('activating with spendUse spends one use; a second tap is a no-op', () => {
+    const r = expectUndoRestores(state(), [{ op: 'activate', id: 'rage', on: true, spendUse: true }]);
+    expect(r.state.activations.rage).toEqual({ active: true, usesRemaining: 3 });
+    expect(r.summary).toBe('Rage on');
+    const again = run(r.state, [{ op: 'activate', id: 'rage', on: true, spendUse: true }]);
+    expect(again.summary).toBe('');
+    expect(again.state.activations.rage.usesRemaining).toBe(3);
+  });
+
+  it('refuses to start with no uses left', () => {
+    const s = state({ activations: { rage: { active: false, usesRemaining: 0 } } });
+    try {
+      run(s, [{ op: 'activate', id: 'rage', on: true, spendUse: true }]);
+      expect.unreachable();
+    } catch (e) {
+      expect((e as VitalsOpError).code).toBe('no-uses');
+    }
+  });
+
+  it('switching on ends the rest of its group, and undo brings it back', () => {
+    const s = state({ activations: { bladesong: { active: true, usesRemaining: 1 } } });
+    const r = expectUndoRestores(s, [{ op: 'activate', id: 'rage', on: true, spendUse: true }]);
+    expect(r.state.activations.bladesong).toEqual({ active: false, usesRemaining: 1 });
+    expect(r.state.activations.rage.active).toBe(true);
+  });
+
+  it('concentration activations move concentration, with exact undo', () => {
+    const s = state({ concentrating: { label: 'Bless', sinceRound: 2 }, activations: { bless: { active: true, usesRemaining: null } } });
+    const r = expectUndoRestores(s, [{ op: 'activate', id: 'hex', on: true }]);
+    expect(r.state.concentrating).toEqual({ label: 'Hex' });
+    expect(r.state.activations.bless).toBeUndefined();
+    const off = expectUndoRestores(r.state, [{ op: 'activate', id: 'hex', on: false }]);
+    expect(off.state.concentrating).toBeNull();
+  });
+
+  it('projects onto doc.activations keeping variant and slot', () => {
+    const doc = { activations: { rage: { active: false, variant: 'bear' }, hex: { active: false, slot: 3 } } };
+    const r = run(vitalsOf(doc), [{ op: 'activate', id: 'rage', on: true, spendUse: true }]);
+    const next = withVitals(doc, r.state) as { activations: Record<string, unknown> };
+    expect(next.activations).toEqual({
+      rage: { active: true, variant: 'bear', usesRemaining: 3 },
+      hex: { active: false, slot: 3 }
+    });
+    expect(withoutVitals(next)).toEqual(withoutVitals(doc));
   });
 });
 
@@ -365,7 +434,8 @@ describe('vitalsLimitsFrom', () => {
       maxHp: 22,
       resources: { 'spell-slot/L2': 2, 'feat/lucky/luck': 3, cd: 2 },
       hitDice: { warlock: 3, fighter: 1 },
-      names: { 'spell-slot/L2': 'level 2 slot', 'feat/lucky/luck': 'Luck', cd: 'Channel Divinity' }
+      names: { 'spell-slot/L2': 'level 2 slot', 'feat/lucky/luck': 'Luck', cd: 'Channel Divinity' },
+      activations: {}
     });
   });
 });

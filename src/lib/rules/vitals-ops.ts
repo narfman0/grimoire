@@ -62,6 +62,29 @@ export interface VitalsState {
   concentrating: { label: string; sinceRound?: number } | null;
   heroicInspiration: boolean;
   economy: VitalsEconomy;
+  /** Per-activation state (Rage, Bladesong, Wild Shape…), keyed by
+   *  activation id — the `active` / `usesRemaining` half of
+   *  CharacterDocument.activations. `usesRemaining: null` = nothing stored,
+   *  i.e. full. Variant / slot picks are sheet build state and stay out. */
+  activations: Record<string, VitalsActivation>;
+}
+
+export interface VitalsActivation {
+  active: boolean;
+  usesRemaining: number | null;
+}
+
+/** What ops need to know about an activation, from derive()'s
+ *  availableActivations. */
+export interface VitalsActivationLimit {
+  name: string;
+  /** Per-rest cap; null = unlimited uses. */
+  usesMax: number | null;
+  /** Switching it on starts concentration (and ends other concentration
+   *  activations). */
+  concentration?: boolean;
+  /** Mutually exclusive group: switching one on switches the others off. */
+  group?: string;
 }
 
 /** Bounds an op is clamped to — computed from derive() by whoever applies
@@ -78,6 +101,9 @@ export interface VitalsLimits {
   hitDice: Record<string, number>;
   /** Display names for resource keys, used only for summaries. */
   names?: Record<string, string>;
+  /** Activation id → limits. Absent on old snapshots; activation ops then
+   *  refuse. */
+  activations?: Record<string, VitalsActivationLimit>;
 }
 
 export type EconomyField = 'action' | 'bonusAction' | 'reaction';
@@ -119,7 +145,17 @@ export type VitalsOp =
   /** Movement used ± delta, never below 0. */
   | { op: 'movement'; delta: number }
   /** Reset action / bonus action / reaction / movement for a new round. */
-  | { op: 'newRound' };
+  | { op: 'newRound' }
+  /** Spend / regain uses of an activation (Rage), clamped to [0, usesMax]. */
+  | { op: 'spendActivation'; id: string; n?: number }
+  | { op: 'restoreActivation'; id: string; n?: number }
+  /** Switch an activation on or off, with the sheet's rules: on ends other
+   *  activations in its group and, for a concentration activation, other
+   *  concentration activations, and starts concentrating on it; off ends
+   *  that concentration. `spendUse` also spends one use when switching on
+   *  (refused when none are left). Already in the requested state = no-op,
+   *  so two people tapping "Rage" at once spend one use. */
+  | { op: 'activate'; id: string; on: boolean; spendUse?: boolean };
 
 export type VitalsOpKind = VitalsOp['op'];
 
@@ -149,7 +185,7 @@ export class VitalsOpError extends Error {
     message: string,
     /** 'no-max-hp' is a state problem (derive() failed), the rest are bad
      *  requests. */
-    readonly code: 'no-max-hp' | 'unknown-resource' | 'unknown-op' = 'unknown-op'
+    readonly code: 'no-max-hp' | 'no-uses' | 'unknown-resource' | 'unknown-op' = 'unknown-op'
   ) {
     super(message);
     this.name = 'VitalsOpError';
@@ -221,9 +257,31 @@ export function vitalsOf(doc: Record<string, unknown> | null | undefined): Vital
       bonusAction: d.bonusActionUsedThisRound === true,
       reaction: d.reactionUsedThisRound === true,
       movement: num(d.movementUsedThisRound)
-    }
+    },
+    activations: activationsOf(d.activations)
   };
 }
+
+const NO_ACTIVATION: VitalsActivation = { active: false, usesRemaining: null };
+
+/** Normalised: only entries that are on or have uses stored. */
+function activationsOf(v: unknown): Record<string, VitalsActivation> {
+  const out: Record<string, VitalsActivation> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [id, s] of Object.entries(v as Record<string, unknown>)) {
+    if (!s || typeof s !== 'object') continue;
+    const st = s as { active?: unknown; usesRemaining?: unknown };
+    const a: VitalsActivation = {
+      active: st.active === true,
+      usesRemaining: typeof st.usesRemaining === 'number' ? st.usesRemaining : null
+    };
+    if (a.active || a.usesRemaining !== null) out[id] = a;
+  }
+  return out;
+}
+
+const sameActivation = (a: VitalsActivation | undefined, b: VitalsActivation | undefined) =>
+  (a?.active ?? false) === (b?.active ?? false) && (a?.usesRemaining ?? null) === (b?.usesRemaining ?? null);
 
 /** Merge counters back, touching only keys whose value actually changed, so
  *  a write that didn't change a pool leaves its stored shape alone (the
@@ -278,6 +336,25 @@ export function withVitals<T extends object>(doc: T, v: VitalsState): T {
   if (v.economy.bonusAction !== cur.economy.bonusAction) d.bonusActionUsedThisRound = v.economy.bonusAction;
   if (v.economy.reaction !== cur.economy.reaction) d.reactionUsedThisRound = v.economy.reaction;
   if (v.economy.movement !== cur.economy.movement) d.movementUsedThisRound = v.economy.movement;
+  const nextActs = v.activations ?? {};
+  const changedActs = [...new Set([...Object.keys(cur.activations), ...Object.keys(nextActs)])].filter(
+    (id) => !sameActivation(cur.activations[id], nextActs[id])
+  );
+  if (changedActs.length > 0) {
+    // Merge into the stored entries: variant / slot / activatedAtRound are
+    // sheet state and must survive.
+    const stored =
+      d.activations && typeof d.activations === 'object' ? (d.activations as Record<string, Record<string, unknown>>) : {};
+    const acts: Record<string, Record<string, unknown>> = { ...stored };
+    for (const id of changedActs) {
+      const want = nextActs[id] ?? NO_ACTIVATION;
+      const entry: Record<string, unknown> = { ...(stored[id] ?? {}), active: want.active };
+      if (want.usesRemaining === null) delete entry.usesRemaining;
+      else entry.usesRemaining = want.usesRemaining;
+      acts[id] = entry;
+    }
+    d.activations = acts;
+  }
   return d as T;
 }
 
@@ -295,7 +372,8 @@ function clone(v: VitalsState): VitalsState {
     resourcesSpent: { ...v.resourcesSpent },
     hitDiceSpent: { ...v.hitDiceSpent },
     concentrating: v.concentrating ? { ...v.concentrating } : null,
-    economy: { ...v.economy }
+    economy: { ...v.economy },
+    activations: Object.fromEntries(Object.entries(v.activations ?? {}).map(([k, a]) => [k, { ...a }]))
   };
 }
 
@@ -324,6 +402,18 @@ function setLevel(s: VitalsState, condition: string, level: number): void {
   // other conditions only once they actually stack.
   if (level === 1 && condition !== 'exhaustion') delete s.conditionStacks[condition];
   else s.conditionStacks[condition] = level;
+}
+
+function actOf(s: VitalsState, id: string): VitalsActivation {
+  return s.activations[id] ?? NO_ACTIVATION;
+}
+
+/** Store an activation's state, normalised: full uses are "nothing stored"
+ *  and an off, full activation has no entry. */
+function setAct(s: VitalsState, id: string, lim: VitalsActivationLimit, a: VitalsActivation): void {
+  const usesRemaining = a.usesRemaining !== null && a.usesRemaining === lim.usesMax ? null : a.usesRemaining;
+  if (!a.active && usesRemaining === null) delete s.activations[id];
+  else s.activations[id] = { active: a.active, usesRemaining };
 }
 
 /** Undo ops restoring death saves from `after` back to `before`. */
@@ -586,6 +676,59 @@ function applyOne(
       s.economy = { action: false, bonusAction: false, reaction: false, movement: 0 };
       return { undo, text: 'new round' };
     }
+    case 'spendActivation':
+    case 'restoreActivation': {
+      const lim = limits.activations?.[op.id];
+      if (!lim || lim.usesMax == null) {
+        if (op.op === 'restoreActivation') return null;
+        throw new VitalsOpError(`no limited uses for activation: ${op.id}`, 'unknown-resource');
+      }
+      const st = actOf(s, op.id);
+      const left = st.usesRemaining ?? lim.usesMax;
+      const n = count(op.n);
+      const next = op.op === 'spendActivation' ? Math.max(0, left - n) : Math.min(Math.max(left, lim.usesMax), left + n);
+      if (next === left) return null;
+      setAct(s, op.id, lim, { ...st, usesRemaining: next });
+      const moved = Math.abs(next - left);
+      return op.op === 'spendActivation'
+        ? { undo: [{ op: 'restoreActivation', id: op.id, n: moved }], text: `used ${moved > 1 ? `${moved}× ` : ''}${lim.name}` }
+        : { undo: [{ op: 'spendActivation', id: op.id, n: moved }], text: `regained ${moved > 1 ? `${moved}× ` : ''}${lim.name}` };
+    }
+    case 'activate': {
+      const lim = limits.activations?.[op.id];
+      if (!lim) throw new VitalsOpError(`unknown activation: ${op.id}`, 'unknown-resource');
+      const st = actOf(s, op.id);
+      if (st.active === !!op.on) return null;
+      const beforeConc = s.concentrating;
+      const undo: VitalsOp[] = [{ op: 'activate', id: op.id, on: !op.on }];
+      if (op.on) {
+        let usesRemaining = st.usesRemaining;
+        if (op.spendUse && lim.usesMax != null) {
+          const left = st.usesRemaining ?? lim.usesMax;
+          if (left <= 0) throw new VitalsOpError(`no uses of ${lim.name} left`, 'no-uses');
+          usesRemaining = left - 1;
+          undo.push({ op: 'restoreActivation', id: op.id, n: 1 });
+        }
+        // Same exclusions toggleActivation applies on the sheet.
+        for (const [otherId, other] of Object.entries(limits.activations ?? {})) {
+          if (otherId === op.id || !actOf(s, otherId).active) continue;
+          const sameGroup = !!lim.group && other.group === lim.group;
+          const bothConc = !!lim.concentration && !!other.concentration;
+          if (!sameGroup && !bothConc) continue;
+          setAct(s, otherId, other, { ...actOf(s, otherId), active: false });
+          undo.push({ op: 'activate', id: otherId, on: true });
+        }
+        setAct(s, op.id, lim, { active: true, usesRemaining });
+        if (lim.concentration) s.concentrating = { label: lim.name };
+      } else {
+        setAct(s, op.id, lim, { ...st, active: false });
+        if (lim.concentration && s.concentrating?.label === lim.name) s.concentrating = null;
+      }
+      if (JSON.stringify(beforeConc) !== JSON.stringify(s.concentrating)) {
+        undo.push(beforeConc ? { op: 'concentrate', ...beforeConc } : { op: 'dropConcentration' });
+      }
+      return { undo, text: `${lim.name} ${op.on ? 'on' : 'off'}` };
+    }
     default: {
       const unknown: never = op;
       throw new VitalsOpError(`unknown op: ${(unknown as { op?: string }).op}`);
@@ -642,7 +785,7 @@ export function previewVitalsOps(
  * `applyVitalsOps(before, limits, vitalsDiffOps(before, after))` gives
  * `after` whenever `after` is within limits.
  */
-export function vitalsDiffOps(before: VitalsState, after: VitalsState): VitalsOp[] {
+export function vitalsDiffOps(before: VitalsState, after: VitalsState, limits?: VitalsLimits): VitalsOp[] {
   const ops: VitalsOp[] = [];
   if (after.tempHp !== before.tempHp) ops.push({ op: 'adjustTempHp', delta: after.tempHp - before.tempHp });
   if (before.form && after.form && after.form.currentHp !== before.form.currentHp) {
@@ -674,7 +817,31 @@ export function vitalsDiffOps(before: VitalsState, after: VitalsState): VitalsOp
   const df = (after.deathSaves?.failures ?? 0) - (before.deathSaves?.failures ?? 0);
   if (ds) ops.push({ op: 'deathSave', result: 'success', delta: ds });
   if (df) ops.push({ op: 'deathSave', result: 'failure', delta: df });
-  if (JSON.stringify(after.concentrating) !== JSON.stringify(before.concentrating)) {
+  // Activations: switch-offs, then uses, then switch-ons (so a group switch
+  // never fights itself). Uses need the limits to read "nothing stored" as
+  // full; without them only explicit counts diff.
+  const actOps: VitalsOp[] = [];
+  const ba = before.activations ?? {};
+  const aa = after.activations ?? {};
+  const ids = [...new Set([...Object.keys(ba), ...Object.keys(aa)])];
+  for (const id of ids) {
+    if ((ba[id]?.active ?? false) && !(aa[id]?.active ?? false)) actOps.push({ op: 'activate', id, on: false });
+  }
+  for (const id of ids) {
+    const max = limits?.activations?.[id]?.usesMax ?? null;
+    const from = ba[id]?.usesRemaining ?? max;
+    const to = aa[id]?.usesRemaining ?? max;
+    if (from === null || to === null || from === to) continue;
+    actOps.push(to < from ? { op: 'spendActivation', id, n: from - to } : { op: 'restoreActivation', id, n: to - from });
+  }
+  for (const id of ids) {
+    if (!(ba[id]?.active ?? false) && (aa[id]?.active ?? false)) actOps.push({ op: 'activate', id, on: true });
+  }
+  ops.push(...actOps);
+  // Switching a concentration activation moves concentration as a side
+  // effect, so after any activation op restate it explicitly (a no-op when
+  // already right).
+  if (actOps.length > 0 || JSON.stringify(after.concentrating) !== JSON.stringify(before.concentrating)) {
     ops.push(after.concentrating ? { op: 'concentrate', ...after.concentrating } : { op: 'dropConcentration' });
   }
   if (after.heroicInspiration !== before.heroicInspiration) ops.push({ op: 'inspiration', on: after.heroicInspiration });
@@ -715,6 +882,16 @@ export function withoutVitals(doc: object): Record<string, unknown> {
     delete f.currentHp;
     d.polymorphForm = f;
   }
+  if (d.activations && typeof d.activations === 'object') {
+    d.activations = Object.fromEntries(
+      Object.entries(d.activations as Record<string, Record<string, unknown>>).map(([id, s]) => {
+        const rest = { ...(s ?? {}) };
+        delete rest.active;
+        delete rest.usesRemaining;
+        return [id, rest];
+      })
+    );
+  }
   return d;
 }
 
@@ -727,7 +904,11 @@ export const slotKey = (level: number): string => `spell-slot/L${level}`;
  *  `resourcesSpent`; hit dice key by class slug. */
 export function vitalsLimitsFrom(
   doc: { classes?: Array<{ slug: string; level: number }> } | null | undefined,
-  derived: Pick<Derived, 'stats' | 'resources' | 'classResources'> | null | undefined
+  derived:
+    | (Pick<Derived, 'stats' | 'resources' | 'classResources'> &
+        Partial<Pick<Derived, 'availableActivations'>>)
+    | null
+    | undefined
 ): VitalsLimits {
   const resources: Record<string, number> = {};
   const names: Record<string, string> = {};
@@ -748,5 +929,16 @@ export function vitalsLimitsFrom(
       hitDice[c.slug] = (hitDice[c.slug] ?? 0) + c.level;
     }
   }
-  return { maxHp: derived?.stats.hp.max ?? null, resources, hitDice, names };
+  // Activations (Rage, Bladesong, Wild Shape…) keep their uses in
+  // CharacterDocument.activations, not resourcesSpent.
+  const activations: Record<string, VitalsActivationLimit> = {};
+  for (const a of derived?.availableActivations ?? []) {
+    activations[a.id] = {
+      name: a.name,
+      usesMax: a.usesMax,
+      ...(a.concentration ? { concentration: true } : {}),
+      ...(a.group ? { group: a.group } : {})
+    };
+  }
+  return { maxHp: derived?.stats.hp.max ?? null, resources, hitDice, names, activations };
 }

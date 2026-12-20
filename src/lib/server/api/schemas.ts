@@ -569,12 +569,16 @@ export const VitalsOpSchema = z
       used: z.boolean()
     }),
     z.object({ op: z.literal('movement'), delta: OpDelta }),
-    z.object({ op: z.literal('newRound') })
+    z.object({ op: z.literal('newRound') }),
+    z.object({ op: z.literal('spendActivation'), id: OpKey, n: OpCount }),
+    z.object({ op: z.literal('restoreActivation'), id: OpKey, n: OpCount }),
+    z.object({ op: z.literal('activate'), id: OpKey, on: z.boolean(), spendUse: z.boolean().optional() })
   ])
   .openapi('VitalsOp', {
     description:
       'One vitals operation. Deltas are applied to the stored value at commit time and never conflict; ' +
-      'setHp / setTempHp are compare-and-set against `expected`.'
+      'setHp / setTempHp are compare-and-set against `expected`. Activation ops (Rage…) act on ' +
+      '`activations[id]`; `activate` with `spendUse` answers 409 when no uses are left.'
   });
 
 export const VitalsOpsRequest = z
@@ -605,7 +609,12 @@ export const VitalsStateSchema = z
       bonusAction: z.boolean(),
       reaction: z.boolean(),
       movement: z.number()
-    })
+    }),
+    /** `usesRemaining: null` = nothing stored (full). */
+    activations: z.record(
+      z.string(),
+      z.object({ active: z.boolean(), usesRemaining: z.number().int().nullable() })
+    )
   })
   .openapi('VitalsState');
 
@@ -614,7 +623,18 @@ export const VitalsLimitsSchema = z
     maxHp: z.number().int().nullable(),
     resources: z.record(z.string(), z.number()),
     hitDice: z.record(z.string(), z.number()),
-    names: z.record(z.string(), z.string()).optional()
+    names: z.record(z.string(), z.string()).optional(),
+    activations: z
+      .record(
+        z.string(),
+        z.object({
+          name: z.string(),
+          usesMax: z.number().int().nullable(),
+          concentration: z.boolean().optional(),
+          group: z.string().optional()
+        })
+      )
+      .optional()
   })
   .openapi('VitalsLimits');
 
@@ -690,7 +710,7 @@ const DashboardPartyMemberSchema = z.object({
       key: z.string(),
       name: z.string(),
       max: z.number().int(),
-      group: z.enum(['slot', 'pact', 'class', 'feature']),
+      group: z.enum(['slot', 'pact', 'class', 'feature', 'activation']),
       level: z.number().int().optional()
     })
   ),
