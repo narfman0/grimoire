@@ -74,6 +74,50 @@ describe('seedSrdIfMissing', () => {
     expect(JSON.parse(row.data as string).choices?.weaponMasteries).toBeDefined();
   });
 
+  // Regression: a row a homebrew import created first is a private,
+  // unpublished draft. When the SRD seed took it over it reset the owner but
+  // kept the draft state, so pickRow hid it from every character (prod:
+  // feat/metamagic-adept "content not found" on Ray'Quasar's sheet).
+  it('publishes a taken-over draft row even when its data is unchanged', async () => {
+    await seedSrdIfMissing();
+    const where = and(
+      eq(schema.content.kind, 'feat'),
+      eq(schema.content.slug, 'metamagic-adept'),
+      isNull(schema.content.ownerUserId)
+    );
+    await db.update(schema.content).set({ publishedAt: null, visibility: 'private' }).where(where);
+
+    await seedSrdIfMissing();
+    const [row] = await db
+      .select({ publishedAt: schema.content.publishedAt, visibility: schema.content.visibility })
+      .from(schema.content)
+      .where(where);
+    expect(row.publishedAt).not.toBeNull();
+    expect(row.visibility).toBe('unlisted');
+  });
+
+  it('publishes a taken-over draft row when its data changes', async () => {
+    await seedSrdIfMissing();
+    const where = and(
+      eq(schema.content.kind, 'feat'),
+      eq(schema.content.slug, 'metamagic-adept'),
+      isNull(schema.content.ownerUserId)
+    );
+    await db
+      .update(schema.content)
+      .set({ publishedAt: null, visibility: 'private', name: 'stale' })
+      .where(where);
+
+    await seedSrdIfMissing();
+    const [row] = await db
+      .select({ publishedAt: schema.content.publishedAt, visibility: schema.content.visibility, name: schema.content.name })
+      .from(schema.content)
+      .where(where);
+    expect(row.name).toBe('Metamagic Adept');
+    expect(row.publishedAt).not.toBeNull();
+    expect(row.visibility).toBe('unlisted');
+  });
+
   it('isSkeletonData treats choices and activations as rules content', () => {
     expect(isSkeletonData({ description: 'flavor only' })).toBe(true);
     expect(isSkeletonData({ choices: {} })).toBe(true);

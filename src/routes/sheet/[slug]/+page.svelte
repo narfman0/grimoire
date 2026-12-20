@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import Sheet from '$lib/components/Sheet.svelte';
+  import { lookupFromMap } from '$lib/rules/types';
   export let data: PageData;
+  $: contentLookup = lookupFromMap(data.contentMap);
 </script>
 
 <svelte:head>
@@ -27,4 +29,4 @@
   </nav>
 </header>
 
-<Sheet derived={data.derived} />
+<Sheet derived={data.derived} {contentLookup} />

@@ -534,6 +534,17 @@ export async function buildCharacterPageData(
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Player name for the sheet header (the PDF's PLAYER NAME box).
+  const ownerRow = character.ownerUserId
+    ? (
+        await db
+          .select({ username: schema.users.username })
+          .from(schema.users)
+          .where(eq(schema.users.id, character.ownerUserId))
+          .limit(1)
+      )[0]
+    : undefined;
+
   return {
     /** DM-vs-player as resolved for the reveal projection — routes fold this
      *  into their `role` return value. */
@@ -556,7 +567,8 @@ export async function buildCharacterPageData(
       backgroundOptions,
       featOptions,
       liveEncounter,
-      recentActionIds
+      recentActionIds,
+      ownerUsername: ownerRow?.username ?? null
     }
   };
 }

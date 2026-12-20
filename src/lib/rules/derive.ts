@@ -74,7 +74,7 @@ import type {
   TriggerGrant,
   ValidationIssue
 } from './types';
-import { ABILITIES, KNOWN_TRIGGER_EVENTS } from './types';
+import { ABILITIES, CUSTOM_INVENTORY_KIND, KNOWN_TRIGGER_EVENTS } from './types';
 import { coerceRandomTable, validateRandomTable } from './random-tables';
 import {
   coerceSpellModifier,
@@ -805,7 +805,23 @@ function resolveChoicePicks(
     default:
       picksRaw = undefined;
   }
-  const picks = (picksRaw ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  let picks = (picksRaw ?? {}) as Record<string, Record<string, unknown> | undefined>;
+  // Pick-shape alias: imported documents (D&D Beyond exports) record a
+  // menu pick as `feature: { feature | features }` — the feature-pick
+  // shape — even when the row declares the menu as `modifierFromChoice`
+  // (Metamagic Adept's option ids are the metamagic feature slugs). When
+  // the row has no `feature` slot of its own, read those picks as the
+  // menu's options so the chosen options synthesize instead of being
+  // silently dropped.
+  if (decl.modifierFromChoice && !decl.feature && !picks.modifierFromChoice && picks.feature) {
+    const fp = picks.feature as { feature?: unknown; features?: unknown };
+    const options = Array.isArray(fp.features)
+      ? fp.features.filter((o): o is string => typeof o === 'string')
+      : typeof fp.feature === 'string'
+        ? [fp.feature]
+        : [];
+    if (options.length > 0) picks = { ...picks, modifierFromChoice: { options } };
+  }
   return { decl, picks };
 }
 
@@ -910,6 +926,8 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   for (let slotIndex = 0; slotIndex < character.inventory.length; slotIndex++) {
     const slot = character.inventory[slotIndex];
     if (!slot.equipped) continue;
+    // Free-text items have no content row — nothing to resolve or warn on.
+    if (slot.contentKind === CUSTOM_INVENTORY_KIND) continue;
     refs.push({
       ref: { kind: slot.contentKind, slug: slot.contentSlug, version: slot.version },
       sourceKind: 'item',
@@ -1814,6 +1832,9 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
         sourceContent: { kind: a.row.kind, slug: a.row.slug },
         description: decl.description,
         cost: normalizeCost(decl.cost),
+        ...(decl.endCost ? { endCost: normalizeCost(decl.endCost) } : {}),
+        ...(typeof decl.startLabel === 'string' ? { startLabel: decl.startLabel } : {}),
+        ...(typeof decl.endLabel === 'string' ? { endLabel: decl.endLabel } : {}),
         duration: formatActivationDuration(decl.duration),
         usesMax,
         usesRemaining,
@@ -2314,6 +2335,33 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     else if (t.startsWith('proficiency.tool.')) tools.add(t.slice('proficiency.tool.'.length));
     else if (t.startsWith('proficiency.armor.')) armorProficiencies.add(t.slice('proficiency.armor.'.length));
     else if (t.startsWith('proficiency.weapon.')) weaponProficiencies.add(t.slice('proficiency.weapon.'.length));
+  }
+  // Static row-level grants. Class rows carry `armorProficiencies` /
+  // `weaponProficiencies` / `toolProficiencies` arrays and species /
+  // subspecies / background rows carry `languages` (and backgrounds
+  // `toolProficiencies`) — none of which were read, so a wizard had no
+  // weapon proficiencies and a tortle didn't speak Common. Only the
+  // first (starting) class grants its full kit; a multiclass entry
+  // grants what its row declares under `multiclassProficiencies`.
+  const stringList = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
+  character.classes.forEach((c, i) => {
+    const classRow = content({ kind: 'class', slug: c.slug });
+    if (!classRow) return;
+    const src =
+      i === 0
+        ? (classRow.data as Record<string, unknown>)
+        : ((classRow.data.multiclassProficiencies as Record<string, unknown> | undefined) ?? {});
+    for (const p of stringList(src.armorProficiencies ?? src.armor)) armorProficiencies.add(p);
+    for (const p of stringList(src.weaponProficiencies ?? src.weapons)) weaponProficiencies.add(p);
+    for (const p of stringList(src.toolProficiencies ?? src.tools)) tools.add(p);
+  });
+  for (const a of active) {
+    if (a.row.kind !== 'species' && a.row.kind !== 'subspecies' && a.row.kind !== 'background') continue;
+    for (const l of stringList(a.data.languages)) languages.add(l);
+    if (a.row.kind === 'background') {
+      for (const t of stringList(a.data.toolProficiencies)) tools.add(t);
+    }
   }
 
   // (g) Spellcasting
@@ -3393,7 +3441,38 @@ function collectResources(
         per: uses.per,
         sourceContent: { kind: a.row.kind, slug: a.row.slug },
         ...(typeof applies === 'string' ? { appliesCondition: applies } : {}),
-        ...(typeof actDesc === 'string' ? { description: actDesc } : {})
+        ...(typeof actDesc === 'string' ? { description: actDesc } : {}),
+        ...(act.cost !== undefined ? { cost: normalizeCost(act.cost) } : {})
+      });
+    }
+    // Use-counted activation declarations with no toggle `condition`
+    // (Momentary Stasis "INT-mod times per long rest", Arcane Abeyance
+    // "1 / short rest"). The activation walk only manifests condition-
+    // bearing toggles, so without this these features had no counter
+    // anywhere on the sheet. They're a plain per-rest pool: same id
+    // convention as activity pools, evaluated here (after phase 2) so
+    // ability-mod formulas like `max(1, intMod)` resolve correctly.
+    const activationDecls = (a.data.activations as ActivationDeclaration[] | undefined) ?? [];
+    for (const decl of Array.isArray(activationDecls) ? activationDecls : []) {
+      if (!decl || typeof decl.id !== 'string') continue;
+      if (typeof decl.condition === 'string' && decl.condition) continue;
+      if (!itemRequirementMet(a, decl.appliesWhen)) continue;
+      const uses = decl.uses as { max?: unknown; per?: string } | undefined;
+      if (uses?.max == null || !uses.per) continue;
+      const maxRaw = evaluateValue(uses.max as Parameters<typeof evaluateValue>[0], ctx);
+      const max = typeof maxRaw === 'number' ? Math.floor(maxRaw) : 0;
+      if (max <= 0) continue;
+      const id = `${a.row.kind}/${a.row.slug}/${decl.id}`;
+      if (resources.some((r) => r.id === id)) continue;
+      resources.push({
+        id,
+        name: decl.name ?? decl.id,
+        max,
+        used: Math.min(max, spent[id] ?? 0),
+        per: uses.per,
+        sourceContent: { kind: a.row.kind, slug: a.row.slug },
+        ...(typeof decl.description === 'string' ? { description: decl.description } : {}),
+        ...(decl.cost !== undefined ? { cost: normalizeCost(decl.cost) } : {})
       });
     }
     // Item charge pools — an equipped item with `data.charges` emits one
@@ -3465,6 +3544,54 @@ function collectResources(
         ...(typeof trigDesc === 'string' ? { description: trigDesc } : {})
       });
     }
+  }
+  // Granted pool points — `stat-modifier` targeting `resource.<poolId>`
+  // (Metamagic Adept's `resource.sorcery-points` ADD 2). No consumer
+  // existed for that target, so the points never showed up. When the
+  // character already has an activity pool with that id (a sorcerer's
+  // Font of Magic) the grant raises its max; otherwise the grant is its
+  // own pool, labelled with its source ("Sorcery Points (Metamagic
+  // Adept)"), refreshing per the modifier's `per` (default long rest).
+  for (const m of s.allMods) {
+    if (m.kind !== 'stat-modifier') continue;
+    const target = m.raw.target;
+    if (typeof target !== 'string' || !target.startsWith('resource.')) continue;
+    const poolId = target.slice('resource.'.length);
+    if (!poolId || poolId.includes('.')) continue;
+    if (!modifierIsEligible(m, character, ctx)) continue;
+    const mode = (m.raw.mode as string | undefined) ?? 'ADD';
+    if (mode !== 'ADD') continue;
+    const amountRaw = evaluateValue(m.raw.value as Parameters<typeof evaluateValue>[0], ctx);
+    const amount = typeof amountRaw === 'number' ? Math.floor(amountRaw) : 0;
+    if (amount <= 0) continue;
+    const existing = resources.find(
+      (r) => r.id === poolId || r.id.endsWith(`/${poolId}`)
+    );
+    if (existing && existing.sourceContent.slug !== m.source.row.slug) {
+      existing.max += amount;
+      existing.used = Math.min(existing.max, spent[existing.id] ?? 0);
+      continue;
+    }
+    const id = `${m.source.row.kind}/${m.source.row.slug}/resource/${poolId}`;
+    const prior = resources.find((r) => r.id === id);
+    if (prior) {
+      prior.max += amount;
+      prior.used = Math.min(prior.max, spent[id] ?? 0);
+      continue;
+    }
+    const poolName = poolId
+      .split('-')
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+      .join(' ');
+    resources.push({
+      id,
+      name: `${poolName} (${m.source.row.name ?? m.source.row.slug})`,
+      max: amount,
+      used: Math.min(amount, spent[id] ?? 0),
+      per: typeof m.raw.per === 'string' ? m.raw.per : 'long-rest',
+      sourceContent: { kind: m.source.row.kind, slug: m.source.row.slug },
+      cost: 'special'
+    });
   }
   // C.4 — free-cast budget (e.g. Misty Step 1/long-rest from Fey Touched).
   // Emits one resource per entry so the encounter runtime can let the

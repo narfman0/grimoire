@@ -211,7 +211,9 @@ async function loadPack(ctx: PackContext): Promise<PackStats> {
           data: schema.content.data,
           source: schema.content.source,
           packSlug: schema.content.packSlug,
-          ownerUserId: schema.content.ownerUserId
+          ownerUserId: schema.content.ownerUserId,
+          publishedAt: schema.content.publishedAt,
+          visibility: schema.content.visibility
         })
         .from(schema.content)
         .where(
@@ -252,13 +254,25 @@ async function loadPack(ctx: PackContext): Promise<PackStats> {
         stats.rowsLoaded += 1;
       } else {
         const prev = existing[0];
+        // A pack row must be published and unlisted. A row a homebrew import
+        // created first is a private draft; when the pack takes it over, the
+        // draft state would hide it from every character's lookup (pickRow
+        // skips unpublished rows for non-owners), so it is fixed on every
+        // branch below, even when the row is otherwise unchanged.
+        const publishFix =
+          prev.publishedAt == null || prev.visibility === 'private'
+            ? {
+                publishedAt: prev.publishedAt ?? now,
+                visibility: prev.visibility === 'private' ? 'unlisted' : prev.visibility
+              }
+            : {};
         const unchanged =
           prev.name === row.name && prev.data === incomingData && prev.source === incomingSource;
         if (unchanged) {
           // Still stamp ownerUserId if it changed (e.g. user account created after first load).
-          if (prev.ownerUserId !== ctx.authorUserId) {
+          if (prev.ownerUserId !== ctx.authorUserId || Object.keys(publishFix).length > 0) {
             tx.update(schema.content)
-              .set({ ownerUserId: ctx.authorUserId })
+              .set({ ownerUserId: ctx.authorUserId, ...publishFix })
               .where(eq(schema.content.id, prev.id))
               .run();
           }
@@ -278,6 +292,9 @@ async function loadPack(ctx: PackContext): Promise<PackStats> {
           // fall through; if prev is unparseable, allow overwrite
         }
         if (isSkeletonData(row.data) && !isSkeletonData(prevData)) {
+          if (Object.keys(publishFix).length > 0) {
+            tx.update(schema.content).set(publishFix).where(eq(schema.content.id, prev.id)).run();
+          }
           stats.rowsLoaded += 1;
           continue;
         }
@@ -292,7 +309,8 @@ async function loadPack(ctx: PackContext): Promise<PackStats> {
             source: incomingSource,
             packSlug: ctx.meta.slug,
             ownerUserId: ctx.authorUserId,
-            data: incomingData
+            data: incomingData,
+            ...publishFix
           })
           .where(eq(schema.content.id, prev.id))
           .run();

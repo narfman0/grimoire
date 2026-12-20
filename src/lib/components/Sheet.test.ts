@@ -109,7 +109,7 @@ describe('Sheet', () => {
     const { getByText, getAllByText } = render(Sheet, {
       props: { derived: makeDerived() }
     });
-    expect(getByText('Longsword')).not.toBeNull();
+    expect(getAllByText('Longsword').length).toBeGreaterThan(0);
     expect(getAllByText(/1d8\+3/).length).toBeGreaterThan(0);
   });
 

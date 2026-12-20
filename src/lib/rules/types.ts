@@ -57,6 +57,40 @@ export interface InventorySlot {
    *  `attackBonus` when recorded (else the wearer's own numbers).
    *  Per-inventory-slot state, like `choices`. */
   stored?: StoredSpell[];
+  /** Stack size; absent means 1. */
+  quantity?: number;
+  /** Display-name override ("Scroll of chain lightning [copying to
+   *  spellbook]"). For `contentKind: 'custom'` slots it is the only name. */
+  name?: string;
+  /** Per-unit weight override in lb (players can zero a weight); else the
+   *  item row's `data.weight`. */
+  weight?: number;
+}
+
+/** `InventorySlot.contentKind` for free-text items with no content row —
+ *  derive() and every inventory consumer skip the lookup for these. */
+export const CUSTOM_INVENTORY_KIND = 'custom';
+
+/** Free-text character details (the D&D Beyond "Characteristics" and
+ *  "Notes" page). All optional, all display-only. */
+export interface CharacterDetails {
+  gender?: string;
+  age?: string;
+  size?: string;
+  height?: string;
+  weight?: string;
+  faith?: string;
+  skin?: string;
+  eyes?: string;
+  hair?: string;
+  appearance?: string;
+  backstory?: string;
+  personalityTraits?: string;
+  ideals?: string;
+  bonds?: string;
+  flaws?: string;
+  alliesAndOrganizations?: string;
+  additionalNotes?: string;
 }
 
 /** One spell held inside a spell-storage item (see InventorySlot.stored). */
@@ -164,6 +198,13 @@ export interface CharacterDocument {
   /** Portrait image URL — pre-generated gallery path (/portraits/*) or
    *  uploaded portrait served via /api/portraits/[id]. */
   portrait?: string;
+  /** Header EXPERIENCE POINTS: milestone advancement or an XP total. */
+  advancement?: { mode: 'milestone' | 'xp'; xp?: number };
+  /** Heroic Inspiration (2024 rules) — a player toggle. */
+  heroicInspiration?: boolean;
+  /** Coin purse. */
+  currency?: { cp?: number; sp?: number; ep?: number; gp?: number; pp?: number };
+  details?: CharacterDetails;
   /** Currently-active polymorph form. Null/absent when in base form. The
    *  slug references a content row of kind 'monster' (the form's
    *  statblock). When present, derive() resolves the form via the
@@ -1347,6 +1388,12 @@ export interface Resource {
   appliesCondition?: string;
   /** Description prose shown on hover in the UI. */
   description?: string;
+  /** Action-economy cost of using the pool's source (the activity /
+   *  activation's authored `cost`: 'action', 'bonus', 'reaction',
+   *  'special', …). Lets the sheet bucket a use-counted feature under
+   *  Actions / Bonus Actions / Reactions. Absent when the source didn't
+   *  author one (item charge pools, granted pool bumps). */
+  cost?: unknown;
 }
 
 /** Per-class spendable pool (Bardic Inspiration, Ki / Focus, Sorcery Points,
@@ -1683,6 +1730,14 @@ export interface ActivationDeclaration {
   /** Action economy cost to activate. Display-only — the planner uses
    *  this to surface "BA to start" in the activation panel. */
   cost?: 'action' | 'bonus' | 'reaction' | 'free' | 'none';
+  /** Action economy cost to end the activation voluntarily, when it
+   *  differs from starting it (Shell Defense: withdraw = action, emerge =
+   *  bonus action). Display-only, like `cost`. */
+  endCost?: 'action' | 'bonus' | 'reaction' | 'free' | 'none';
+  /** Short verbs for the start / end halves ("Withdraw" / "Emerge") the
+   *  sheet's Actions panel shows when `endCost` splits them. */
+  startLabel?: string;
+  endLabel?: string;
   /** Display-only duration string the sheet renders alongside the toggle.
    *  Game-time only — the engine doesn't tick a count-down. Player toggles
    *  off manually when the in-fiction duration ends. */
@@ -1805,6 +1860,9 @@ export interface AvailableActivation {
   sourceContent: { kind: string; slug: string };
   description?: string;
   cost?: ActivationDeclaration['cost'];
+  endCost?: ActivationDeclaration['endCost'];
+  startLabel?: string;
+  endLabel?: string;
   /** Display-only duration string (e.g. "1 minute", "persistent"). */
   duration?: string;
   /** Per-rest cap; null = unlimited. */

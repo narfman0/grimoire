@@ -5,14 +5,25 @@
   "name": "Tortle",
   "data": {
     "size": "medium",
-    "speed": { "walk": 30, "swim": 30 },
-    "languages": ["common", "aquan"],
+    "speed": { "walk": 30 },
+    "languages": ["common"],
     "modifiers": [
-      { "kind": "stat-modifier", "target": "ability.str", "mode": "ADD", "value": 2 },
-      { "kind": "stat-modifier", "target": "ability.wis", "mode": "ADD", "value": 1 },
-      { "kind": "stat-modifier", "target": "ac.formula", "mode": "OVERRIDE", "value": { "base": 17 } },
-      { "kind": "stat-modifier", "target": "proficiency.skill.survival", "mode": "OVERRIDE", "value": true }
+      { "kind": "stat-modifier", "target": "ac.formula", "mode": "OVERRIDE", "value": { "base": 17 } }
     ],
-    "features": ["hold-breath-tortle", "shell-defense"]
+    "choices": {
+      "skillProficiency": {
+        "allowedSkills": ["animal-handling", "medicine", "nature", "perception", "stealth", "survival"]
+      }
+    },
+    "traits": [
+      { "name": "Size" },
+      { "name": "Claws" },
+      { "name": "Hold Breath" },
+      { "name": "Natural Armor" },
+      { "name": "Nature's Intuition" },
+      { "name": "Shell Defense" }
+    ],
+    "features": ["hold-breath-tortle", "shell-defense", "claws-tortle"],
+    "note": "Test copy modelled on the Monsters of the Multiverse tortle (no ability score increase, natural armor 17, claws, shell defense, one nature skill). Mechanical fields only."
   }
 }

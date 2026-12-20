@@ -13,10 +13,27 @@
           "kind": "trigger",
           "id": "chronal-shift",
           "name": "Chronal Shift",
-          "on": ["attack.declare", "save.declare", "check.declare"],
-          "scope": { "predicates": [{ "distance.from-self.ft": { "lte": 30 } }] },
-          "grants": { "type": "force-reroll" },
-          "limit": { "per": "long-rest", "uses": 2 }
+          "on": [
+            "attack.declare",
+            "save.declare",
+            "check.declare"
+          ],
+          "scope": {
+            "predicates": [
+              {
+                "distance.from-self.ft": {
+                  "lte": 30
+                }
+              }
+            ]
+          },
+          "grants": {
+            "type": "force-reroll"
+          },
+          "limit": {
+            "per": "long-rest",
+            "uses": 2
+          }
         }
       ]
     }
@@ -31,7 +48,56 @@
       "ownerSlug": "chronurgy-magic",
       "minLevel": 2,
       "modifiers": [
-        { "kind": "stat-modifier", "target": "initiative", "mode": "ADD", "value": "intMod" }
+        {
+          "kind": "stat-modifier",
+          "target": "initiative",
+          "mode": "ADD",
+          "value": "intMod"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "momentary-stasis",
+    "version": 1,
+    "name": "Momentary Stasis",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "chronurgy-magic",
+      "minLevel": 6,
+      "activations": [
+        {
+          "id": "momentary-stasis",
+          "name": "Momentary Stasis",
+          "cost": "action",
+          "uses": {
+            "max": "max(1, intMod)",
+            "per": "long-rest"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "arcane-abeyance",
+    "version": 1,
+    "name": "Arcane Abeyance",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "chronurgy-magic",
+      "minLevel": 10,
+      "activations": [
+        {
+          "id": "arcane-abeyance",
+          "name": "Arcane Abeyance",
+          "cost": "special",
+          "uses": {
+            "max": 1,
+            "per": "short-rest"
+          }
+        }
       ]
     }
   }

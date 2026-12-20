@@ -15,6 +15,20 @@
   import ResourcesPanel from '$lib/components/ResourcesPanel.svelte';
   import SpellcastingSummary from '$lib/components/SpellcastingSummary.svelte';
   import IdentityLine, { type IdentityEntry } from '$lib/components/IdentityLine.svelte';
+  import {
+    carryingCapacity,
+    featuresAndTraits,
+    fmtWeight,
+    headerInfo,
+    inventoryRows,
+    spellTable,
+    totalCarriedWeight,
+    type Coin
+  } from '$lib/components/sheet/sheet-model';
+  import InventorySummary from '$lib/components/sheet/InventorySummary.svelte';
+  import CharacterDetails, { type DetailsPatch } from '$lib/components/sheet/CharacterDetails.svelte';
+  import SpellListTable from '$lib/components/sheet/SpellListTable.svelte';
+  import FeaturesTraits from '$lib/components/sheet/FeaturesTraits.svelte';
   import { confirmDialog } from '$lib/components/ui/confirm';
   import {
     d20OptionsForAttack,
@@ -214,30 +228,33 @@
   // The header subtitle (class/species/subclass/background) as hoverable
   // tokens. Each resolves to the content row's name + description.
   $: identityEntries = charDoc ? buildIdentityEntries(charDoc) : [];
+  $: header = charDoc ? headerInfo(charDoc, contentLookup) : null;
   function buildIdentityEntries(doc: CharacterDocument): IdentityEntry[] {
     const entries: IdentityEntry[] = [];
+    const info = headerInfo(doc, contentLookup);
     doc.classes.forEach((c, i) => {
       const cls = contentMeta('class', c.slug);
+      const line = info.classes[i];
       entries.push({
-        text: `${c.slug}${c.subclass ? ` (${c.subclass})` : ''} ${c.level}`,
+        text: `${line.name} ${c.level}${line.subclassName ? ` (${line.subclassName})` : ''}`,
         sep: i === 0 ? '' : ', ',
         name: cls.name ?? c.slug,
-        kindLabel: `Class · level ${c.level}${c.subclass ? ` · ${c.subclass}` : ''}`,
+        kindLabel: `Class · level ${c.level}${line.subclassName ? ` · ${line.subclassName}` : ''}`,
         description: cls.description
       });
     });
     const sp = contentMeta('species', doc.species.slug);
     entries.push({
-      text: doc.subspecies ? `${doc.species.slug} (${doc.subspecies.slug})` : doc.species.slug,
+      text: info.species,
       sep: entries.length ? ' · ' : '',
       name: sp.name ?? doc.species.slug,
-      kindLabel: doc.subspecies ? `Species · ${doc.subspecies.slug}` : 'Species',
+      kindLabel: doc.subspecies ? `Species · ${info.species}` : 'Species',
       description: sp.description
     });
     if (doc.background) {
       const bg = contentMeta('background', doc.background.slug);
       entries.push({
-        text: doc.background.slug,
+        text: info.background ?? doc.background.slug,
         sep: ' · ',
         name: bg.name ?? doc.background.slug,
         kindLabel: 'Background',
@@ -952,6 +969,26 @@
       }
     });
   }
+
+  async function toggleHeroicInspiration() {
+    await patchDocument((d) => {
+      d.heroicInspiration = !d.heroicInspiration;
+    });
+  }
+
+  /** Hit-dice box: "11d6" total and what's left, per class (the die size
+   *  comes from the class row's hitDie). */
+  $: hitDiceRows = (charDoc?.classes ?? []).map((c) => {
+    const die = (contentLookup({ kind: 'class', slug: c.slug })?.data as { hitDie?: number } | undefined)
+      ?.hitDie;
+    const spent = charDoc?.hitDiceSpent[c.slug] ?? 0;
+    const remaining = Math.max(0, c.level - spent);
+    return {
+      slug: c.slug,
+      total: die ? `${c.level}d${die}` : `${c.level}`,
+      remaining: die ? `${remaining}d${die}` : `${remaining}`
+    };
+  });
 
   async function setTempHp() {
     const n = Math.max(0, Math.floor(tempHpDraft));
@@ -1696,6 +1733,77 @@
     return { armorType, shield };
   }
 
+  $: invRows = charDoc ? inventoryRows(charDoc, contentLookup) : [];
+  $: carry = carryingCapacity(derived?.stats.abilities.str.score ?? 10, derived?.stats.size);
+  /** Index of the row whose display name is being edited inline. */
+  let renamingIndex: number | null = null;
+  let renameDraft = '';
+
+  async function setQuantity(index: number, raw: number) {
+    const q = Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 1;
+    await patchDocument((d) => {
+      const s = d.inventory[index];
+      if (!s) return;
+      if (q === 1) delete s.quantity;
+      else s.quantity = q;
+    });
+  }
+
+  function startRename(index: number) {
+    renamingIndex = index;
+    renameDraft = invRows[index]?.name ?? '';
+  }
+
+  async function commitRename(index: number) {
+    const name = renameDraft.trim();
+    renamingIndex = null;
+    await patchDocument((d) => {
+      const s = d.inventory[index];
+      if (!s) return;
+      if (s.contentKind === 'custom') {
+        if (name) s.name = name; // a custom slot always keeps a name
+        return;
+      }
+      if (name) s.name = name;
+      else delete s.name;
+    });
+  }
+
+  async function addCustomItem(item: { name: string; quantity: number; weight: number | null }) {
+    await patchDocument((d) => {
+      d.inventory.push({
+        contentKind: 'custom',
+        contentSlug: item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item',
+        name: item.name,
+        equipped: false,
+        attuned: false,
+        ...(item.quantity !== 1 ? { quantity: item.quantity } : {}),
+        ...(item.weight != null ? { weight: item.weight } : {})
+      });
+    });
+  }
+
+  async function saveDetails(p: DetailsPatch) {
+    await patchDocument((d) => {
+      if (Object.keys(p.details).length > 0) d.details = p.details;
+      else delete d.details;
+      if (p.alignment) d.alignment = p.alignment;
+      else delete d.alignment;
+      if (p.advancement) d.advancement = p.advancement;
+      else delete d.advancement;
+    });
+  }
+
+  async function setCurrency(coin: Coin, value: number) {
+    await patchDocument((d) => {
+      d.currency = { ...(d.currency ?? {}), [coin]: value };
+    });
+  }
+
+  function numberValue(e: Event): number {
+    return Number((e.currentTarget as HTMLInputElement).value);
+  }
+
   async function removeInventoryItem(index: number) {
     await patchDocument((d) => {
       d.inventory.splice(index, 1);
@@ -2256,6 +2364,13 @@
     </h1>
     {#if charDoc}
       <IdentityLine entries={identityEntries} />
+      <dl class="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 text-xs" aria-label="Character header">
+        <div><dt class="inline text-slate-500">Class &amp; Level</dt> <dd class="inline text-slate-300">{header?.classLevel ?? ''}</dd></div>
+        {#if data.ownerUsername}
+          <div><dt class="inline text-slate-500">Player</dt> <dd class="inline text-slate-300">{data.ownerUsername}</dd></div>
+        {/if}
+        <div><dt class="inline text-slate-500">Experience</dt> <dd class="inline text-slate-300">{header?.experience ?? '—'}</dd></div>
+      </dl>
     {:else}
       <p class="text-sm text-slate-400">no document yet</p>
     {/if}
@@ -2550,8 +2665,16 @@
     </section>
   {/if}
 
+  <!-- Section jump links — the sheet is long; these mirror the D&D
+       Beyond PDF's pages (actions, features, equipment, details, spells). -->
+  <nav class="sticky top-0 z-10 mb-4 flex flex-wrap gap-2 bg-slate-950/90 py-2 text-xs backdrop-blur" aria-label="Sheet sections">
+    {#each [['#sheet-actions', 'Actions'], ['#sheet-spells', 'Spells'], ['#sheet-features', 'Features & Traits'], ['#sheet-inventory', 'Equipment'], ['#sheet-details', 'Details']] as [href, label]}
+      <a class="rounded border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-emerald-600 hover:text-emerald-200" {href}>{label}</a>
+    {/each}
+  </nav>
+
   <!-- ===== Stats / saves / skills / actions ===== -->
-  <Sheet derived={derived} onUseAction={useActionById} useDisabled={busy} />
+  <Sheet derived={derived} onUseAction={useActionById} useDisabled={busy} {contentLookup} />
 
   <!-- ===== Edit panel: HP / hit dice / conditions / toggles / rest ===== -->
   <section class="mb-6 grid gap-4 rounded-lg border border-slate-800 bg-slate-900/30 p-4 md:grid-cols-2">
@@ -2623,14 +2746,37 @@
         </button>
       </div>
 
-      {#if charDoc.currentHp === 0}
+      <div class="mt-3 flex flex-wrap items-center gap-3 text-xs">
+        <button
+          class="rounded border px-2 py-1 {charDoc.heroicInspiration
+            ? 'border-amber-500 bg-amber-900/40 text-amber-200'
+            : 'border-slate-700 text-slate-400 hover:border-slate-500'}"
+          disabled={busy}
+          aria-pressed={charDoc.heroicInspiration === true}
+          title="Toggle Heroic Inspiration"
+          on:click={toggleHeroicInspiration}
+        >
+          {charDoc.heroicInspiration ? '★' : '☆'} Heroic Inspiration
+        </button>
+        <div class="rounded border border-slate-700 px-2 py-1" aria-label="Hit Dice">
+          <span class="uppercase tracking-wide text-slate-500">Hit Dice</span>
+          {#each hitDiceRows as hd (hd.slug)}
+            <span class="ml-2 text-slate-300">
+              Total <span class="font-mono">{hd.total}</span>
+              · Remaining <span class="font-mono">{hd.remaining}</span>
+            </span>
+          {/each}
+        </div>
+      </div>
+
+      {#if charDoc}
         {@const ds = charDoc.deathSaves ?? { successes: 0, failures: 0 }}
-        <div class="mt-3 rounded border border-slate-700 bg-slate-950/40 p-2 text-xs">
+        <div class="mt-3 rounded border border-slate-700 bg-slate-950/40 p-2 text-xs" aria-label="Death Saves">
           <div class="mb-1 flex items-center gap-2">
             <span class="font-semibold text-slate-300">Death saves</span>
             <button
               class="rounded border border-slate-600 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-emerald-600 hover:text-emerald-200 disabled:opacity-40"
-              disabled={busy || ds.successes >= 3 || ds.failures >= 3}
+              disabled={busy || charDoc.currentHp > 0 || ds.successes >= 3 || ds.failures >= 3}
               title="Roll a death saving throw and apply the result"
               on:click={rollDeathSave}
             >Roll</button>
@@ -2952,8 +3098,8 @@
     </section>
   {/if}
 
-  <!-- Spellcasting: header + slots -->
-  {#if spellSlotRows.length > 0}
+  <!-- Spellcasting: header + slots + the spell list -->
+  {#if spellSlotRows.length > 0 || charDoc.spells.known.length > 0}
     <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
       <h2 class="mb-2 text-sm font-semibold text-slate-200">Spellcasting</h2>
       {#if derived.stats.spellcastingAbility}
@@ -2972,6 +3118,17 @@
         on:use={(e) => spendSlot(e.detail)}
         on:restore={(e) => restoreSlot(e.detail)}
       />
+      <div class="mt-4 border-t border-slate-800 pt-3">
+        <SpellListTable
+          groups={spellTable(charDoc, derived, contentLookup)}
+          className={header?.classes.find((c) => contentLookup({ kind: 'class', slug: c.slug })?.data.spellcasting)?.name ?? header?.classes[0]?.name ?? ''}
+          ability={derived.stats.spellcastingAbility}
+          saveDC={derived.stats.spellSaveDC}
+          attackBonus={derived.stats.spellAttackBonus}
+          {busy}
+          onTogglePrepared={(slug, on) => togglePrepared(slug, on)}
+        />
+      </div>
     </section>
   {/if}
 
@@ -3175,6 +3332,8 @@
       </div>
     </section>
   {/if}
+
+  <FeaturesTraits sections={featuresAndTraits(charDoc, derived, contentLookup)} />
 
   <!-- Feats -->
   <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
@@ -3672,18 +3831,49 @@
   {/if}
 
   <!-- Inventory -->
-  <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-    <h2 class="mb-3 text-sm font-semibold text-slate-200">Inventory</h2>
+  <section id="sheet-inventory" class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4" aria-label="Equipment">
+    <h2 class="mb-3 text-sm font-semibold text-slate-200">Equipment</h2>
+
+    <InventorySummary
+      currency={charDoc.currency ?? {}}
+      weightCarried={totalCarriedWeight(invRows)}
+      encumbered={carry.encumbered}
+      pushDragLift={carry.pushDragLift}
+      rows={invRows}
+      attunementMax={derived.stats.attunementMax ?? 3}
+      {busy}
+      onCurrency={setCurrency}
+      onAddCustom={addCustomItem}
+    />
 
     {#if charDoc.inventory.length > 0}
-      <ul class="mb-3 divide-y divide-slate-800">
+      <div class="grid grid-cols-[1fr_4rem_5rem_15rem] gap-3 border-b border-slate-800 pb-1 text-[11px] uppercase tracking-wide text-slate-500">
+        <span>Name</span><span class="text-center">Qty</span><span class="text-right">Weight</span><span></span>
+      </div>
+      <ul class="mb-3 divide-y divide-slate-800" aria-label="Inventory">
         {#each charDoc.inventory as slot, i}
-          {@const meta = itemMeta(slot.contentSlug)}
-          <li class="py-2 text-sm">
-            <div class="flex items-center justify-between gap-3">
-            <div class="flex-1">
+          {@const meta = slot.contentKind === 'custom' ? undefined : itemMeta(slot.contentSlug)}
+          {@const row = invRows[i]}
+          <li class="py-2 text-sm" data-testid="inventory-row">
+            <div class="grid grid-cols-[1fr_4rem_5rem_15rem] items-center gap-3">
+            <div class="min-w-0">
+              {#if renamingIndex === i}
+                <form class="flex gap-1" on:submit|preventDefault={() => commitRename(i)}>
+                  <!-- svelte-ignore a11y-autofocus -->
+                  <input
+                    class="w-full rounded border border-slate-600 bg-slate-950 px-1 py-0.5 text-sm"
+                    maxlength="200"
+                    placeholder={row?.baseName ?? ''}
+                    aria-label="Display name"
+                    autofocus
+                    bind:value={renameDraft}
+                  />
+                  <button type="submit" class="text-xs text-emerald-300">save</button>
+                  <button type="button" class="text-xs text-slate-500" on:click={() => (renamingIndex = null)}>cancel</button>
+                </form>
+              {:else}
               <HoverPopup>
-                <span class="font-medium">{meta?.name ?? slot.contentSlug}</span>
+                <span class="font-medium">{row?.name ?? meta?.name ?? slot.contentSlug}</span>
                 <svelte:fragment slot="popup">
                   <div class="mb-1 font-semibold text-slate-200">{meta?.name ?? slot.contentSlug}</div>
                   <div class="text-slate-400">
@@ -3745,6 +3935,19 @@
                   <div class="mt-1 text-[10px] text-slate-600">{meta?.source ?? ''}</div>
                 </svelte:fragment>
               </HoverPopup>
+              <button
+                class="ml-1 text-[10px] text-slate-500 hover:text-emerald-300"
+                title="Rename (display name)"
+                disabled={busy}
+                on:click={() => startRename(i)}
+              >✎</button>
+              {/if}
+              {#if row?.baseName}
+                <span class="ml-1 text-[10px] text-slate-500">({row.baseName})</span>
+              {/if}
+              {#if row?.custom}
+                <span class="ml-1 rounded border border-slate-700 px-1 text-[9px] uppercase tracking-wide text-slate-400">custom</span>
+              {/if}
               {#if meta?.kindHint}
                 <span class="ml-2 text-xs text-slate-500">{meta.kindHint}</span>
               {/if}
@@ -3752,6 +3955,18 @@
                 <span class="ml-2 rounded border border-amber-800/60 bg-amber-950/40 px-1 text-[9px] uppercase tracking-wide text-amber-300">needs choice</span>
               {/if}
             </div>
+            <input
+              type="number"
+              min="0"
+              class="w-16 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-center font-mono text-xs"
+              value={row?.quantity ?? 1}
+              disabled={busy}
+              aria-label="Quantity"
+              on:change={(e) => setQuantity(i, numberValue(e))}
+            />
+            <span class="text-right font-mono text-xs text-slate-300">{fmtWeight(row?.totalWeight ?? null)}</span>
+            <div class="flex items-center justify-end gap-2">
+            {#if !row?.custom}
             <label class="flex items-center gap-1 text-xs text-slate-400">
               <input
                 type="checkbox"
@@ -3761,7 +3976,8 @@
               />
               equipped
             </label>
-            {#if meta?.requiresAttunement}
+            {/if}
+            {#if meta?.requiresAttunement || row?.requiresAttunement}
             <label class="flex items-center gap-1 text-xs text-slate-400">
               <input
                 type="checkbox"
@@ -3780,6 +3996,7 @@
             >
               remove
             </button>
+            </div>
             </div>
 
             <!-- Item choice slots (parametric spell / base weapon) -->
@@ -3924,6 +4141,14 @@
       Add item…
     </button>
   </section>
+
+  <CharacterDetails
+    details={charDoc.details ?? {}}
+    alignment={charDoc.alignment}
+    advancement={charDoc.advancement}
+    {busy}
+    onSave={saveDetails}
+  />
 
   {#if showInventoryPicker}
     <InventoryPicker
