@@ -38,6 +38,13 @@ routes, so one switch governs both screens. There is no per-player opt-out.
   written as deltas (damage soaked by temp HP undoes to "+3 temp, +4 HP").
 - Limits (max HP, pool maxima, hit dice per class) come from `derive()` in
   the campaign's content scope. Spending an unknown pool is refused.
+- Activations (Rage, Bladesong, Wild Shape…) keep their uses and on/off
+  state in `doc.activations`, not `resourcesSpent`, so they have their own
+  ops: `spendActivation` / `restoreActivation` and `activate {on,
+  spendUse}`, which applies the sheet's group and concentration rules and
+  is a no-op when already in the requested state (two people starting Rage
+  at once spend one use). Variant / slot picks stay sheet build state. The
+  party card shows them as pips with Start/End and a "Raging" badge.
 - Hit dice are keyed by class slug (that is how `hitDiceSpent` stores them);
   pact slots share the `spell-slot/L<n>` keys because derive() folds Pact
   Magic into `stats.spellSlots`.
@@ -92,7 +99,9 @@ pushed change back.
   last server snapshot plus unconfirmed ops; what renders is the snapshot
   with pending ops re-applied. A response or a snapshot listing the op id
   confirms it; a failure drops it and toasts. Other people's changes flash
-  on the card ("−7 HP · ann") and land in the activity feed; your own
+  on the card ("−7 HP · ann") and land in the activity feed (seeded from
+  the session log, combat kinds only — `src/lib/dashboard/activity.ts` —
+  so build edits like "gained Longbow" stay out); your own
   change offers Undo for 10 s (the returned `undo`, sent as a new op).
 - Sheet: vitals edits go through `sendVitals` / `mutateSheet` in
   `CharacterSheetPage.svelte`. `mutateSheet` runs an ordinary document
