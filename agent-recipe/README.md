@@ -7,9 +7,9 @@ lists it is judged by.
 
 | File | Used for |
 |---|---|
-| `triage.md` | the triage agent's prompt |
-| `fix.md`, `fix-again.md` | the fixer's prompt (round 1, and what round 2 adds) |
-| `review.md` | the reviewer's prompt |
+| `work.md`, `fix-again.md` | the agent that triages and fixes a report (round 1, and what round 2 adds) |
+| `review.md` | the reviewer's prompt, per fix |
+| `coordinate.md` | the release coordinator's prompt, per batch |
 | `recipe.json` | everything the worker runs or checks itself |
 
 `recipe.json`:
@@ -25,3 +25,4 @@ lists it is judged by.
   touches one is pushed as a branch and waits.
 
 `{{N}}` in a prompt is the report number and `{{ROUND}}` the round.
+
