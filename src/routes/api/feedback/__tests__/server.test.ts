@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeEvent, expectHttpError } from '$lib/server/__tests__/test-event';
 import { resetRateLimitState } from '$lib/server/auth/rate-limit';
-import { issueBody, issueTitle, neutralize } from '$lib/server/feedback';
+import { issueBody, issueTitle, neutralize, redactLinks, safePage } from '$lib/server/feedback';
 import { POST } from '../+server';
 
 const user = {
@@ -15,7 +15,7 @@ const user = {
 const report = {
   kind: 'bug' as const,
   message: 'My spell slots reset when I reload the sheet.\nSecond line.',
-  page: '/characters/abc',
+  page: '/c/[code]/encounters/[id]',
   userAgent: 'Mozilla/5.0 (Android 16)'
 };
 
@@ -57,7 +57,7 @@ describe('POST /api/feedback', () => {
     expect(sent.labels).toEqual(['feedback', 'bug']);
     expect(sent.title).toBe('[bug] My spell slots reset when I reload the sheet.');
     expect(sent.body).toContain('> My spell slots reset when I reload the sheet.\n> Second line.');
-    expect(sent.body).toContain('`/characters/abc`');
+    expect(sent.body).toContain('| Page | `/c/[code]/encounters/[id]` |');
   });
 
   it('never puts the reporter email or username in the public issue', async () => {
@@ -67,6 +67,36 @@ describe('POST /api/feedback', () => {
     expect(text).not.toContain(user.email);
     expect(text).not.toContain(user.username);
     expect(text).toContain(user.id);
+  });
+
+  // The repo is public. A campaign code is all it takes to ask to join, and
+  // a watch token or share slug opens the page to anyone holding it.
+  it('never puts a real path, with its code or token, in the public issue', async () => {
+    for (const page of [
+      '/c/QX7RTP/encounters/3f6c1d5e',
+      '/watch/tok_9d2c7a41b6e0',
+      '/sheet/kribwynn-4f2a',
+      '/c/[code]/../QX7RTP',
+      '`/c/QX7RTP`'
+    ]) {
+      fetchMock.mockClear();
+      resetRateLimitState();
+      await POST(makeEvent({ user, body: { ...report, page } }));
+      const sent = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+      const text = `${sent.title}\n${sent.body}`;
+      expect(text).not.toMatch(/QX7RTP|tok_9d2c7a41b6e0|kribwynn-4f2a/);
+      expect(sent.body).toContain('| Page | unknown |');
+    }
+  });
+
+  it('blanks codes and tokens in links pasted into the message', async () => {
+    const message =
+      'Broken at https://grimoire-wispy-fog-2051.fly.dev/c/QX7RTP/table and /watch/tok_9d2c7a41b6e0?x=1 too.';
+    await POST(makeEvent({ user, body: { ...report, message } }));
+    const sent = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+    const text = `${sent.title}\n${sent.body}`;
+    expect(text).not.toMatch(/QX7RTP|tok_9d2c7a41b6e0/);
+    expect(sent.body).toContain('/c/[redacted]/table and /watch/[redacted]?x=1 too.');
   });
 
   it('requires a signed-in user', async () => {
@@ -104,6 +134,20 @@ describe('POST /api/feedback', () => {
 describe('feedback issue text', () => {
   it('defuses @mentions and HTML from player text', () => {
     expect(neutralize('ping @narfman0 <script>')).toBe('ping @\u200bnarfman0 &lt;script&gt;');
+  });
+
+  it('knows the app\'s routes by id', () => {
+    expect(safePage('/')).toBe('/');
+    expect(safePage('/c/[code]')).toBe('/c/[code]');
+    expect(safePage('/watch/[token]')).toBe('/watch/[token]');
+    expect(safePage('/c/QX7RTP')).toBeUndefined();
+    expect(safePage('/no/such/[route]')).toBeUndefined();
+    expect(safePage(undefined)).toBeUndefined();
+  });
+
+  it('leaves ordinary slashes in player text alone', () => {
+    const text = 'AC/DC, 1/2 damage, either/or, the watch/party split and a sheet/table view';
+    expect(redactLinks(text)).toBe(text);
   });
 
   it('shortens long titles to one line', () => {

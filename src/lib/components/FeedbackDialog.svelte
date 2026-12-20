@@ -1,15 +1,15 @@
 <!--
   In-app feedback: a player describes a bug or an idea, and the server files
   it as a GitHub issue (POST /api/feedback, docs/feedback-flow.md). Only the
-  page path is sent with it, never the query string or hash (share and watch
-  tokens live there).
+  route id is sent with it (`/c/[code]`), never the address: the issue is
+  public, and addresses carry campaign codes and watch tokens.
 -->
 <script lang="ts">
   import { createEventDispatcher, onMount, tick } from 'svelte';
   import { api } from '$lib/client/api';
 
-  /** Path of the page the dialog was opened from. */
-  export let page: string;
+  /** Route id of the page the dialog was opened from (`$page.route.id`). */
+  export let page: string | undefined;
 
   const dispatch = createEventDispatcher<{ close: null }>();
 
@@ -65,7 +65,7 @@
       <p class="mb-4">
         Thanks! It is filed as
         <a class="text-emerald-300 underline" href={filed.url} target="_blank" rel="noopener">#{filed.issue}</a>.
-        It gets triaged automatically, and bugs are usually fixed without anyone needing to ask you more.
+        You can follow it there.
       </p>
       <div class="flex justify-end">
         <button class="rounded bg-slate-700 px-3 py-1 hover:bg-slate-600" on:click={() => dispatch('close')}>Close</button>
@@ -95,8 +95,8 @@
           ></textarea>
         </label>
         <p class="text-xs text-slate-500">
-          This becomes a public GitHub issue together with this page's address ({page}). Your name and email are not
-          included.
+          This becomes a public GitHub issue. Your name, email and this page's address are not included, so leave
+          invite and watch links out of the text too.
         </p>
         <div class="flex justify-end gap-2">
           <button type="button" class="rounded px-3 py-1 hover:bg-slate-800" on:click={() => dispatch('close')}>Cancel</button>

@@ -126,7 +126,7 @@
   </main>
   <ConfirmHost />
   {#if feedbackOpen}
-    <FeedbackDialog page={$page.url.pathname} on:close={() => (feedbackOpen = false)} />
+    <FeedbackDialog page={$page.route.id ?? undefined} on:close={() => (feedbackOpen = false)} />
   {/if}
   <!-- Available to every role on every page: before this, TurnControls' bar
        was the only roller in the app and it was gated on DM + live encounter,

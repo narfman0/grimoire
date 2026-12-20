@@ -21,5 +21,5 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
-# Agent workflow scratch (agent.yml, triage.yml)
+# Agent run scratch (docs/feedback-flow.md)
 .agent/

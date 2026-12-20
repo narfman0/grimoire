@@ -5,9 +5,6 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
-  # agent.yml lands fixes with the repository token, whose pushes start no
-  # workflow, so it dispatches this run on master instead.
-  workflow_dispatch:
 
 jobs:
   ci:
@@ -137,15 +134,14 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
-    # Only on master pushes and dispatches (skips PRs and feature-branch CI
-    # runs; agent.yml dispatches after landing a fix). Gates on
+    # Only on master pushes (skips PRs and feature-branch CI runs). Gates on
     # the type-check + test + build job, the Playwright suite, and the image
     # build — so neither a red unit run, a broken two-client encounter flow,
     # nor a Dockerfile that won't build can ship. concurrency: drops
     # in-flight deploys when a newer push lands so a fast string of merges
     # doesn't pile up on Fly.
     needs: [ci, e2e, docker]
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-grimoire

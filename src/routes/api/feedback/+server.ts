@@ -1,6 +1,5 @@
 // POST /api/feedback — a signed-in player reports a bug or an idea. It
-// becomes a GitHub issue labelled `feedback`, which the triage workflow
-// reads (docs/feedback-flow.md).
+// becomes a public GitHub issue labelled `feedback` (docs/feedback-flow.md).
 
 import { json, error } from '@sveltejs/kit';
 import { parseJson } from '$lib/server/api/validate';

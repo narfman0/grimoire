@@ -42,12 +42,14 @@ migration integrity + populated-data migration rehearsal), `pnpm test`
 
 ## Feedback and agent fixes
 
-Player feedback becomes GitHub issues; `triage.yml` labels them and
-`agent.yml` fixes issues labelled `agent`, landing approved fixes on
-`master` (docs/feedback-flow.md). When you are that agent, the prompt in
-`.github/agent/` is your brief on top of this file. Labels: `feedback`,
-`triaged`, `agent`, `needs-owner`, `idea`. Never edit `.github/agent/` or the
-workflows from inside an agent run.
+Signed-in players file feedback from the header; each report becomes a
+public GitHub issue labelled `feedback` (docs/feedback-flow.md). Because the
+issue is public, nothing that identifies a player or lets someone into a
+campaign goes in it: user id only, route id only (`/c/[code]`, never the real
+path). Triage and fixes are to be run by a runner on srv (tasks.md WS6), with
+the prompts and scripts in `.github/agent/`; when you are that agent, the
+prompt is your brief on top of this file, and you never edit `.github/agent/`.
+Labels: `feedback`, `triaged`, `agent`, `needs-owner`, `idea`.
 
 ## Commit message format
 
