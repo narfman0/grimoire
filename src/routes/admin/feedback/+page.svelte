@@ -56,8 +56,8 @@
   <div>
     <h1 class="text-2xl font-semibold">Feedback</h1>
     <p class="text-sm text-slate-400">
-      Reports from the Feedback button. The agent worker triages <code>new</code> ones and fixes <code>queued</code>
-      ones. {waiting} waiting on you, {ready} <code>ready</code> (fixed, waiting for the release).
+      Reports from the Feedback button. The agent worker triages and fixes <code>new</code> and <code>queued</code>
+      ones, and releases approved fixes in batches. {waiting} waiting on you, {ready} <code>ready</code> (fixed, waiting for the release).
     </p>
   </div>
   <div class="flex gap-1 text-xs">
