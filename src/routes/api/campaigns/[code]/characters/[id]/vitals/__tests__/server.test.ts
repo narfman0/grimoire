@@ -6,8 +6,11 @@ import {
   seedCampaign,
   seedCharacter,
   seedMinimumContent,
-  minCharDoc
+  minCharDoc,
+  seedBarbarianContent,
+  barbarianDoc
 } from '$lib/server/__tests__/fixtures';
+import { buildPartyDashboard } from '$lib/server/party-dashboard';
 import { makeEvent, expectHttpError } from '$lib/server/__tests__/test-event';
 import { POST } from '../+server';
 import { POST as SHEET_POST } from '../../../../../../characters/[id]/vitals/+server';
@@ -162,6 +165,81 @@ describe('POST /api/campaigns/[code]/characters/[id]/vitals', () => {
     const { ownerId, heroId } = await fixture(db);
     const body = await (await post(ownerId, heroId, [{ op: 'spendHitDie', classSlug: 'fighter', n: 5 }])).json();
     expect(body.vitals.hitDiceSpent).toEqual({ fighter: 3 });
+  });
+});
+
+describe('activation pools (Ogila, Barbarian 10: Rage 4/long rest)', () => {
+  let db: Db;
+  beforeEach(() => {
+    db = setupTestDb();
+  });
+
+  async function ogila() {
+    const f = await fixture(db);
+    await seedBarbarianContent(db);
+    const ogilaId = await seedCharacter(db, {
+      campaignId: f.campaignId,
+      ownerUserId: f.ownerId,
+      linkToCampaign: true,
+      document: barbarianDoc('ogila')
+    });
+    return { ...f, ogilaId };
+  }
+
+  async function activationsOf(id: string) {
+    const [r] = await db
+      .select({ document: schema.characters.document })
+      .from(schema.characters)
+      .where(eq(schema.characters.id, id));
+    return JSON.parse(r.document as string).activations;
+  }
+
+  it('the dashboard offers Rage as a spendable pool with limits', async () => {
+    const { campaignId, ogilaId } = await ogila();
+    const dash = await buildPartyDashboard({ id: campaignId, name: 'x' });
+    const m = dash.party.find((p) => p.id === ogilaId)!;
+    expect(m.pools).toContainEqual({ key: 'rage', name: 'Rage', max: 4, group: 'activation' });
+    expect(m.limits?.activations?.rage).toEqual({ name: 'Rage', usesMax: 4 });
+    expect(m.resources).toContainEqual({ id: 'activation:rage', name: 'Rage', current: 4, max: 4 });
+  });
+
+  it('any member can start Rage (spending a use), spend and restore uses, and end it', async () => {
+    const { allyId, ogilaId } = await ogila();
+    let body = await (await post(allyId, ogilaId, [{ op: 'activate', id: 'rage', on: true, spendUse: true }])).json();
+    expect(body.vitals.activations.rage).toEqual({ active: true, usesRemaining: 3 });
+    expect(body.summary).toBe('Rage on');
+    expect(await activationsOf(ogilaId)).toEqual({ rage: { active: true, usesRemaining: 3 } });
+
+    body = await (await post(allyId, ogilaId, [{ op: 'spendActivation', id: 'rage' }])).json();
+    expect(body.vitals.activations.rage.usesRemaining).toBe(2);
+    await post(allyId, ogilaId, [{ op: 'restoreActivation', id: 'rage' }]);
+    body = await (await post(allyId, ogilaId, [{ op: 'activate', id: 'rage', on: false }])).json();
+    expect(await activationsOf(ogilaId)).toEqual({ rage: { active: false, usesRemaining: 3 } });
+    // Undo of "end" switches it back on without spending.
+    await post(allyId, ogilaId, body.undo);
+    expect(await activationsOf(ogilaId)).toEqual({ rage: { active: true, usesRemaining: 3 } });
+  });
+
+  it('two people starting Rage at once spend one use', async () => {
+    const { dmId, allyId, ogilaId } = await ogila();
+    const op = [{ op: 'activate', id: 'rage', on: true, spendUse: true }];
+    const res = await Promise.all([post(dmId, ogilaId, op), post(allyId, ogilaId, op)]);
+    expect(res.map((r) => r.status)).toEqual([200, 200]);
+    expect(await activationsOf(ogilaId)).toEqual({ rage: { active: true, usesRemaining: 3 } });
+  });
+
+  it('starting Rage with none left is a 409; unknown activations are a 400', async () => {
+    const { allyId, ogilaId } = await ogila();
+    await post(allyId, ogilaId, [{ op: 'spendActivation', id: 'rage', n: 4 }]);
+    await expectHttpError(post(allyId, ogilaId, [{ op: 'activate', id: 'rage', on: true, spendUse: true }]), 409);
+    await expectHttpError(post(allyId, ogilaId, [{ op: 'spendActivation', id: 'bladesong' }]), 400);
+  });
+
+  it('activation ops follow editOthersVitals', async () => {
+    const { allyId, ownerId, campaignId, ogilaId } = await ogila();
+    await setPerms(db, campaignId, { editOthersVitals: false });
+    await expectHttpError(post(allyId, ogilaId, [{ op: 'spendActivation', id: 'rage' }]), 403);
+    expect((await post(ownerId, ogilaId, [{ op: 'spendActivation', id: 'rage' }])).status).toBe(200);
   });
 });
 

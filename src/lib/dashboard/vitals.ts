@@ -27,6 +27,13 @@ export function memberWithVitals(
       used: Math.min(s.max, spent[slotKey(s.level)] ?? 0)
     })),
     resources: m.resources.map((r) => {
+      // `activation:<id>` rows read the activation's stored uses.
+      if (r.id.startsWith('activation:')) {
+        const id = r.id.slice('activation:'.length);
+        const max = limits?.activations?.[id]?.usesMax;
+        if (max == null) return r;
+        return { ...r, max, current: Math.max(0, vitals.activations?.[id]?.usesRemaining ?? max) };
+      }
       const max = limits?.resources[r.id];
       return max === undefined ? r : { ...r, max, current: Math.max(0, max - (spent[r.id] ?? 0)) };
     })

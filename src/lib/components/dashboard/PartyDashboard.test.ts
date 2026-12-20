@@ -207,6 +207,29 @@ describe('PartyDashboard', () => {
     ]);
   });
 
+  it('activation pools (Rage) are tappable and show when active', async () => {
+    const data = sample();
+    const aria = data.party[0];
+    aria.pools.push({ key: 'rage', name: 'Rage', max: 4, group: 'activation' });
+    aria.limits = { ...aria.limits!, activations: { rage: { name: 'Rage', usesMax: 4 } } };
+    aria.vitals = { ...aria.vitals!, activations: { rage: { active: true, usesRemaining: 1 } } };
+    const ops: unknown[] = [];
+    const { getByTestId, getByLabelText, findByText, findAllByLabelText } = render(PartyDashboard, {
+      props: { data, status: 'open', access: { [ID(1)]: { vitals: true, economy: true } } },
+      events: { ops: (e) => ops.push(e.detail) }
+    });
+    expect(getByTestId('active-activation').textContent).toBe('Raging');
+    getByLabelText('Expand Aria').click();
+    (await findAllByLabelText('Spend Rage (1 of 4 left)'))[0].click();
+    (await findAllByLabelText('Restore Rage (1 of 4 left)'))[0].click();
+    (await findByText('End Rage')).click();
+    expect(ops).toEqual([
+      { characterId: ID(1), ops: [{ op: 'spendActivation', id: 'rage' }] },
+      { characterId: ID(1), ops: [{ op: 'restoreActivation', id: 'rage' }] },
+      { characterId: ID(1), ops: [{ op: 'activate', id: 'rage', on: false }] }
+    ]);
+  });
+
   it('DM strip controls still dispatch relative adjustments for combatants', async () => {
     const events: unknown[] = [];
     const { getAllByTestId } = render(PartyDashboard, {

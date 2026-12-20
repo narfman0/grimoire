@@ -41,6 +41,11 @@
   $: spent = v?.resourcesSpent ?? {};
   $: slotPools = m.pools.filter((p) => p.group === 'slot' || p.group === 'pact');
   $: otherPools = m.pools.filter((p) => p.group === 'class' || p.group === 'feature');
+  $: actPools = m.pools.filter((p) => p.group === 'activation');
+  /** Activations currently on (Rage → "Raging"). */
+  $: activeNames = Object.entries(v?.activations ?? {})
+    .filter(([, a]) => a.active)
+    .map(([id]) => m.limits?.activations?.[id]?.name ?? id);
   $: exhaustion = v?.conditions.includes('exhaustion') ? (v.conditionStacks.exhaustion ?? 1) : 0;
   $: showDeathSaves = !!v && (v.currentHp <= 0 || !!v.deathSaves);
   $: amt = Math.max(1, Math.floor(Number(customAmount) || amount));
@@ -197,8 +202,14 @@
       </div>
     {/if}
 
-    {#if m.conditions.length > 0 || m.concentrating}
+    {#if m.conditions.length > 0 || m.concentrating || activeNames.length > 0}
       <div class="mt-2 flex flex-wrap gap-1">
+        {#each activeNames as name (name)}
+          <span
+            class="rounded border border-rose-700 bg-rose-900/30 px-1.5 py-0.5 text-[11px] font-semibold text-rose-200"
+            data-testid="active-activation">{name === 'Rage' ? 'Raging' : `${name} active`}</span
+          >
+        {/each}
         {#if m.concentrating}
           <span class="rounded border border-violet-700 bg-violet-900/30 px-1.5 py-0.5 text-[11px] text-violet-200">
             ◎ {m.concentrating}
@@ -301,6 +312,39 @@
                 on:spend={() => send({ op: 'spend', key: p.key })}
                 on:restore={() => send({ op: 'restore', key: p.key })}
               />
+            {/each}
+          </div>
+        {/if}
+
+        {#if actPools.length > 0 && v}
+          <div class="space-y-1" aria-label="Activations">
+            {#each actPools as p (p.key)}
+              {@const st = v.activations?.[p.key]}
+              {@const left = st?.usesRemaining ?? p.max}
+              <div class="flex flex-wrap items-center gap-2">
+                <PoolPips
+                  label={p.name}
+                  max={p.max}
+                  used={Math.max(0, p.max - left)}
+                  editable={editable}
+                  tone="text-rose-300"
+                  on:spend={() => send({ op: 'spendActivation', id: p.key })}
+                  on:restore={() => send({ op: 'restoreActivation', id: p.key })}
+                />
+                {#if editable}
+                  {#if st?.active}
+                    <button type="button" class={btn} on:click={() => send({ op: 'activate', id: p.key, on: false })}>End {p.name}</button>
+                  {:else}
+                    <button
+                      type="button"
+                      class={btn}
+                      disabled={left <= 0}
+                      title="Starts {p.name} and spends a use"
+                      on:click={() => send({ op: 'activate', id: p.key, on: true, spendUse: true })}>Start {p.name}</button
+                    >
+                  {/if}
+                {/if}
+              </div>
             {/each}
           </div>
         {/if}

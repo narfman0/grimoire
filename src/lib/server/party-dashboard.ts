@@ -91,6 +91,14 @@ function poolsFor(c: LoadedCharacter, limits: VitalsLimits): DashboardPool[] {
       pools.push({ key: r.id, name: r.name, max: r.max, group: 'feature' });
     }
   }
+  // Activations (Rage, Bladesong, Wild Shape…) keep their uses in
+  // doc.activations, keyed by activation id; rest-pick activations have no
+  // uses to spend.
+  for (const a of derived.availableActivations ?? []) {
+    if (a.usesMax != null && a.usesMax > 0 && !a.restPickRequired) {
+      pools.push({ key: a.id, name: a.name, max: a.usesMax, group: 'activation' });
+    }
+  }
   return pools;
 }
 

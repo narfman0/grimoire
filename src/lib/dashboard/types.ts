@@ -25,8 +25,11 @@ export interface DashboardPool {
   /** Derive()'s label ("Rage", "level 2 slot") — never pack prose. */
   name: string;
   max: number;
-  /** 'pact' = a warlock's Pact Magic slots (same keys as spell slots). */
-  group: 'slot' | 'pact' | 'class' | 'feature';
+  /** 'pact' = a warlock's Pact Magic slots (same keys as spell slots).
+   *  'activation' = an activation's uses (Rage): `key` is the activation id
+   *  (not a resourcesSpent key) and the ops are spendActivation /
+   *  restoreActivation / activate. */
+  group: 'slot' | 'pact' | 'class' | 'feature' | 'activation';
   /** Spell level, for slot / pact pools. */
   level?: number;
 }
