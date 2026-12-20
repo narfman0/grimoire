@@ -1054,6 +1054,10 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     } else if (ownerKind === 'subclass' && ownerSlug) {
       const parentClass = character.classes.find((c) => c.subclass === ownerSlug);
       if (parentClass && parentClass.level < minLevel) continue;
+    } else if (ownerKind === 'species' || ownerKind === 'subspecies') {
+      // Species traits unlock by character level (Goliath Large Form at 5).
+      const totalLevel = character.classes.reduce((n, c) => n + (c.level ?? 0), 0);
+      if (totalLevel < minLevel) continue;
     }
     active.push({ ref: r, row, data });
   }

@@ -1093,38 +1093,41 @@
       "ownerKind": "species",
       "ownerSlug": "goliath",
       "minLevel": 5,
-      "note": "SRD 5.2: at L5, bonus action to grow to Large for 10 minutes (advantage on Strength checks, +10 to walking speed) once per long rest, only if you have room. Modeled as a player-invoked bonus action activity.",
-      "activities": [
+      "note": "SRD 5.2: at L5, bonus action to grow to Large for 10 minutes (advantage on Strength checks, +10 to walking speed) once per long rest, only if you have room. Modeled as a toggled activation: while it is on, the large-form condition gates the speed and Strength-check modifiers.",
+      "modifiers": [
         {
-          "id": "large-form-activate",
-          "type": "utility",
+          "kind": "stat-modifier",
+          "target": "speed.walk",
+          "mode": "ADD",
+          "value": 10,
+          "appliesWhen": {
+            "condition": "large-form"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "check.advantage.str",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "large-form"
+          }
+        }
+      ],
+      "activations": [
+        {
+          "id": "large-form",
           "name": "Large Form",
           "cost": "bonus",
-          "minLevel": 5,
-          "effect": {
-            "type": "grow-large",
-            "duration": "10-minutes",
-            "grants": [
-              {
-                "kind": "stat-modifier",
-                "target": "ability.str.check.advantage",
-                "mode": "OVERRIDE",
-                "value": true
-              },
-              {
-                "kind": "stat-modifier",
-                "target": "speed.walk",
-                "mode": "ADD",
-                "value": 10
-              }
-            ]
-          },
+          "duration": { "value": 10, "units": "minute" },
           "uses": {
             "max": 1,
             "per": "long-rest"
-          }
+          },
+          "condition": "large-form"
         }
-      ]
+      ],
+      "activities": []
     }
   },
   {
