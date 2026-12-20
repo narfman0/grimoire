@@ -79,7 +79,7 @@
     </span>
   </header>
 
-  <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+  <div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
     <!-- Party -->
     <section aria-label="Party" class="order-2 lg:order-1">
       {#if data.party.length === 0}
