@@ -60,6 +60,12 @@ describe('/api/auth/tokens', () => {
     await expectHttpError(create(alice, { expiresInDays: 0 }), 400);
   });
 
+  it('offers admin-only scopes only to admins', async () => {
+    await expectHttpError(create(alice, { scopes: ['feedback:agent'] }), 403);
+    const admin = { ...alice, isAdmin: true };
+    expect((await create(admin, { scopes: ['feedback:agent'] })).status).toBe(201);
+  });
+
   it('needs a signed-in person', async () => {
     await expectHttpError(GET(makeEvent({})), 401);
     await expectHttpError(create(null as never), 401);

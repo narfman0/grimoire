@@ -11,7 +11,7 @@
   export let data: PageData;
 
   let name = '';
-  let chosen: string[] = data.scopes.map((s) => s.name);
+  let chosen: string[] = data.scopes.slice(0, 1).map((s) => s.name);
   let expiresInDays = '365';
   let busy = false;
   let made: { name: string; token: string } | null = null;
@@ -63,7 +63,7 @@
 
 <section class="mx-auto max-w-2xl">
   <p class="mb-2 text-xs text-slate-400">
-    <a class="hover:text-slate-200" href="/me/change-password">Password</a> · <span class="text-slate-200">API tokens</span>
+    <a class="hover:text-slate-200" href="/me/change-password">Password</a> · <span class="text-slate-200">API tokens</span> · <a class="hover:text-slate-200" href="/me/feedback">My feedback</a>
   </p>
   <h1 class="mb-1 text-2xl font-semibold">API tokens</h1>
   <p class="mb-4 text-sm text-slate-400">

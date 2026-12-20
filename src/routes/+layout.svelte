@@ -85,13 +85,12 @@
                 <a class="block px-3 py-1 hover:bg-slate-800 hover:text-slate-100" href="/me/homebrew" on:mousedown|preventDefault={() => { homebrewOpen = false; goto('/me/homebrew'); }}>My library</a>
                 <a class="block px-3 py-1 hover:bg-slate-800 hover:text-slate-100" href="/me/homebrew/subscriptions" on:mousedown|preventDefault={() => { homebrewOpen = false; goto('/me/homebrew/subscriptions'); }}>My subscriptions</a>
                 <a class="block border-t border-slate-800 px-3 py-1 text-amber-300 hover:bg-slate-800" href="/admin/reports" on:mousedown|preventDefault={() => { homebrewOpen = false; goto('/admin/reports'); }}>Admin · reports</a>
+                <a class="block px-3 py-1 text-amber-300 hover:bg-slate-800" href="/admin/feedback" on:mousedown|preventDefault={() => { homebrewOpen = false; goto('/admin/feedback'); }}>Admin · feedback</a>
               </div>
             {/if}
           </div>
           {/if}
-          {#if data.feedbackEnabled}
-            <button class="text-xs hover:text-slate-200" on:click={() => (feedbackOpen = true)}>Feedback</button>
-          {/if}
+          <button class="text-xs hover:text-slate-200" on:click={() => (feedbackOpen = true)}>Feedback</button>
           <a href="/me/change-password" class="font-mono text-xs hover:text-slate-200">{data.user.username}</a>
           <button
             class="rounded border border-slate-700 px-2 py-0.5 text-xs hover:text-slate-200 disabled:opacity-40"

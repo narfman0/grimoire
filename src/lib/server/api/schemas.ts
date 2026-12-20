@@ -645,20 +645,23 @@ export const PartyDashboardResponse = z
   .openapi('PartyDashboard');
 
 // ---------------------------------------------------------------------------
-// Feedback — players report bugs and ideas from inside the app. Each report
-// becomes a GitHub issue (docs/feedback-flow.md).
+// Feedback — players report bugs and ideas from inside the app; the agent
+// worker triages and fixes them (docs/feedback-flow.md).
 // ---------------------------------------------------------------------------
 
 export const FeedbackKind = z.enum(['bug', 'idea', 'other']);
+export const FeedbackStatus = z
+  .enum(['new', 'queued', 'working', 'needs-owner', 'idea', 'fixed', 'closed'])
+  .openapi('FeedbackStatus');
 
 export const FeedbackCreate = z
   .object({
     kind: FeedbackKind,
     message: z.string().trim().min(10).max(4000),
     /** Route id of the page the report was filed from, e.g.
-     *  `/c/[code]/encounters/[id]`. Never the real path: that carries join
-     *  codes and share tokens, and the issue is public. Anything that is not
-     *  a known route id is dropped. */
+     *  `/c/[code]/encounters/[id]`. Never the real path, which carries join
+     *  codes and share tokens. Anything that is not a known route id is
+     *  dropped. */
     page: z.string().max(300).optional(),
     /** Browser user agent, for layout and device bugs. */
     userAgent: z.string().max(400).optional()
@@ -666,8 +669,69 @@ export const FeedbackCreate = z
   .openapi('FeedbackCreate');
 
 export const FeedbackCreated = z
-  .object({ issue: z.number().int().positive(), url: z.string().url() })
+  .object({ id: Uuid, number: z.number().int().positive() })
   .openapi('FeedbackCreated');
+
+export const FeedbackEventSchema = z
+  .object({
+    actor: z.enum(['agent', 'owner']),
+    status: FeedbackStatus,
+    note: z.string().nullable(),
+    createdAt: TimestampMs
+  })
+  .openapi('FeedbackEvent');
+
+export const FeedbackItem = z
+  .object({
+    id: Uuid,
+    number: z.number().int().positive(),
+    kind: FeedbackKind,
+    status: FeedbackStatus,
+    message: z.string(),
+    page: z.string().nullable(),
+    userAgent: z.string().nullable(),
+    build: z.string().nullable(),
+    reporter: z.string().nullable(),
+    note: z.string().nullable(),
+    duplicateOf: z.number().int().nullable(),
+    fixCommit: z.string().nullable(),
+    branch: z.string().nullable(),
+    attempts: z.number().int(),
+    createdAt: TimestampMs,
+    updatedAt: TimestampMs,
+    events: z.array(FeedbackEventSchema).optional()
+  })
+  .openapi('FeedbackItem');
+
+export const FeedbackList = z.object({ items: z.array(FeedbackItem) }).openapi('FeedbackList');
+
+export const FeedbackUpdate = z
+  .object({
+    status: FeedbackStatus.optional(),
+    /** Only apply the change if the report is in this status now; else 409.
+     *  How the worker claims a report without racing the owner. */
+    expectStatus: FeedbackStatus.optional(),
+    note: z.string().max(20000).optional(),
+    duplicateOf: z.number().int().positive().nullable().optional(),
+    fixCommit: z.string().regex(/^[0-9a-f]{7,40}$/).nullable().optional(),
+    branch: z.string().regex(/^[A-Za-z0-9._\/-]{1,100}$/).nullable().optional()
+  })
+  .refine((v) => Object.keys(v).some((k) => k !== 'expectStatus'), 'nothing to change')
+  .openapi('FeedbackUpdate');
+
+/** What a reporter sees of their own reports: no agent notes. */
+export const MyFeedbackItem = z
+  .object({
+    number: z.number().int().positive(),
+    kind: FeedbackKind,
+    status: FeedbackStatus,
+    message: z.string(),
+    createdAt: TimestampMs,
+    updatedAt: TimestampMs
+  })
+  .openapi('MyFeedbackItem');
+
+export const MyFeedbackList = z.object({ items: z.array(MyFeedbackItem) }).openapi('MyFeedbackList');
 
 // ---------------------------------------------------------------------------
 // Personal API tokens (auth/api-tokens.ts)

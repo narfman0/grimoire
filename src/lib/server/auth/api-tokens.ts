@@ -18,7 +18,7 @@ import { db, schema } from '$lib/server/db';
 import type { SessionUser } from '$lib/server/auth/sessions';
 import { isScope, type Scope } from '$lib/server/auth/token-scopes';
 
-export { SCOPES, SCOPE_NAMES, scopesAllow, type Scope } from '$lib/server/auth/token-scopes';
+export { SCOPES, SCOPE_NAMES, scopesAllow, scopesFor, type Scope } from '$lib/server/auth/token-scopes';
 
 export const TOKEN_PREFIX = 'grm_';
 export const MAX_TOKENS_PER_USER = 20;

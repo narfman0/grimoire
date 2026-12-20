@@ -1,11 +1,12 @@
 <!--
-  In-app feedback: a player describes a bug or an idea, and the server files
-  it as a GitHub issue (POST /api/feedback, docs/feedback-flow.md). Only the
-  route id is sent with it (`/c/[code]`), never the address: the issue is
-  public, and addresses carry campaign codes and watch tokens.
+  In-app feedback: a player describes a bug or an idea, and the server keeps
+  it for the owner and the agent worker (POST /api/feedback,
+  docs/feedback-flow.md). Only the route id is sent with it (`/c/[code]`),
+  never the address, which carries campaign codes and watch tokens.
 -->
 <script lang="ts">
   import { createEventDispatcher, onMount, tick } from 'svelte';
+  import { invalidateAll } from '$app/navigation';
   import { api } from '$lib/client/api';
 
   /** Route id of the page the dialog was opened from (`$page.route.id`). */
@@ -16,7 +17,7 @@
   let kind: 'bug' | 'idea' | 'other' = 'bug';
   let message = '';
   let busy = false;
-  let filed: { issue: number; url: string } | null = null;
+  let filed: { number: number } | null = null;
   let textarea: HTMLTextAreaElement;
 
   $: tooShort = message.trim().length < 10;
@@ -29,12 +30,14 @@
     if (busy || tooShort) return;
     busy = true;
     try {
-      filed = await api.post<{ issue: number; url: string }>('/api/feedback', {
+      filed = await api.post<{ number: number }>('/api/feedback', {
         kind,
         message: message.trim(),
         page,
         userAgent: navigator.userAgent.slice(0, 400)
       });
+      // /me/feedback (or any page listing reports) shows the new one.
+      void invalidateAll();
     } catch {
       // api() already toasted
     } finally {
@@ -63,9 +66,8 @@
     <h2 id="feedback-title" class="mb-3 text-base font-semibold">Send feedback</h2>
     {#if filed}
       <p class="mb-4">
-        Thanks! It is filed as
-        <a class="text-emerald-300 underline" href={filed.url} target="_blank" rel="noopener">#{filed.issue}</a>.
-        You can follow it there.
+        Thanks! It is report #{filed.number}. You can see what happens to it under
+        <a class="text-emerald-300 underline" href="/me/feedback" on:click={() => dispatch('close')}>My feedback</a>.
       </p>
       <div class="flex justify-end">
         <button class="rounded bg-slate-700 px-3 py-1 hover:bg-slate-600" on:click={() => dispatch('close')}>Close</button>
@@ -95,8 +97,7 @@
           ></textarea>
         </label>
         <p class="text-xs text-slate-500">
-          This becomes a public GitHub issue. Your name, email and this page's address are not included, so leave
-          invite and watch links out of the text too.
+          It goes to the people who run grimoire, with the kind of page you are on, not its address.
         </p>
         <div class="flex justify-end gap-2">
           <button type="button" class="rounded px-3 py-1 hover:bg-slate-800" on:click={() => dispatch('close')}>Cancel</button>

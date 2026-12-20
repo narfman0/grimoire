@@ -12,7 +12,7 @@
 
 <section class="mx-auto max-w-md">
   <p class="mb-2 text-xs text-slate-400">
-    <span class="text-slate-200">Password</span> · <a class="hover:text-slate-200" href="/me/tokens">API tokens</a>
+    <span class="text-slate-200">Password</span> · <a class="hover:text-slate-200" href="/me/tokens">API tokens</a> · <a class="hover:text-slate-200" href="/me/feedback">My feedback</a>
   </p>
   <h1 class="mb-4 text-2xl font-semibold">Change password</h1>
 

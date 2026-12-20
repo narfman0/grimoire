@@ -251,6 +251,56 @@ export const apiTokens = sqliteTable(
   })
 );
 
+/** In-app feedback (docs/feedback-flow.md). A player files a report; the
+ *  agent worker triages and fixes it through the API, and the owner sees it
+ *  at /admin/feedback. `number` is the short public handle (#12). */
+export const feedback = sqliteTable(
+  'feedback',
+  {
+    id: text('id').primaryKey(),
+    number: integer('number').notNull(),
+    reporterUserId: text('reporter_user_id').references(() => users.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(),
+    message: text('message').notNull(),
+    /** Route id of the page it was filed from (`/c/[code]`), never a path. */
+    page: text('page'),
+    userAgent: text('user_agent'),
+    build: text('build'),
+    /** new | queued | working | needs-owner | idea | fixed | closed */
+    status: text('status').notNull().default('new'),
+    /** The latest word from the agents or the owner, markdown. */
+    note: text('note'),
+    duplicateOf: integer('duplicate_of'),
+    fixCommit: text('fix_commit'),
+    branch: text('branch'),
+    attempts: integer('attempts').notNull().default(0),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
+  },
+  (t) => ({
+    byNumber: uniqueIndex('feedback_number').on(t.number),
+    byStatus: index('feedback_status').on(t.status),
+    byReporter: index('feedback_reporter').on(t.reporterUserId)
+  })
+);
+
+/** What happened to a report, oldest first: each status change and note. */
+export const feedbackEvents = sqliteTable(
+  'feedback_events',
+  {
+    id: text('id').primaryKey(),
+    feedbackId: text('feedback_id')
+      .notNull()
+      .references(() => feedback.id, { onDelete: 'cascade' }),
+    /** `agent` (a request made with an API token) or `owner`. */
+    actor: text('actor').notNull(),
+    status: text('status').notNull(),
+    note: text('note'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
+  },
+  (t) => ({ byFeedback: index('feedback_events_feedback').on(t.feedbackId) })
+);
+
 export const campaignMembers = sqliteTable(
   'campaign_members',
   {

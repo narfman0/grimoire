@@ -42,16 +42,14 @@ migration integrity + populated-data migration rehearsal), `pnpm test`
 
 ## Feedback and agent fixes
 
-Signed-in players file feedback from the header; each report becomes a
-public GitHub issue labelled `feedback` (docs/feedback-flow.md). Because the
-issue is public, nothing that identifies a player or lets someone into a
-campaign goes in it: user id only, route id only (`/c/[code]`, never the real
-path). Labelled issues are triaged and fixed by the agent lane, which runs
-outside this repository; `.github/workflows/agent-dispatch.yml` tells it
-which issue, and `.github/agent/` is its recipe for grimoire (prompts,
-checks, forbidden and protected paths). When you are one of its agents, the
-prompt is your brief on top of this file, and you never edit `.github/`.
-Labels: `feedback`, `triaged`, `agent`, `needs-owner`, `idea`.
+Signed-in players file feedback from the header; each report is stored in
+the `feedback` table and worked at /admin/feedback (docs/feedback-flow.md).
+Reports never hold a real page path (`/c/[code]`, the route id, only) or a
+pasted join code. An agent worker on the owner's server triages and fixes
+them through the admin API with a `feedback:agent` token; `agent-recipe/`
+is its recipe for grimoire (prompts, checks, forbidden and protected paths).
+When you are one of its agents, the prompt is your brief on top of this
+file, and you never edit `agent-recipe/` or `.github/`.
 
 ## Commit message format
 

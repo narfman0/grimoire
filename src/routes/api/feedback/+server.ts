@@ -1,43 +1,55 @@
-// POST /api/feedback — a signed-in player reports a bug or an idea. It
-// becomes a public GitHub issue labelled `feedback` (docs/feedback-flow.md).
+// POST /api/feedback — a signed-in player reports a bug or an idea.
+// GET  /api/feedback — the queue, for the owner and the agent worker (admin).
+// docs/feedback-flow.md.
 
 import { json, error } from '@sveltejs/kit';
 import { parseJson } from '$lib/server/api/validate';
-import { FeedbackCreate, FeedbackCreated } from '$lib/server/api/schemas';
+import { FeedbackCreate, FeedbackCreated, FeedbackList, FeedbackStatus } from '$lib/server/api/schemas';
 import { requireUser } from '$lib/server/auth/guards';
 import { isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
-import { FeedbackUnavailable, fileFeedbackIssue } from '$lib/server/feedback';
+import { createFeedback, listFeedback } from '$lib/server/feedback';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
   const user = requireUser(locals);
   const body = await parseJson(request, FeedbackCreate);
-
   if (isRateLimited(`feedback:${user.id}`, rateLimitMax('feedback', 5), 60 * 60 * 1000)) {
     throw error(429, 'too much feedback at once; try again in an hour');
   }
+  const filed = createFeedback({
+    kind: body.kind,
+    message: body.message,
+    page: body.page,
+    userAgent: body.userAgent,
+    reporterId: user.id
+  });
+  return json(filed, { status: 201 });
+};
 
-  try {
-    const filed = await fileFeedbackIssue({
-      kind: body.kind,
-      message: body.message,
-      page: body.page,
-      userAgent: body.userAgent,
-      reporterId: user.id
-    });
-    return json(filed, { status: 201 });
-  } catch (err) {
-    if (err instanceof FeedbackUnavailable) throw error(503, 'feedback is unavailable right now');
-    throw err;
-  }
+export const GET: RequestHandler = async ({ locals, url }) => {
+  const user = requireUser(locals);
+  if (!user.isAdmin) throw error(403, 'admin only');
+  const raw = url.searchParams.get('status');
+  const statuses = raw ? raw.split(',').map((s) => FeedbackStatus.safeParse(s.trim())) : [];
+  if (statuses.some((s) => !s.success)) throw error(400, 'unknown status');
+  const items = await listFeedback({
+    statuses: statuses.map((s) => s.data!),
+    withEvents: url.searchParams.get('events') === '1'
+  });
+  return json({ items });
 };
 
 export const _openapi = {
   POST: {
-    summary: 'Send feedback (bug report or idea); files a GitHub issue',
+    summary: 'Send feedback (bug report or idea)',
     body: FeedbackCreate,
     response: FeedbackCreated,
     status: 201,
-    errors: [401, 429, 503]
+    errors: [401, 429]
+  },
+  GET: {
+    summary: 'The feedback queue, oldest first (admin). `?status=new,queued` filters; `?events=1` adds history.',
+    response: FeedbackList,
+    errors: [400, 401, 403]
   }
 } as const;

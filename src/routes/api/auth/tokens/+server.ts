@@ -10,7 +10,7 @@ import { ApiTokenCreate, ApiTokenCreated, ApiTokenList } from '$lib/server/api/s
 import { requireSession } from '$lib/server/auth/guards';
 import { isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
 import { logAuthEvent } from '$lib/server/auth/audit-log';
-import { TooManyTokens, createApiToken, listApiTokens } from '$lib/server/auth/api-tokens';
+import { TooManyTokens, createApiToken, listApiTokens, scopesFor } from '$lib/server/auth/api-tokens';
 import type { RequestHandler } from './$types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -23,6 +23,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 export const POST: RequestHandler = async ({ request, locals, getClientAddress }) => {
   const user = requireSession(locals);
   const body = await parseJson(request, ApiTokenCreate);
+  const allowed = scopesFor(user.isAdmin);
+  if (body.scopes.some((s) => !allowed.includes(s))) throw error(403, 'that scope is for admins');
   if (isRateLimited(`api-token-create:${user.id}`, rateLimitMax('api-token-create', 10), 60 * 60 * 1000)) {
     throw error(429, 'too many tokens made at once; try again in an hour');
   }
