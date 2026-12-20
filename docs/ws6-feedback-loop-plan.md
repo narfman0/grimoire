@@ -20,17 +20,17 @@ player ─ PR or issue on narfman0/grimoire-packs ────────┤
 
 ## Current state (checked 2026-12-19)
 
-- **6.1 and the GitHub-hosted version of 6.3 are already written, unmerged.**
-  PR #32 (`feat/feedback-flow`, worktree `../grimoire-feedback`, 23 files,
-  CI green, level with master) has the header button, `POST /api/feedback`,
-  `docs/feedback-flow.md`, `triage.yml`, `agent.yml` and the prompts and
-  scripts in `.github/agent/`. It is inert: the repo has only the
-  `FLY_API_TOKEN` secret. The labels (`feedback`, `agent`, `idea`,
-  `needs-owner`, `triaged`) already exist.
-- **PR #32 leaks join secrets as written.** The dialog sends
-  `$page.url.pathname`, and `feedback.ts` prints it into a public issue.
-  Paths carry the campaign code (`/c/[code]/...`) and the spectator token
-  (`/watch/[token]`). Must be fixed before the button ships.
+- **6.1 is merged** (`47c2239`, 2026-12-19): the header button,
+  `POST /api/feedback` and `docs/feedback-flow.md`. The button stays hidden
+  until the Fly secret `GITHUB_FEEDBACK_TOKEN` is set. The issue carries the
+  page's route id, never its address (addresses hold campaign codes and
+  watch tokens), and the server enforces that.
+- **The GitHub-hosted version of 6.3 was written and dropped** (PR #32's
+  `triage.yml` and `agent.yml`). Its prompts and scripts are kept in
+  `.github/agent/` as the starting recipe for the srv runner. The labels
+  (`feedback`, `agent`, `idea`, `needs-owner`, `triaged`) exist.
+- **The runner is being built** in its own repo, `agent-runner` (spec:
+  `SPEC.md` there), kept generic so other repos can use it.
 - **grimoire-packs lives only on srv** (`srv:data/other/git/repos/grimoire-packs.git`):
   89 packs, 27 MB tree, 280 commits. Three things block a plain push to
   GitHub:
@@ -73,23 +73,14 @@ Each has a recommendation; the plan below assumes it.
 
 ## Phase 1 — Feedback button (6.1)
 
-Small. Reuses PR #32's app half.
+Done in code (`47c2239`). Left:
 
-1. Fix the path leak: send the route id (`$page.route.id`, e.g.
-   `/c/[code]/encounters/[id]`) instead of the pathname, and add a server
-   test that a code or token in the submitted page never reaches the issue
-   body.
-2. Drop `triage.yml` and `agent.yml` from the PR (Phase 3 replaces them) and
-   the `ci.yml` dispatch change that served them. Keep `.github/agent/`
-   (prompts, `gate.sh`, `land.sh`, `protected.sh`, `verdict.sh`): the srv
-   runner uses the same files.
-3. Rewrite `docs/feedback-flow.md` §2–3 to point at the runner.
-4. Merge. No schema change, so no migration rehearsal.
-5. **Owner:** make a fine-grained PAT (Issues read/write on
-   `narfman0/grimoire` only) and `fly secrets set GITHUB_FEEDBACK_TOKEN=...`.
-   The button appears once it is set.
+- **Owner:** make a fine-grained PAT (Issues read/write on
+  `narfman0/grimoire` only) and `fly secrets set GITHUB_FEEDBACK_TOKEN=...`.
+  The button appears once it is set.
 
-After this phase reports arrive as issues and the owner labels them by hand.
+Until the runner triages, reports arrive as issues with no notification
+(they are filed as the owner): `gh issue list --label feedback`.
 
 ## Phase 2 — Packs on GitHub (6.2)
 
@@ -97,9 +88,8 @@ After this phase reports arrive as issues and the owner labels them by hand.
    note above), then update `.env` next to `push-to-prod.py`.
 2. Create private `narfman0/grimoire-packs`, push `master`, make GitHub
    `origin`. The srv bare repo stays as a mirror the runner pushes to.
-3. Refresh the README (its pack table lists 4 of 89) and add a
-   `CONTRIBUTING.md` for players: where your files are, how to edit in the
-   GitHub web editor, what the check comment means.
+3. Done: README refreshed and a `CONTRIBUTING.md` for players added
+   (where the files are, editing in the GitHub web editor, the rules).
 4. Add `owners.json`: GitHub username → paths that player may change alone
    (their species, subclass, items under the campaign pack). Protect
    `master`: changes by PR, owner exempt.
@@ -119,14 +109,18 @@ are its first two repos. GitHub labels are the state, as in PR #32, so the
 runner keeps no database and a restart loses nothing.
 
 ```
-/media/data/other/agent-runner/
-  Dockerfile     node 26, pnpm, git, gh, claude CLI, Playwright chromium
-  driver         one pass: poll → pick one job → run its steps → report
+/media/data/other/agent-runner/   the code (its own repo) and runs/
+  runner/        the driver: python standard library only, runs on the host
+  image/         step image: node 26, pnpm, git, claude CLI, Playwright deps
+  proxy/         allowlist forward proxy
   run.sh         cron every 5 min under flock (one job at a time)
-  secrets/       (600) runner PAT, Claude token, prod packs login
-  work/          clones and per-job worktrees of both repos
-  runs/<repo>-<n>-<time>/   issue, report, reviews, gate log
+  runs/<repo>-<n>-<kind>-<time>/   issue, prompt, report, reviews, gate log
+~/.config/agent-runner/   (600, never synced to S3) tokens and config
+~/.cache/agent-runner/    clones and package caches, regenerable
 ```
+
+Each repo has a stage in the runner's config: `off`, `dry-run`, `triage`,
+`fix-branch`, `land`.
 
 | Job | Picks up | Does | Ends as |
 |---|---|---|---|
@@ -148,28 +142,35 @@ How it differs from PR #32's workflows:
 Safety, since player text and party PRs are untrusted input:
 
 - Each step is its own `docker run` with only the secret it needs: agent
-  steps get the Claude token, the gate gets none, only the push and comment
-  steps get the PAT. The prod login exists only in pack-publish.
-- Agent and gate containers have no route to the LAN (one `DOCKER-USER`
-  rule on the runner's bridge).
-- Prompts, gate and validators are read from `master`, outside the job's
-  worktree. A packs PR is treated as data: nothing from it is executed.
-- `protected.sh` paths (schema, migrations, auth, deploy, dependencies,
+  steps get the Claude token, the gate and prep steps get none. The GitHub
+  token never enters a container: the host driver makes the API calls and
+  the pushes. The prod login exists only in pack-publish.
+- Step containers sit on an internal docker network with no route to the
+  LAN, the host or the internet. Their only way out is a proxy that allows
+  a short list of hosts (the Claude API, the npm registry, the Playwright
+  downloads). No host firewall rules.
+- The host runs git only in clones no container has written to. A fix
+  comes back as patch files, is applied in a clean clone, and the gate runs
+  on exactly the tree that would be pushed.
+- Prompts, gate commands and the protected-path list are read from
+  `master`, outside the job. A packs PR is treated as data: nothing from it
+  is executed.
+- Protected paths (schema, migrations, auth, deploy, dependencies,
   `.github/`) never land without the owner.
 - One job at a time and a daily cap on fix runs. The runner uses the owner's
   Claude subscription (`claude setup-token`), so it shares those limits.
 
 Rollout, each stage watched before the next:
 
-- **3a, app lane.** (i) dry run: verdicts written to `runs/` only;
-  (ii) triage live; (iii) fix live but never landing (always branch +
-  `needs-owner`) for the first few issues; (iv) landing on.
+- **3a, app lane.** The stages in order: `dry-run` (verdicts written to
+  `runs/` only), `triage`, `fix-branch` (fixes never land: always a branch
+  plus `needs-owner`) for the first few issues, then `land`.
 - **3b, packs lane** (after Phase 2). pack-check commenting only →
   pack-publish → auto-merge of own-path PRs → fixer may change packs.
 
 **Owner:** `claude setup-token`; a second fine-grained PAT for the runner
 (Contents, Issues, Pull requests and Commit statuses read/write on the two
-repos); both go into `secrets/` on srv.
+repos); both go into `~/.config/agent-runner/` on srv.
 
 ## Order and size
 
