@@ -18,7 +18,8 @@
     "^agent-recipe/",
     "^\\.github/",
     "^\\.claude/",
-    "^\\.mcp\\.json$"
+    "^\\.mcp\\.json$",
+    "^\\.agent/"
   ],
   "protected": [
     "^drizzle/",

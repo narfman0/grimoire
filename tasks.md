@@ -330,57 +330,26 @@ gains a cross-campaign isolation test.
 
 ---
 
-## WS6 — Feedback loop: in-app reports, party-editable packs, agent fixes run from srv
+## WS6 — Feedback loop: in-app reports, agent fixes on the owner's server
 
-Added 2026-12-19. Full plan, decisions and rollout:
-[`docs/ws6-feedback-loop-plan.md`](docs/ws6-feedback-loop-plan.md).
+Added 2026-12-19, reworked 2026-12-20. Plan and history:
+[`docs/ws6-feedback-loop-plan.md`](docs/ws6-feedback-loop-plan.md); how it
+works: [`docs/feedback-flow.md`](docs/feedback-flow.md).
 
 **Todos.**
 
-- [ ] **6.1 Feedback mechanism in grimoire, like fullpod's.** A header
-  button files the report as a GitHub issue. *Merged (`47c2239`); hidden
-  until the owner sets the Fly secret `GITHUB_FEEDBACK_TOKEN`.*
-- [ ] **6.2 Open grimoire-packs on GitHub** so the party can update their
-  own content.
-- [ ] **6.3 Reports are triaged and fixed by agents automatically, with the
-  jobs run on srv** rather than on GitHub's runners. *Built: GitHub's
-  self-hosted runner on srv, attached to a private repository of lane
-  workflows; waits for the owner's tokens, then rolls out by stage.*
+- [x] **6.1 Feedback mechanism in grimoire.** The header button stores a
+  report in grimoire's own `feedback` table; the owner works it at
+  /admin/feedback, players follow theirs at /me/feedback.
+- [ ] **6.2 Let the party update their own content.** No longer through
+  GitHub. Open the in-app homebrew editor (`/me/homebrew`, admin-only today)
+  to players, and decide how they change rows in packs the owner imported.
+- [ ] **6.3 Agents triage and fix reports, driven from srv.** Built: the
+  agent worker (`agent-lane` on srv) polls the queue with a `feedback:agent`
+  token and runs each step in a container behind a proxy. Waits for its two
+  secrets, then rolls out `dry-run` → `triage` → `fix-branch` → `land`.
 
-**Goal.** A player reports a problem or edits their own content, and it
-reaches prod without the owner unless a person is really needed.
-
-**Current state** (2026-12-19). The button is merged and waits for its
-token. The lane is built (`docs/feedback-flow.md`): `agent-dispatch.yml`
-hands issue numbers to workflows in a private repository, whose jobs run on
-srv in single-use containers; `.github/agent/` is grimoire's recipe. The
-runner, its isolation and the gate have run for real; the agent steps and
-the writes to issues have not, for want of tokens. grimoire-packs exists
-only as a bare repo on srv; it holds content that is not openly licensed, a
-history that predates the move of script credentials to `.env`, and the
-party's sheet PDFs. Prod content is pushed by hand with `push-to-prod.py`.
-
-**Plan.**
-
-1. **[B]+[C] Ship the button.** Done, apart from the owner setting
-   `GITHUB_FEEDBACK_TOKEN` on Fly.
-2. **Packs to a private GitHub repo.** The pack scripts now use an
-   import-only personal API token (/me/tokens); the owner makes one, then
-   changes the account login before the packs history leaves srv. Party as collaborators, `owners.json` mapping each player to their
-   paths, `master` protected, a short CONTRIBUTING for players.
-3. **The lane, for the app.** Built. Owner sets the Claude sign-in and
-   three tokens, then the stages go `dry-run` → `triage` → `fix-branch` →
-   `land`, each watched before the next.
-4. **The lane, for packs.** Check party PRs with `master`'s validators
-   (the PR is data, never executed), merge own-path PRs that pass, run
-   `push-to-prod.py` when packs `master` moves, and let the fixer change
-   pack data when triage says the bug is content.
-
-**Parallelization.** Step 1 stands alone. Steps 2 and 3 are independent;
-step 4 needs both.
-
-**Done when** a report filed from a sheet is fixed in prod and its issue
-closed with no owner action; a player's edit to their own file reaches prod
-after the checks pass; protected changes reach the owner as one Matrix
-message; and no agent runs on a GitHub-hosted runner or on one a public
-repository can reach.
+**Done when** a report filed from a sheet is fixed in prod with no owner
+action, anything touching the schema, auth, deploy or dependencies reaches
+the owner as one Matrix message, and reports never leave grimoire and the
+owner's server except as text sent to the model.
