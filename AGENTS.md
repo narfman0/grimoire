@@ -40,6 +40,17 @@ migration integrity + populated-data migration rehearsal), `pnpm test`
 (vitest, per-worker in-memory DBs), `pnpm build`, and `pnpm test:e2e`
 (Playwright two-client smoke — runs in CI as a non-blocking job).
 
+## Feedback and agent fixes
+
+Signed-in players file feedback from the header; each report becomes a
+public GitHub issue labelled `feedback` (docs/feedback-flow.md). Because the
+issue is public, nothing that identifies a player or lets someone into a
+campaign goes in it: user id only, route id only (`/c/[code]`, never the real
+path). Triage and fixes are to be run by a runner on srv (tasks.md WS6), with
+the prompts and scripts in `.github/agent/`; when you are that agent, the
+prompt is your brief on top of this file, and you never edit `.github/agent/`.
+Labels: `feedback`, `triaged`, `agent`, `needs-owner`, `idea`.
+
 ## Commit message format
 
 [Conventional Commits](https://www.conventionalcommits.org/) prefixes, lowercase, no scope unless it clarifies:

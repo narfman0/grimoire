@@ -642,3 +642,28 @@ export const PartyDashboardResponse = z
     log: z.array(TimelineEntrySchema)
   })
   .openapi('PartyDashboard');
+
+// ---------------------------------------------------------------------------
+// Feedback — players report bugs and ideas from inside the app. Each report
+// becomes a GitHub issue (docs/feedback-flow.md).
+// ---------------------------------------------------------------------------
+
+export const FeedbackKind = z.enum(['bug', 'idea', 'other']);
+
+export const FeedbackCreate = z
+  .object({
+    kind: FeedbackKind,
+    message: z.string().trim().min(10).max(4000),
+    /** Route id of the page the report was filed from, e.g.
+     *  `/c/[code]/encounters/[id]`. Never the real path: that carries join
+     *  codes and share tokens, and the issue is public. Anything that is not
+     *  a known route id is dropped. */
+    page: z.string().max(300).optional(),
+    /** Browser user agent, for layout and device bugs. */
+    userAgent: z.string().max(400).optional()
+  })
+  .openapi('FeedbackCreate');
+
+export const FeedbackCreated = z
+  .object({ issue: z.number().int().positive(), url: z.string().url() })
+  .openapi('FeedbackCreated');
