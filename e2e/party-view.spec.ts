@@ -70,3 +70,44 @@ test('party view: concurrent damage from two clients sums, sheet stays conflict-
 
   for (const p of [sheet, dmPage, playerPage]) await p.context().close();
 });
+
+test('party view: the DM restricts the table from its settings and open pages follow', async ({
+  browser,
+  baseURL
+}) => {
+  const dm = await signup(baseURL!, 'e2e_sdm');
+  const player = await signup(baseURL!, 'e2e_spl');
+  const other = await signup(baseURL!, 'e2e_sot');
+  const { code } = await createCampaign(dm, 'Table Settings E2E');
+  await joinAndApprove(dm, player, code);
+  await joinAndApprove(dm, other, code);
+  await createCharacter(player, 'Mira Quickstep', { campaignCode: code });
+  await createCharacter(other, 'Tovan Ash', { campaignCode: code });
+
+  const dmPage = await newPageAs(browser, dm);
+  const playerPage = await newPageAs(browser, player);
+  await Promise.all([dmPage.goto(`/c/${code}/table`), playerPage.goto(`/c/${code}/table`)]);
+  const othersCard = playerPage.getByTestId('party-member').filter({ hasText: 'Tovan Ash' });
+  const ownCard = playerPage.getByTestId('party-member').filter({ hasText: 'Mira Quickstep' });
+  // Open by default: the player can damage someone else's character.
+  await expect(othersCard.getByRole('button', { name: 'Damage Tovan Ash by 1' })).toBeVisible();
+  // Players have no settings button.
+  await expect(playerPage.getByRole('button', { name: '⚙ Settings' })).toHaveCount(0);
+
+  await dmPage.getByRole('button', { name: '⚙ Settings' }).click();
+  const box = dmPage.getByLabel("Adjust other players' HP, slots, resources and conditions");
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await expect(dmPage.getByText('restricted')).toBeVisible();
+
+  // The player's page, never reloaded, loses the controls on the other card
+  // (next dashboard poll) but keeps them on their own.
+  await expect(othersCard.getByRole('button', { name: 'Damage Tovan Ash by 1' })).toHaveCount(0, { timeout: 20_000 });
+  await expect(ownCard.getByRole('button', { name: 'Damage Mira Quickstep by 1' })).toBeVisible();
+
+  // And the switch is the campaign's: the campaign page shows it restricted.
+  await dmPage.goto(`/c/${code}`);
+  await expect(dmPage.getByLabel("Adjust other players' HP, slots, resources and conditions")).not.toBeChecked();
+
+  for (const p of [dmPage, playerPage]) await p.context().close();
+});

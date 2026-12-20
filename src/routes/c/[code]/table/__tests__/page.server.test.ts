@@ -58,6 +58,9 @@ describe('/c/[code]/table load', () => {
       .where(eq(schema.campaigns.id, campaignId));
     data = await runLoad(load, makeLoadEvent({ user: asUser(annId), params: { code: 'TABLEP' } }));
     expect(data.access[bobsId]).toEqual({ vitals: false, economy: false });
+    // The dashboard carries the switches so an open table view follows them live.
+    expect(data.dashboard.permissions).toEqual({ actForOthers: true, editOthersVitals: false, planForOthers: false });
+    expect(data.ownIds).toEqual([annsId]);
     expect(data.access[annsId]).toEqual({ vitals: true, economy: true });
     data = await runLoad(load, makeLoadEvent({ user: asUser(dmId), params: { code: 'TABLEP' } }));
     expect(data.access[bobsId]).toEqual({ vitals: true, economy: true });

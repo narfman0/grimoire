@@ -795,6 +795,11 @@ export const LogEntryCreated = z.object({ id: Uuid }).openapi('LogEntryCreated')
 export const PartyDashboardResponse = z
   .object({
     campaign: z.object({ name: z.string() }),
+    permissions: z.object({
+      actForOthers: z.boolean(),
+      editOthersVitals: z.boolean(),
+      planForOthers: z.boolean()
+    }),
     party: z.array(DashboardPartyMemberSchema),
     encounter: z
       .object({

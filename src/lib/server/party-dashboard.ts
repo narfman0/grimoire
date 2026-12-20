@@ -18,6 +18,7 @@
 // render.
 
 import { createHash } from 'node:crypto';
+import { getCampaignPermissions } from '$lib/server/auth/campaign-permissions';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { derive } from '$lib/rules';
@@ -485,5 +486,12 @@ export async function buildPartyDashboard(campaign: {
   // combat rows redacted like any player's encounter screen.
   const log = await loadTimeline(campaign.id, { isDM: false, limit: DASHBOARD_LOG_LIMIT });
 
-  return { campaign: { name: campaign.name }, party, encounter, log };
+  const p = await getCampaignPermissions(campaign.id);
+  const permissions = {
+    actForOthers: p.actForOthers,
+    editOthersVitals: p.editOthersVitals,
+    planForOthers: p.planForOthers
+  };
+
+  return { campaign: { name: campaign.name }, permissions, party, encounter, log };
 }

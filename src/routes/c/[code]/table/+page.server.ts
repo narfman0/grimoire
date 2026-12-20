@@ -12,6 +12,7 @@ import { db, schema } from '$lib/server/db';
 import { getMembershipByCode } from '$lib/server/auth/membership';
 import { getCampaignPermissions } from '$lib/server/auth/campaign-permissions';
 import { buildPartyDashboard } from '$lib/server/party-dashboard';
+import { tableAccess } from '$lib/dashboard/access';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
@@ -37,16 +38,18 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     )
     .where(eq(schema.campaignCharacters.campaignId, campaign.id));
   const isDm = membership.role === 'dm';
-  const access: Record<string, { vitals: boolean; economy: boolean }> = {};
-  for (const o of owners) {
-    const mine = isDm || o.ownerUserId === locals.user.id;
-    access[o.id] = { vitals: mine || perms.editOthersVitals, economy: mine || perms.planForOthers };
-  }
+  const ownIds = owners.filter((o) => o.ownerUserId === locals.user!.id).map((o) => o.id);
+  const access = tableAccess(
+    owners.map((o) => o.id),
+    { isDm, ownIds },
+    perms
+  );
 
   return {
     campaign: { code: campaign.code, name: campaign.name },
     role: membership.role,
     access,
+    ownIds,
     dashboard: await buildPartyDashboard(campaign),
     wide: true
   };

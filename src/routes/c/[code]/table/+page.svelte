@@ -7,6 +7,8 @@
   // screen over SSE within a moment.
   import { onDestroy, onMount } from 'svelte';
   import PartyDashboard from '$lib/components/dashboard/PartyDashboard.svelte';
+  import TablePermissionsPanel from '$lib/components/campaign/TablePermissionsPanel.svelte';
+  import { tableAccess } from '$lib/dashboard/access';
   import { api } from '$lib/client/api';
   import { toasts, type ApiError } from '$lib/client/errors';
   import { confirmDialog } from '$lib/components/ui/confirm';
@@ -51,6 +53,16 @@
     ...dashboard,
     party: dashboard.party.map((m) => ($view[m.id] ? memberWithVitals(m, $view[m.id]) : m))
   };
+  // Controls follow the campaign's table permissions as the dashboard
+  // reports them, so a DM's change reaches every open table view on its
+  // next poll without a reload.
+  $: access = tableAccess(
+    dashboard.party.map((m) => m.id),
+    { isDm: data.role === 'dm', ownIds: data.ownIds },
+    dashboard.permissions ?? { editOthersVitals: true, planForOthers: true }
+  );
+  let settingsOpen = false;
+
   $: nameOf = (id: string) => dashboard.party.find((m) => m.id === id)?.name ?? 'Someone';
 
   // ---- activity feed + change flashes ----------------------------------
@@ -176,15 +188,34 @@
   <span data-testid="live-indicator">{live ? '● live' : '○ polling'}</span>
   {#if data.role === 'dm'}
     <span class="hidden sm:inline">Shown to the table: player view only — hidden creatures stay hidden.</span>
+    <button
+      type="button"
+      class="rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+      aria-expanded={settingsOpen}
+      aria-controls="table-settings"
+      on:click={() => (settingsOpen = !settingsOpen)}>⚙ Settings</button
+    >
   {/if}
 </div>
+{#if data.role === 'dm' && settingsOpen}
+  <section id="table-settings" class="mb-4 rounded-lg border border-slate-800 bg-slate-900/60 p-4">
+    <TablePermissionsPanel
+      code={data.campaign.code}
+      permissions={dashboard.permissions}
+      on:changed={(e) => {
+        dashboard = { ...dashboard, permissions: e.detail };
+        void conn?.refresh();
+      }}
+    />
+  </section>
+{/if}
 
 <PartyDashboard
   data={shown}
   {status}
   editable={data.role === 'dm'}
   {busy}
-  access={data.access}
+  {access}
   pendingIds={$pendingStore}
   {flashes}
   {activity}

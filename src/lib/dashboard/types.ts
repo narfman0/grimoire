@@ -169,8 +169,17 @@ export interface LiveVitalsEvent {
   opId: string | null;
 }
 
+/** The campaign's table permissions (all on by default). Carried on the
+ *  dashboard so an open table view picks up a DM's change on its next poll. */
+export interface TablePermissions {
+  actForOthers: boolean;
+  editOthersVitals: boolean;
+  planForOthers: boolean;
+}
+
 export interface PartyDashboard {
   campaign: { name: string };
+  permissions: TablePermissions;
   party: DashboardPartyMember[];
   encounter: DashboardEncounter | null;
   log: TimelineEntry[];
