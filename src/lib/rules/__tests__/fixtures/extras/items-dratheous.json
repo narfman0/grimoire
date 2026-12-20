@@ -1,0 +1,625 @@
+[
+  {
+    "kind": "item",
+    "slug": "headband-of-intellect",
+    "version": 1,
+    "name": "Headband of Intellect",
+    "data": {
+      "itemType": "wondrous",
+      "rarity": "uncommon",
+      "requiresAttunement": true,
+      "attunementNote": "",
+      "weight": null,
+      "value": null,
+      "properties": [],
+      "wondrous": true,
+      "weapon": false,
+      "armor": false,
+      "charges": null,
+      "recharge": null,
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "ability.int",
+          "mode": "OVERRIDE",
+          "value": 19
+        }
+      ],
+      "activities": []
+    },
+    "source": "dungeon-master-guide-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "ring-of-spell-storing",
+    "version": 1,
+    "name": "Ring of Spell Storing",
+    "data": {
+      "itemType": "ring",
+      "rarity": "rare",
+      "requiresAttunement": true,
+      "attunementNote": "",
+      "weight": null,
+      "value": null,
+      "properties": [],
+      "wondrous": false,
+      "weapon": false,
+      "armor": false,
+      "charges": null,
+      "recharge": null,
+      "modifiers": [],
+      "activities": [],
+      "spellStorage": {
+        "maxLevels": 5
+      }
+    },
+    "source": "dungeon-master-guide-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "clockwork-amulet",
+    "version": 1,
+    "name": "Clockwork Amulet",
+    "data": {
+      "itemType": "wondrous",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "attunementNote": "",
+      "weight": null,
+      "value": null,
+      "properties": [],
+      "wondrous": true,
+      "weapon": false,
+      "armor": false,
+      "charges": 1,
+      "recharge": "dawn",
+      "modifiers": [],
+      "activities": [],
+      "triggers": [
+        {
+          "id": "clockwork-amulet-take-10",
+          "name": "Clockwork Amulet — 1 charge when you make an attack roll: forgo rolling the d20 and take a 10 on the die",
+          "on": [
+            "attack.declare"
+          ],
+          "grants": {
+            "type": "d20.replace",
+            "value": 10
+          }
+        }
+      ]
+    },
+    "source": "dungeon-master-guide-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "potion-of-climbing",
+    "version": 1,
+    "name": "Potion of Climbing",
+    "data": {
+      "itemType": "potion",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "attunementNote": "",
+      "weight": 0.5,
+      "value": null,
+      "properties": [],
+      "wondrous": false,
+      "weapon": false,
+      "armor": false,
+      "charges": null,
+      "recharge": null,
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "speed.climb",
+          "mode": "UPGRADE",
+          "value": "walkSpeed",
+          "appliesWhen": {
+            "condition": "potion-of-climbing-drunk"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "skill.advantage.athletics",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "potion-of-climbing-drunk"
+          }
+        }
+      ],
+      "activities": [],
+      "activations": [
+        {
+          "id": "potion-of-climbing-drunk",
+          "name": "Potion of Climbing",
+          "cost": "bonus",
+          "duration": {
+            "value": 1,
+            "units": "hour"
+          },
+          "uses": {
+            "max": 1,
+            "per": "day"
+          },
+          "condition": "potion-of-climbing-drunk"
+        }
+      ]
+    },
+    "source": "dungeon-master-guide-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "potion-of-growth",
+    "version": 1,
+    "name": "Potion of Growth",
+    "data": {
+      "itemType": "potion",
+      "rarity": "uncommon",
+      "requiresAttunement": false,
+      "attunementNote": "",
+      "weight": 0.5,
+      "value": null,
+      "properties": [],
+      "wondrous": false,
+      "weapon": false,
+      "armor": false,
+      "charges": null,
+      "recharge": null,
+      "modifiers": [],
+      "activities": [
+        {
+          "id": "potion-of-growth-cast-enlarge-reduce",
+          "type": "cast-spell",
+          "name": "Drink Potion of Growth",
+          "cost": "bonus",
+          "spell": {
+            "slug": "enlargereduce"
+          }
+        }
+      ]
+    },
+    "source": "dungeon-master-guide-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "colossus",
+    "version": 1,
+    "name": "Colossus",
+    "data": {
+      "itemType": "simple melee weapon",
+      "category": "weapon",
+      "weaponType": "simple-melee",
+      "baseWeapon": "quarterstaff",
+      "mastery": "topple",
+      "rarity": "rare",
+      "requiresAttunement": true,
+      "weight": 4,
+      "value": null,
+      "weapon": true,
+      "armor": false,
+      "wondrous": false,
+      "properties": [
+        "versatile"
+      ],
+      "damage": "1d6",
+      "damageType": "bludgeoning",
+      "damageTwoHanded": "1d8",
+      "versatileDamage": "1d8",
+      "charges": 6,
+      "recharge": "dawn",
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "attack.bonus",
+          "mode": "ADD",
+          "value": 1
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "damage.bonus",
+          "mode": "ADD",
+          "value": 1
+        }
+      ]
+    },
+    "source": "campaign-hartsvale"
+  },
+  {
+    "kind": "item",
+    "slug": "broken-humunculus",
+    "version": 1,
+    "name": "Broken Humunculus",
+    "data": {
+      "itemType": "wondrous",
+      "rarity": "uncommon",
+      "requiresAttunement": false,
+      "weight": null,
+      "value": null,
+      "weapon": false,
+      "armor": false,
+      "wondrous": true,
+      "properties": [],
+      "modifiers": [],
+      "activities": [
+        {
+          "id": "broken-humunculus-cast-identify",
+          "type": "cast-spell",
+          "name": "Broken Humunculus — Cast Identify",
+          "cost": "action",
+          "spell": {
+            "slug": "identify"
+          },
+          "uses": {
+            "max": 1,
+            "per": "day"
+          }
+        }
+      ],
+      "note": "RAW requires 10 minutes of study alongside the magic item; activity cost approximated as an action."
+    },
+    "source": "campaign-hartsvale"
+  },
+  {
+    "kind": "item",
+    "slug": "potion-of-catspeed",
+    "version": 1,
+    "name": "Potion of Catspeed",
+    "data": {
+      "itemType": "potion",
+      "rarity": "uncommon",
+      "requiresAttunement": false,
+      "weight": 0.5,
+      "value": null,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "speed.walk",
+          "mode": "ADD",
+          "value": 15,
+          "appliesWhen": {
+            "condition": "potion-of-catspeed-drunk"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "skill.advantage.acrobatics",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "potion-of-catspeed-drunk"
+          }
+        }
+      ],
+      "activations": [
+        {
+          "id": "potion-of-catspeed-drunk",
+          "name": "Potion of Catspeed",
+          "cost": "bonus",
+          "duration": {
+            "value": 1,
+            "units": "hour"
+          },
+          "uses": {
+            "max": 1,
+            "per": "day"
+          },
+          "condition": "potion-of-catspeed-drunk"
+        }
+      ]
+    },
+    "source": "campaign-hartsvale"
+  },
+  {
+    "kind": "item",
+    "slug": "mantle-of-the-bear-lord",
+    "version": 1,
+    "name": "Mantle of the Bear Lord",
+    "data": {
+      "itemType": "wondrous",
+      "requiresAttunement": false,
+      "weight": null,
+      "value": null,
+      "weapon": false,
+      "armor": false,
+      "wondrous": true,
+      "properties": [],
+      "modifiers": [],
+      "note": "Campaign item carried by Dratheous (D&D Beyond export, Fighter 12: weight --, not attuned). Its mechanics are not transcribed yet; this row exists so the inventory slot resolves by name."
+    },
+    "source": "campaign-hartsvale"
+  },
+  {
+    "kind": "item",
+    "slug": "cauldron-of-plenty",
+    "version": 1,
+    "name": "Cauldron of Plenty",
+    "data": {
+      "itemType": "wondrous",
+      "rarity": "rare",
+      "requiresAttunement": false,
+      "attunementNote": "",
+      "weight": 50,
+      "value": null,
+      "properties": [],
+      "wondrous": true,
+      "weapon": false,
+      "armor": false,
+      "charges": null,
+      "recharge": null,
+      "modifiers": [],
+      "activities": [],
+      "tier_override": "OUT-FLUFF"
+    },
+    "source": "icewind-dale-rime-of-the-frostmaiden"
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-blade-ward",
+    "version": 1,
+    "name": "Spell Scroll: Blade Ward",
+    "data": {
+      "itemType": "scroll",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": null,
+      "value": 2500,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "activities": [
+        {
+          "id": "scroll-of-blade-ward-cast",
+          "type": "cast-spell",
+          "name": "Spell Scroll — Cast Blade Ward",
+          "cost": "action",
+          "spell": {
+            "slug": "blade-ward"
+          }
+        }
+      ],
+      "note": "Single-use consumable; the scroll is destroyed after casting (tracked as inventory removal, same approximation as potions). Blade Ward has no save DC or attack roll, so the scroll's fixed DC never applies."
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-shield",
+    "version": 1,
+    "name": "Spell Scroll: Shield",
+    "data": {
+      "itemType": "scroll",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": null,
+      "value": 2500,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "activities": [
+        {
+          "id": "scroll-of-shield-cast",
+          "type": "cast-spell",
+          "name": "Spell Scroll — Cast Shield",
+          "cost": "reaction",
+          "spell": {
+            "slug": "shield"
+          }
+        }
+      ],
+      "note": "Single-use consumable; the scroll is destroyed after casting (tracked as inventory removal, same approximation as potions). Shield has no save DC or attack roll, so the scroll's fixed DC never applies."
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "scroll-of-absorb-elements",
+    "version": 1,
+    "name": "Spell Scroll: Absorb Elements",
+    "data": {
+      "itemType": "scroll",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": null,
+      "value": 2500,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "activities": [
+        {
+          "id": "scroll-of-absorb-elements-cast",
+          "type": "cast-spell",
+          "name": "Spell Scroll — Cast Absorb Elements",
+          "cost": "reaction",
+          "spell": {
+            "slug": "absorb-elements"
+          }
+        }
+      ],
+      "note": "Single-use 1st-level spell scroll (same approximation as the PHB spell scrolls: casting removes it from the inventory). Absorb Elements has no save DC or attack roll, so the scroll's fixed DC never applies."
+    },
+    "source": "xanathars-guide-to-everything"
+  },
+  {
+    "kind": "item",
+    "slug": "pike",
+    "version": 1,
+    "name": "Pike",
+    "data": {
+      "category": "weapon",
+      "weaponType": "martial-melee",
+      "properties": [
+        "heavy",
+        "reach",
+        "two-handed"
+      ],
+      "mastery": "push",
+      "weight": 18,
+      "cost": {
+        "gp": 5
+      },
+      "activities": [
+        {
+          "id": "pike-attack",
+          "type": "attack",
+          "name": "Pike Attack",
+          "cost": "action",
+          "attack": {
+            "ability": "str",
+            "classification": "weapon",
+            "range": "melee",
+            "damage": [
+              {
+                "dice": "1d10",
+                "type": "piercing"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "source": "players-handbook-2014"
+  },
+  {
+    "kind": "item",
+    "slug": "smiths-tools",
+    "version": 1,
+    "name": "Smith's Tools",
+    "data": {
+      "itemType": "tool",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": 8,
+      "value": 2000,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "tier_override": "OUT-FLUFF"
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "carpenters-tools",
+    "version": 1,
+    "name": "Carpenter's Tools",
+    "data": {
+      "itemType": "tool",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": 6,
+      "value": 800,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "tier_override": "OUT-FLUFF"
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "oil-flask",
+    "version": 1,
+    "name": "Oil (flask)",
+    "data": {
+      "itemType": "adventuring gear",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": 1,
+      "value": 10,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "tier_override": "OUT-FLUFF"
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "caltrops",
+    "version": 1,
+    "name": "Caltrops (bag of 20)",
+    "data": {
+      "itemType": "adventuring gear",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": 2,
+      "value": 100,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "activities": [
+        {
+          "id": "caltrops-scatter",
+          "type": "save",
+          "name": "Caltrops — Scatter",
+          "cost": "action",
+          "save": {
+            "ability": "dex",
+            "dc": {
+              "value": 15
+            }
+          },
+          "damage": {
+            "parts": [
+              {
+                "dice": "1",
+                "type": "piercing"
+              }
+            ]
+          },
+          "target": {
+            "mode": "single"
+          }
+        }
+      ],
+      "note": "Save activity models a creature entering the caltrops' area (scattering is the action). The stop-moving and 10-ft. speed reduction riders on a failed save are left as prose (no movement-debuff primitive)."
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "item",
+    "slug": "crowbar",
+    "version": 1,
+    "name": "Crowbar",
+    "data": {
+      "itemType": "adventuring gear",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": 5,
+      "value": 200,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "check.advantage.str",
+          "mode": "OVERRIDE",
+          "value": true
+        }
+      ]
+    },
+    "source": "players-handbook-2024"
+  }
+]

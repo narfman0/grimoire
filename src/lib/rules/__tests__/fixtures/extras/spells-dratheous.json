@@ -1,0 +1,316 @@
+[
+  {
+    "kind": "spell",
+    "slug": "booming-blade",
+    "version": 1,
+    "name": "Booming Blade",
+    "data": {
+      "level": 0,
+      "school": "evocation",
+      "castingTime": "action",
+      "range": {
+        "value": 5,
+        "units": "self (5 ft sphere)"
+      },
+      "components": {
+        "verbal": false,
+        "somatic": true,
+        "material": true
+      },
+      "duration": "1 round",
+      "concentration": false,
+      "ritual": false,
+      "classes": [],
+      "activities": [
+        {
+          "id": "booming-blade-cast",
+          "type": "attack",
+          "name": "Cast Booming Blade",
+          "cost": "action",
+          "target": {
+            "affects": "creature",
+            "count": 1
+          },
+          "attack": {
+            "ability": "spell",
+            "classification": "spell",
+            "range": "melee"
+          },
+          "note": "The attack is a melee weapon attack with the weapon used in the casting; its thunder damage rides on that weapon attack (weaponCantrip riders), not on this cast."
+        }
+      ],
+      "weaponCantrip": {
+        "weapons": "melee",
+        "riders": [
+          {
+            "label": "on hit",
+            "dice": "0",
+            "type": "thunder",
+            "scalesWithCharacterLevel": {
+              "at5": "1d8",
+              "at11": "2d8",
+              "at17": "3d8"
+            }
+          },
+          {
+            "label": "if it moves",
+            "dice": "1d8",
+            "type": "thunder",
+            "scalesWithCharacterLevel": {
+              "at5": "2d8",
+              "at11": "3d8",
+              "at17": "4d8"
+            }
+          }
+        ]
+      }
+    },
+    "source": "tashas-cauldron-of-everything"
+  },
+  {
+    "kind": "spell",
+    "slug": "lightning-lure",
+    "version": 1,
+    "name": "Lightning Lure",
+    "data": {
+      "level": 0,
+      "school": "evocation",
+      "castingTime": "action",
+      "range": {
+        "value": 15,
+        "units": "self (15 ft radius)"
+      },
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false
+      },
+      "duration": "instantaneous",
+      "concentration": false,
+      "ritual": false,
+      "classes": [],
+      "activities": [
+        {
+          "id": "lightning-lure-cast",
+          "type": "save",
+          "name": "Cast Lightning Lure",
+          "cost": "action",
+          "target": {
+            "affects": "creature",
+            "count": 1
+          },
+          "save": {
+            "ability": "strength",
+            "dc": {
+              "calc": "spell"
+            }
+          },
+          "damage": {
+            "parts": [
+              {
+                "dice": "1d8",
+                "type": "lightning"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "source": "tashas-cauldron-of-everything"
+  },
+  {
+    "kind": "spell",
+    "slug": "mind-sliver",
+    "version": 1,
+    "name": "Mind Sliver",
+    "data": {
+      "level": 0,
+      "school": "enchantment",
+      "castingTime": "action",
+      "range": {
+        "value": 60,
+        "units": "ft"
+      },
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false
+      },
+      "duration": "1 round",
+      "concentration": false,
+      "ritual": false,
+      "classes": [],
+      "activities": [
+        {
+          "id": "mind-sliver-cast",
+          "type": "save",
+          "name": "Cast Mind Sliver",
+          "cost": "action",
+          "target": {
+            "affects": "creature",
+            "count": 1
+          },
+          "save": {
+            "ability": "intelligence",
+            "dc": {
+              "calc": "spell"
+            }
+          },
+          "damage": {
+            "parts": [
+              {
+                "dice": "1d6",
+                "type": "psychic",
+                "scalesWithCharacterLevel": {
+                  "at5": "2d6",
+                  "at11": "3d6",
+                  "at17": "4d6"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "spell",
+    "slug": "enlargereduce",
+    "version": 1,
+    "name": "Enlarge/Reduce",
+    "data": {
+      "level": 2,
+      "school": "transmutation",
+      "castingTime": "action",
+      "range": {
+        "value": 30,
+        "units": "ft"
+      },
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true
+      },
+      "duration": "1 minute",
+      "concentration": true,
+      "ritual": false,
+      "classes": [],
+      "activities": [
+        {
+          "id": "enlargereduce-cast",
+          "type": "save",
+          "name": "Cast Enlarge/Reduce",
+          "cost": "action",
+          "target": {
+            "affects": "creature",
+            "count": 1
+          },
+          "save": {
+            "ability": "constitution",
+            "dc": {
+              "calc": "spell"
+            }
+          },
+          "damage": {
+            "parts": [
+              {
+                "dice": "1d4",
+                "type": "untyped"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "spell",
+    "slug": "blindnessdeafness",
+    "version": 1,
+    "name": "Blindness/Deafness",
+    "data": {
+      "level": 2,
+      "school": "transmutation",
+      "castingTime": "action",
+      "range": {
+        "value": 120,
+        "units": "ft"
+      },
+      "components": {
+        "verbal": true,
+        "somatic": false,
+        "material": false
+      },
+      "duration": "1 minute",
+      "concentration": false,
+      "ritual": false,
+      "classes": [],
+      "activities": [
+        {
+          "id": "blindnessdeafness-cast",
+          "type": "save",
+          "name": "Cast Blindness/Deafness",
+          "cost": "action",
+          "target": {
+            "affects": "creature",
+            "count": 1
+          },
+          "save": {
+            "ability": "constitution",
+            "dc": {
+              "calc": "spell"
+            }
+          }
+        }
+      ]
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "spell",
+    "slug": "death-armor",
+    "version": 1,
+    "name": "Death Armor",
+    "data": {
+      "level": 2,
+      "school": "necromancy",
+      "castingTime": "action",
+      "range": {
+        "value": 0,
+        "units": "touch"
+      },
+      "components": {
+        "verbal": true,
+        "somatic": true,
+        "material": true
+      },
+      "duration": "1 hour",
+      "concentration": false,
+      "ritual": false,
+      "classes": [],
+      "activities": [
+        {
+          "id": "death-armor-cast",
+          "type": "damage",
+          "name": "Cast Death Armor",
+          "cost": "action",
+          "target": {
+            "affects": "creature",
+            "count": 1
+          },
+          "damage": {
+            "parts": [
+              {
+                "dice": "2d4",
+                "type": "necrotic"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "source": "forgotten-realms-heroes-of-the-forgotten-kingdoms"
+  }
+]

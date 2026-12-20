@@ -1,8 +1,9 @@
 // Party fixture roster. Both the test suite and the sheet preview pages
-// import from here. The two characters together exercise most of the
+// import from here. The characters together exercise most of the
 // rules-engine surface and span both packs (SRD + grimoire-packs).
 
 import type { CharacterDocument } from '$lib/rules/types';
+import { CHARACTER as GOLIATH } from './goliath-eldritch-knight-fighter';
 import { CHARACTER as HALF_ORC } from './half-orc-zealot-barbarian';
 import { CHARACTER as TORTLE } from './tortle-chronurgy-wizard';
 
@@ -16,6 +17,11 @@ export const PARTY: Record<string, { slug: string; character: CharacterDocument;
     slug: 'tortle-chronurgy-wizard',
     character: TORTLE,
     label: "Ray'Quasar — Tortle Chronurgy Magic Wizard 11"
+  },
+  'goliath-eldritch-knight-fighter': {
+    slug: 'goliath-eldritch-knight-fighter',
+    character: GOLIATH,
+    label: 'Dratheous — Goliath Eldritch Knight Fighter 12'
   }
 };
 

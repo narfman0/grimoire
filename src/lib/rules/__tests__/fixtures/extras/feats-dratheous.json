@@ -1,0 +1,141 @@
+[
+  {
+    "kind": "feat",
+    "slug": "shield-master",
+    "version": 1,
+    "name": "Shield Master",
+    "data": {
+      "modifiers": [],
+      "triggers": [
+        {
+          "kind": "trigger",
+          "id": "shield-bash",
+          "name": "Shield Master (Shield Bash)",
+          "cost": "special",
+          "on": [
+            "attack.hit"
+          ],
+          "limit": {
+            "per": "turn",
+            "uses": 1
+          },
+          "grants": {
+            "type": "condition.rider",
+            "condition": "prone"
+          },
+          "description": "When you hit a creature within 5 ft with a melee weapon (Shield equipped): it makes a STR save (8 + strMod + PB) or you push it 5 ft / knock it Prone."
+        },
+        {
+          "kind": "trigger",
+          "id": "shield-block",
+          "name": "Shield Master (Interpose Shield)",
+          "on": [
+            "save.declare"
+          ],
+          "description": "When a DEX save would let you take half damage (Shield in hand): Reaction to take no damage on a success."
+        }
+      ],
+      "activities": [
+        {
+          "id": "shield-bash",
+          "type": "save",
+          "name": "Shield Bash",
+          "cost": "special",
+          "save": {
+            "ability": "str",
+            "dc": {
+              "calc": "custom",
+              "base": 8,
+              "bonus": [
+                "strMod",
+                "proficiencyBonus"
+              ]
+            }
+          },
+          "note": "Once per turn, after hitting a creature within 5 ft. with a melee weapon as part of the Attack action (Shield equipped): on a failed save, push it 5 ft. or knock it Prone."
+        }
+      ],
+      "prerequisite": "4th level, Shield armor proficiency",
+      "category": "General",
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str"
+          ]
+        }
+      }
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "feat",
+    "slug": "mage-slayer",
+    "version": 1,
+    "name": "Mage Slayer",
+    "data": {
+      "modifiers": [],
+      "triggers": [
+        {
+          "kind": "trigger",
+          "id": "mage-slayer-concentration-breaker",
+          "name": "Mage Slayer (Concentration Breaker)",
+          "cost": "special",
+          "on": [
+            "attack.hit"
+          ],
+          "grants": {
+            "type": "impose-disadvantage",
+            "on": "save"
+          },
+          "description": "A concentrating creature you damage has Disadvantage on the saving throw to keep Concentration."
+        }
+      ],
+      "activities": [
+        {
+          "id": "guarded-mind",
+          "type": "utility",
+          "name": "Guarded Mind",
+          "cost": "special",
+          "uses": {
+            "max": 1,
+            "per": "short-rest"
+          },
+          "note": "After you fail an INT, WIS or CHA saving throw, succeed instead."
+        }
+      ],
+      "note": "2024 Mage Slayer: Concentration Breaker (trigger) and Guarded Mind (1 / Short Rest). The 2014 reaction attack is not part of this version.",
+      "prerequisite": "4th level",
+      "category": "General",
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      }
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "feat",
+    "slug": "magic-initiate",
+    "version": 1,
+    "name": "Magic Initiate",
+    "data": {
+      "modifiers": [],
+      "triggers": [],
+      "category": "Origin",
+      "choices": {
+        "spell": {
+          "label": "Magic Initiate (2 cantrips + 1 L1 from one class list)",
+          "picks": 3
+        }
+      },
+      "note": "3 spell picks (2 cantrips + 1 L1) from one chosen class list (Cleric/Druid/Wizard). Class-pick + L1 free-cast-1/LR are residual gaps — picker accepts any slug, player + UI enforce class/level. L1 freeCasts entry can't be static (depends on pick)."
+    },
+    "source": "players-handbook-2024"
+  }
+]

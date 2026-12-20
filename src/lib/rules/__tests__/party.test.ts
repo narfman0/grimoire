@@ -13,7 +13,17 @@ import { derive } from '../derive';
 import { loadAllPacks } from './setup/load-packs';
 import * as zealot from './fixtures/half-orc-zealot-barbarian';
 import * as chronurgy from './fixtures/tortle-chronurgy-wizard';
-import type { ContentRow } from '../types';
+import * as eldritch from './fixtures/goliath-eldritch-knight-fighter';
+import {
+  fmtWeight,
+  headerInfo,
+  inventoryRows,
+  passiveScores,
+  spellTable,
+  totalCarriedWeight,
+  weaponAttackRows
+} from '$lib/components/sheet/sheet-model';
+import type { ContentLookup, ContentRow, Derived } from '../types';
 
 let PACKS: Map<string, ContentRow>;
 
@@ -292,5 +302,242 @@ describe("Ray'Quasar — Tortle Chronurgy Magic Wizard 11", () => {
     expect(chronurgy.CHARACTER.spells.prepared).toHaveLength(34);
     expect(d.validations.find((v) => v.code === 'prepared-spells-over-limit')?.severity).toBe('warning');
     expect(d.validations.filter((v) => v.severity === 'error')).toEqual([]);
+  });
+});
+
+// Dratheous's D&D Beyond export (Fighter 12) is the oracle: every number
+// below is the PDF's, page and field noted. Resolution is production's —
+// SRD rows win over same-slug pack rows (loadAllPacks({ srdWins: true })).
+describe('Dratheous — Goliath Eldritch Knight Fighter 12 (D&D Beyond PDF parity)', () => {
+  let lookup: ContentLookup;
+  let d: Derived;
+  beforeAll(() => {
+    lookup = eldritch.makeLookup(loadAllPacks({ srdWins: true }));
+    d = derive(eldritch.CHARACTER, lookup);
+  });
+
+  it('header, abilities, saves', () => {
+    const h = headerInfo(eldritch.CHARACTER, lookup);
+    expect(h.classLevel).toBe('Fighter 12'); // PDF p1 CLASS & LEVEL
+    expect(h.classes[0].subclassName).toBe('Eldritch Knight');
+    expect(h.species).toBe('Goliath'); // PDF p1 SPECIES
+    expect(h.background).toBe('Custom Background'); // PDF p1 BACKGROUND
+    expect(h.experience).toBe('(Milestone)'); // PDF p1 EXPERIENCE POINTS
+
+    const ab = d.stats.abilities;
+    expect([ab.str.score, ab.str.mod]).toEqual([20, 5]); // PDF p1 STR 20 / +5
+    expect([ab.dex.score, ab.dex.mod]).toEqual([16, 3]); // PDF p1 DEX 16 / +3
+    expect([ab.con.score, ab.con.mod]).toEqual([18, 4]); // PDF p1 CON 18 / +4
+    expect([ab.int.score, ab.int.mod]).toEqual([19, 4]); // PDF p1 INT 19 / +4
+    expect([ab.wis.score, ab.wis.mod]).toEqual([12, 1]); // PDF p1 WIS 12 / +1
+    expect([ab.cha.score, ab.cha.mod]).toEqual([10, 0]); // PDF p1 CHA 10 / +0
+
+    const sv = d.stats.saves;
+    expect([sv.str.bonus, sv.str.proficient]).toEqual([9, true]); // PDF p1 ST Strength +9 •
+    expect([sv.dex.bonus, sv.dex.proficient]).toEqual([3, false]); // PDF p1 ST Dexterity +3
+    expect([sv.con.bonus, sv.con.proficient]).toEqual([8, true]); // PDF p1 ST Constitution +8 •
+    expect([sv.int.bonus, sv.int.proficient]).toEqual([4, false]); // PDF p1 ST Intelligence +4
+    expect([sv.wis.bonus, sv.wis.proficient]).toEqual([1, false]); // PDF p1 ST Wisdom +1
+    expect([sv.cha.bonus, sv.cha.proficient]).toEqual([0, false]); // PDF p1 ST Charisma +0
+  });
+
+  it('skills and passives', () => {
+    const sk = d.stats.skills;
+    const row = (s: string) => [sk[s].bonus, sk[s].proficient, sk[s].expertise];
+    expect(row('acrobatics')).toEqual([3, false, false]); // PDF p1 Acrobatics +3
+    expect(row('animal-handling')).toEqual([1, false, false]); // PDF p1 Animal Handling +1
+    expect(row('arcana')).toEqual([8, true, false]); // PDF p1 Arcana P +8
+    expect(row('athletics')).toEqual([9, true, false]); // PDF p1 Athletics P +9
+    expect(row('deception')).toEqual([0, false, false]); // PDF p1 Deception +0
+    expect(row('history')).toEqual([4, false, false]); // PDF p1 History +4
+    expect(row('insight')).toEqual([1, false, false]); // PDF p1 Insight +1
+    expect(row('intimidation')).toEqual([0, false, false]); // PDF p1 Intimidation +0
+    expect(row('investigation')).toEqual([4, false, false]); // PDF p1 Investigation +4
+    expect(row('medicine')).toEqual([1, false, false]); // PDF p1 Medicine +1
+    expect(row('nature')).toEqual([4, false, false]); // PDF p1 Nature +4
+    expect(row('perception')).toEqual([5, true, false]); // PDF p1 Perception P +5
+    expect(row('performance')).toEqual([0, false, false]); // PDF p1 Performance +0
+    expect(row('persuasion')).toEqual([0, false, false]); // PDF p1 Persuasion +0
+    expect(row('religion')).toEqual([4, false, false]); // PDF p1 Religion +4
+    expect(row('sleight-of-hand')).toEqual([3, false, false]); // PDF p1 Sleight of Hand +3
+    expect(row('stealth')).toEqual([7, true, false]); // PDF p1 Stealth P +7
+    expect(row('survival')).toEqual([1, false, false]); // PDF p1 Survival +1
+
+    expect(passiveScores(d.stats)).toEqual({ perception: 15, insight: 11, investigation: 14 }); // PDF p1 Passive 15 / 11 / 14
+  });
+
+  it('combat block: initiative, AC, proficiency, speed, HP, hit dice, inspiration, defenses', () => {
+    expect(d.stats.initiative).toBe(3); // PDF p1 Init +3
+    expect(d.stats.ac).toBe(20); // PDF p1 AC 20 (Plate 18 + Shield 2)
+    expect(d.stats.proficiencyBonus).toBe(4); // PDF p1 ProfBonus +4
+    // PDF p1 Speed "45 ft. (Walking)": D&D Beyond counts Goliath Large
+    // Form's +10 permanently. Grimoire shows 35 and 45 while it is on.
+    expect(d.stats.speeds.walk).toBe(35);
+    const large = derive({ ...eldritch.CHARACTER, activations: { 'large-form': { active: true } } }, lookup);
+    expect(large.stats.speeds.walk).toBe(45); // PDF p1 Speed 45 ft.
+    expect(d.stats.hp.max).toBe(124); // PDF p1 MaxHP 124
+    expect(d.stats.hp.current).toBe(124); // PDF p1 Current HP blank → full
+    expect(d.stats.hp.temp).toBe(0); // PDF p1 TempHP --
+    const hitDie = (lookup({ kind: 'class', slug: 'fighter' })!.data as { hitDie: number }).hitDie;
+    expect(`${eldritch.CHARACTER.classes[0].level}d${hitDie}`).toBe('12d10'); // PDF p1 Hit Dice Total 12d10
+    expect(eldritch.CHARACTER.heroicInspiration).toBe(false); // PDF p1 Inspiration blank
+    expect([...d.stats.resistances, ...d.stats.immunities]).toEqual([]); // PDF p1 Defenses blank
+  });
+
+  it('proficiencies & training, languages', () => {
+    // PDF p1: Heavy, Light, Medium Armor, Shields / Martial, Simple /
+    // Carpenter's, Smith's Tools / Common, Elvish, Giant.
+    expect([...d.stats.armorProficiencies].sort()).toEqual(['heavy', 'light', 'medium', 'shield']);
+    expect([...d.stats.weaponProficiencies].sort()).toEqual(['martial', 'simple']);
+    expect([...d.stats.tools].sort()).toEqual(['carpenters-tools', 'smiths-tools']);
+    expect([...d.stats.languages].sort()).toEqual(['common', 'elvish', 'giant']);
+  });
+
+  it('weapon attacks & cantrips: to-hit, damage and notes', () => {
+    const rows = weaponAttackRows(d, lookup);
+    const byName = new Map(rows.map((r) => [r.name, r]));
+    expect(byName.get('Colossus')).toMatchObject({
+      hit: '+10', // PDF p1 Wpn1 +10
+      damage: '1d6+8 Bludgeoning', // PDF p1 Wpn1 1d6+8 Bludgeoning
+      notes: '6/6 Charges, Simple, Versatile, Topple, Booming Blade: 2d8 Thunder, 3d8 Thunder' // PDF p1 Wpn Notes 1
+    });
+    expect(byName.get('Javelin')).toMatchObject({
+      hit: '+9', // PDF p1 Wpn2 +9
+      damage: '1d6+7 Piercing', // PDF p1 Wpn2 1d6+7 Piercing
+      notes: 'Simple, Thrown, Slow, Range (30/120), Booming Blade: 2d8 Thunder, 3d8 Thunder' // PDF p1 Wpn Notes 2
+    });
+    expect(byName.get('Longbow')).toMatchObject({
+      hit: '+7', // PDF p1 Wpn3 +7
+      damage: '1d8+3 Piercing', // PDF p1 Wpn3 1d8+3 Piercing
+      // PDF p1 Wpn Notes 3 also lists a bare "Range" property word.
+      notes: 'Martial, Ammunition, Heavy, Two-Handed, Slow, Range (150/600)'
+    });
+    // PDF p1 Wpn4 "Shillelagh Using Colossus +1": +10, 1d12+8 Bludgeoning.
+    expect(byName.get('Shillelagh Using Colossus')).toMatchObject({
+      hit: '+10',
+      damage: '1d12+8 Bludgeoning',
+      notes: 'D: 1m, V/S/M'
+    });
+    // Mastery picks: Colossus (a quarterstaff) Topple, Longbow Slow.
+    const mastery = (slug: string) => d.actions.find((a) => a.sourceContent.slug === slug)?.weaponMastery;
+    expect(mastery('colossus')).toBe('topple'); // PDF p4 Quarterstaff (Topple)
+    expect(mastery('longbow')).toBe('slow'); // PDF p4 Longbow (Slow)
+    // PDF p1 Actions: Extra Attack ×3 ("attack 3 times").
+    expect(d.actions.find((a) => a.sourceContent.slug === 'colossus')?.attackCount).toBe(3);
+  });
+
+  it('spellcasting: ability, DC, attack, slots', () => {
+    expect(d.stats.spellcastingAbility).toBe('int'); // PDF p6 spellCastingAbility INT
+    expect(d.stats.spellSaveDC).toBe(16); // PDF p6 spellSaveDC 16
+    expect(d.stats.spellAttackBonus).toBe(8); // PDF p6 spellAtkBonus +8
+    expect(d.stats.spellSlots[1].max).toBe(4); // PDF p6 "4 Slots"
+    expect(d.stats.spellSlots[2].max).toBe(3); // PDF p6 "3 Slots"
+    expect(d.stats.spellSlots[3]?.max ?? 0).toBe(0);
+  });
+
+  it('spell list: every PDF row', () => {
+    const groups = spellTable(eldritch.CHARACTER, d, lookup);
+    const rows = groups.flatMap((g) => g.rows).filter((r) => r.source !== 'Broken Humunculus');
+    const cols = (r: (typeof rows)[number]) => [r.name, r.source, r.saveAtk, r.time, r.range, r.components, r.duration];
+    // PDF p6 spell rows 0–13: name, source, save/hit, time, range,
+    // components, duration. (D&D Beyond labels the feat "Magic Initiate (Druid)".)
+    expect(rows.map(cols)).toEqual([
+      ['Booming Blade', 'Fighter', '+8', '1A', 'Self/5 ft. Sphere', 'S,M', '1 round'],
+      ['Mind Sliver', 'Fighter', 'INT 16', '1A', '60 ft.', 'V', '1 round'],
+      ['Lightning Lure', 'Fighter', 'STR 16', '1A', 'Self/15 ft.', 'V', 'Instantaneous'],
+      ['Shillelagh', 'Magic Initiate', '+10', '1BA', 'Self', 'V,S,M', '1 minute'],
+      ['Guidance', 'Magic Initiate', '--', '1A', 'Touch', 'V,S', 'Concentration, up to 1 minute'],
+      ['Shield', 'Fighter', '--', '1R', 'Self', 'V,S', '1 round'],
+      ['Longstrider', 'Fighter', '--', '1A', 'Touch', 'V,S,M', '1 hour'],
+      ['Expeditious Retreat', 'Fighter', '--', '1BA', 'Self', 'V,S', 'Concentration, up to 10 minutes'],
+      ['Absorb Elements', 'Fighter', '--', '1R', 'Self', 'S', '1 round'],
+      ['Healing Word', 'Magic Initiate', '--', '1BA', '60 ft.', 'V', 'Instantaneous'],
+      ['Enlarge/Reduce', 'Fighter', 'CON 16', '1A', '30 ft.', 'V,S,M', 'Concentration, up to 1 minute'],
+      ['Blindness/Deafness', 'Fighter', 'CON 16', '1A', '120 ft.', 'V', '1 minute'],
+      ['Death Armor', 'Fighter', '--', '1A', 'Touch', 'V,S,M', '1 hour'],
+      ['Mirror Image', 'Fighter', '--', '1A', 'Self', 'V,S', '1 minute']
+    ]);
+    // PDF p6 Prepared "O" on every row: leveled spells prepared, cantrips n/a.
+    expect(rows.filter((r) => r.level > 0).every((r) => r.prepared === true)).toBe(true);
+  });
+
+  it('limited-use features and their costs', () => {
+    const pool = (id: string) => d.resources.find((r) => r.id === id);
+    expect(pool('feature/second-wind/second-wind')).toMatchObject({ max: 4, per: 'long-rest', shortRestRecovery: 1 }); // PDF p2 Second Wind 4 / Long Rest
+    expect(d.actions.find((a) => a.id === 'feature/second-wind/second-wind')?.damageRolls).toEqual([
+      { formula: '1d10+12', type: 'healing' } // PDF p1 "regain 1d10+12 HP"
+    ]);
+    expect(pool('feature/action-surge/action-surge')).toMatchObject({ max: 1, per: 'short-rest' }); // PDF p2 Action Surge 1 / Short Rest
+    expect(pool('feature/indomitable/indomitable')).toMatchObject({ max: 1, per: 'long-rest' }); // PDF p3 Indomitable 1 / Long Rest
+    expect(pool('trigger/giant-ancestry-hill/giant-ancestry-hill')).toMatchObject({ max: 4, per: 'long-rest' }); // PDF p1 Hill's Tumble 4 / Long Rest
+    expect(d.availableActivations.find((a) => a.id === 'large-form')).toMatchObject({ usesMax: 1, cost: 'bonus' }); // PDF p1 Large Form 1 / Long Rest
+    expect(pool('feat/mage-slayer/guarded-mind')).toMatchObject({ max: 1, per: 'short-rest' }); // PDF p4 Guarded Mind 1 / Short Rest
+    // PDF p4 Luck Points 4 / Long Rest (the SRD row keeps one 4-point pool
+    // per use: Advantage / Disadvantage).
+    expect(pool('feat/lucky/luck-advantage')).toMatchObject({ max: 4, per: 'long-rest' });
+    expect(pool('feat/lucky/luck-disadvantage')).toMatchObject({ max: 4, per: 'long-rest' });
+    expect(pool('item/colossus/charges')).toMatchObject({ max: 6 }); // PDF p1 "6/6 Charges"
+    // PDF p4 Shield Bash: "DC 17 Str. saving throw".
+    expect(d.actions.find((a) => a.id === 'feat/shield-master/shield-bash')?.saveDC).toEqual({ ability: 'str', value: 17 });
+    // PDF p2 Tactical Mind "Special" — spends Second Wind, no pool of its own.
+    expect(d.resources.find((r) => r.sourceContent.slug === 'tactical-mind')).toBeUndefined();
+    expect(d.validations.filter((v) => v.severity === 'error')).toEqual([]);
+    expect(d.pendingFeatureChoices.filter((p) => p.unresolved)).toEqual([]);
+  });
+
+  it('equipment: names, quantities, weights, attunement, weight carried, currency', () => {
+    const rows = inventoryRows(eldritch.CHARACTER, lookup);
+    expect(rows.filter((r) => r.missing)).toEqual([]);
+    // PDF p2 Eq 0–25 and p3 Eq 26–35: name, qty, weight.
+    expect(rows.map((r) => [r.name, r.quantity, fmtWeight(r.totalWeight)])).toEqual([
+      ['Headband of Intellect', 1, '--'],
+      ['Potion of Climbing', 1, '--'],
+      ['Ring of Spell Storing', 1, '--'],
+      ['Clockwork Amulet', 1, '--'],
+      ['Scroll of Blade Ward - Cantrip', 1, '--'],
+      ['Scroll of Shield', 0, '--'],
+      ['Scroll of Absorb Elements', 0, '--'],
+      ['Potion of Growth', 0, '--'],
+      ['Potion of Catspeed', 1, '--'],
+      ['Colossus', 1, '4 lb.'],
+      ['Shield', 1, '6 lb.'],
+      ['Splint', 1, '60 lb.'],
+      ['Plate', 1, '65 lb.'],
+      ['Javelin', 10, '20 lb.'],
+      ['Longbow', 1, '2 lb.'],
+      ['Potion of Healing', 2, '1 lb.'],
+      ['Torch', 1, '1 lb.'],
+      ['Backpack', 1, '5 lb.'],
+      ["Smith's Tools", 1, '8 lb.'],
+      ["Carpenter's Tools", 1, '6 lb.'],
+      ['sack of dried herbs', 1, '--'],
+      ['Quarterstaff', 1, '4 lb.'],
+      ['Pike', 1, '18 lb.'],
+      ['Oil', 2, '2 lb.'],
+      ['Rations', 10, '20 lb.'],
+      ['Rope', 1, '5 lb.'],
+      ['Tinderbox', 1, '1 lb.'],
+      ['Torch', 10, '10 lb.'],
+      ['Waterskin', 1, '5 lb.'],
+      ['Caltrops', 20, '2 lb.'],
+      ['Crowbar', 1, '5 lb.'],
+      ['sack of dried herbs', 1, '--'],
+      ['Broken Humunculus', 1, '--'],
+      ['Cauldron of Plenty', 1, '--'],
+      ['Mantle of the Bear Lord', 1, '--'],
+      [
+        'Evidence against Naerth Maxildanarr: leather-bound ledger, surveillance dossiers, intimidation records, payment records',
+        1,
+        '--'
+      ]
+    ]);
+    // PDF p2 Attuned: Headband of Intellect, Ring of Spell Storing, Colossus.
+    expect(rows.filter((r) => r.attuned).map((r) => r.name)).toEqual([
+      'Headband of Intellect',
+      'Ring of Spell Storing',
+      'Colossus'
+    ]);
+    expect(totalCarriedWeight(rows)).toBe(250); // PDF p2 Weight Carried 250 lb.
+    expect(eldritch.CHARACTER.currency).toEqual({ cp: 0, sp: 0, ep: 0, gp: 1, pp: 0 }); // PDF p2 CP/SP/EP/GP/PP
   });
 });

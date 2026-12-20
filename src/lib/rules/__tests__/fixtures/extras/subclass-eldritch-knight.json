@@ -1,0 +1,126 @@
+[
+  {
+    "kind": "subclass",
+    "slug": "eldritch-knight",
+    "version": 1,
+    "name": "Eldritch Knight",
+    "data": {
+      "parentClass": "fighter",
+      "subclassFeatures": [
+        {
+          "level": 3,
+          "name": "Eldritch Knight"
+        },
+        {
+          "level": 3,
+          "name": "Spellcasting"
+        },
+        {
+          "level": 3,
+          "name": "War Bond"
+        },
+        {
+          "level": 7,
+          "name": "War Magic"
+        },
+        {
+          "level": 10,
+          "name": "Eldritch Strike"
+        },
+        {
+          "level": 15,
+          "name": "Arcane Charge"
+        },
+        {
+          "level": 18,
+          "name": "Improved War Magic"
+        }
+      ],
+      "spells": [],
+      "spellcasting": {
+        "ability": "int",
+        "progression": "third"
+      }
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "feature",
+    "slug": "war-bond",
+    "version": 1,
+    "name": "War Bond",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "eldritch-knight",
+      "minLevel": 3,
+      "modifiers": [],
+      "triggers": [],
+      "activities": [
+        {
+          "id": "war-bond",
+          "name": "War Bond",
+          "type": "utility",
+          "cost": "bonus",
+          "description": "Bonus Action: summon one of your (up to two) bonded weapons to your hand from the same plane. Bond forged via a 1-hour ritual; you can't be disarmed of a bonded weapon unless Incapacitated."
+        }
+      ],
+      "note": "Summon-to-hand surfaces as a Bonus Action utility; the can't-be-disarmed clause has no engine surface (disarming is DM-adjudicated anyway)."
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "feature",
+    "slug": "war-magic",
+    "version": 1,
+    "name": "War Magic",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "eldritch-knight",
+      "minLevel": 7,
+      "modifiers": [],
+      "triggers": [],
+      "activities": [
+        {
+          "id": "war-magic",
+          "name": "War Magic",
+          "type": "utility",
+          "cost": "free",
+          "description": "When you take the Attack action: replace one of your attacks with a casting of one of your Wizard cantrips (casting time: one action).",
+          "replacesAttacks": 1
+        }
+      ],
+      "note": "replacesAttacks: 1 declares the substitution inside the Attack action. Residual: no cantrip-list scope exists, so \"one of your Wizard cantrips with a casting time of an action\" stays player-observed."
+    },
+    "source": "players-handbook-2024"
+  },
+  {
+    "kind": "feature",
+    "slug": "eldritch-strike",
+    "version": 1,
+    "name": "Eldritch Strike",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "eldritch-knight",
+      "minLevel": 10,
+      "modifiers": [],
+      "triggers": [
+        {
+          "kind": "trigger",
+          "id": "eldritch-strike",
+          "name": "Eldritch Strike",
+          "on": [
+            "attack.hit"
+          ],
+          "grants": {
+            "type": "impose-disadvantage",
+            "on": "save"
+          },
+          "description": "When you hit a creature with a weapon attack: it has Disadvantage on the next saving throw it makes against a spell you cast before the end of your next turn."
+        }
+      ],
+      "activities": [],
+      "note": "On weapon hit: target gets disadvantage on next save vs your spell until end of your next turn. Engine has no target-state tag for transient save-disadvantage-vs-caster; runtime hook needed."
+    },
+    "source": "players-handbook-2024"
+  }
+]
