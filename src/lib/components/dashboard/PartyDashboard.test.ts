@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import PartyDashboard from './PartyDashboard.svelte';
 import type { PartyDashboard as Dashboard } from '$lib/dashboard/types';
+import { vitalsOf } from '$lib/rules/vitals-ops';
 
 const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 
@@ -28,7 +29,25 @@ function sample(): Dashboard {
           { level: 3, max: 2, used: 2 }
         ],
         resources: [{ id: 'arcane-recovery', name: 'Arcane Recovery', current: 1, max: 1 }],
-        inventory: [{ name: 'Quarterstaff', equipped: true, attuned: false, charges: null }]
+        inventory: [{ name: 'Quarterstaff', equipped: true, attuned: false, charges: null }],
+        updatedAt: 1000,
+        vitals: {
+          ...vitalsOf({ currentHp: 12, tempHp: 4, conditions: ['prone'], concentrating: { label: 'Haste' } }),
+          resourcesSpent: { 'spell-slot/L1': 1, 'spell-slot/L3': 2 }
+        },
+        limits: {
+          maxHp: 27,
+          resources: { 'spell-slot/L1': 4, 'spell-slot/L3': 2, 'arcane-recovery': 1 },
+          hitDice: { wizard: 5 }
+        },
+        pools: [
+          { key: 'spell-slot/L1', name: 'Level 1', max: 4, group: 'slot', level: 1 },
+          { key: 'spell-slot/L3', name: 'Level 3', max: 2, group: 'slot', level: 3 },
+          { key: 'arcane-recovery', name: 'Arcane Recovery', max: 1, group: 'class' }
+        ],
+        hitDice: [{ classSlug: 'wizard', name: 'Wizard', die: 6, total: 5 }],
+        speed: 30,
+        recentOpIds: []
       },
       {
         id: ID(2),
@@ -46,7 +65,14 @@ function sample(): Dashboard {
         deathSaves: null,
         spellSlots: [],
         resources: [],
-        inventory: []
+        inventory: [],
+        updatedAt: 1000,
+        vitals: null,
+        limits: null,
+        pools: [],
+        hitDice: [],
+        speed: null,
+        recentOpIds: []
       }
     ],
     encounter: {
@@ -129,34 +155,73 @@ describe('PartyDashboard', () => {
     expect(combatants[1].querySelector('[role="meter"]')).toBeNull();
 
     expect(getAllByTestId('log-entry')[0].textContent).toContain('Fire Bolt');
-    // Read-only: no inputs or buttons anywhere.
-    expect(container.querySelectorAll('input, button')).toHaveLength(0);
+    // Read-only: no inputs, and the only buttons expand/collapse a card.
+    expect(container.querySelectorAll('input, select')).toHaveLength(0);
+    for (const b of container.querySelectorAll('button')) {
+      expect(b.hasAttribute('aria-expanded')).toBe(true);
+    }
   });
 
-  it('editable mode dispatches relative adjustments for party and combatants', async () => {
+  it('read-only cards expand to show pools without any controls', async () => {
+    const { getAllByTestId, getByLabelText, container } = render(PartyDashboard, {
+      props: { data: sample(), status: 'open' }
+    });
+    getByLabelText('Expand Aria').click();
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getAllByTestId('pool').map((p) => p.getAttribute('data-pool'))).toEqual([
+      'Level 1',
+      'Level 3',
+      'Arcane Recovery'
+    ]);
+    expect(container.querySelectorAll('input, select')).toHaveLength(0);
+  });
+
+  it('dispatches vitals ops for party members the viewer may edit', async () => {
+    const ops: unknown[] = [];
+    const { getAllByTestId, getByLabelText, findByLabelText, findAllByLabelText } = render(PartyDashboard, {
+      props: { data: sample(), status: 'open', access: { [ID(1)]: { vitals: true, economy: true } } },
+      events: { ops: (e) => ops.push(e.detail) }
+    });
+    // One quick-HP row: Aria only (no access to the stub, no DM strip).
+    expect(getAllByTestId('quick-hp')).toHaveLength(1);
+    getByLabelText('Damage Aria by 1').click();
+    const input = getByLabelText('HP amount for Aria') as HTMLInputElement;
+    input.value = '6';
+    input.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 0));
+    getByLabelText('Heal Aria by 6').click();
+
+    getByLabelText('Expand Aria').click();
+    (await findAllByLabelText('Spend Level 1 (3 of 4 left)'))[0].click();
+    (await findByLabelText('Remove prone from Aria')).click();
+    (await findByLabelText('Raise exhaustion')).click();
+    (await findByLabelText('Movement +5 ft')).click();
+    expect(ops).toEqual([
+      { characterId: ID(1), ops: [{ op: 'damage', amount: 1 }] },
+      { characterId: ID(1), ops: [{ op: 'heal', amount: 6 }] },
+      { characterId: ID(1), ops: [{ op: 'spend', key: 'spell-slot/L1' }] },
+      { characterId: ID(1), ops: [{ op: 'removeCondition', condition: 'prone' }] },
+      { characterId: ID(1), ops: [{ op: 'conditionLevel', condition: 'exhaustion', delta: 1 }] },
+      { characterId: ID(1), ops: [{ op: 'movement', delta: 5 }] }
+    ]);
+  });
+
+  it('DM strip controls still dispatch relative adjustments for combatants', async () => {
     const events: unknown[] = [];
     const { getAllByTestId } = render(PartyDashboard, {
       props: { data: sample(), status: 'open', editable: true },
       events: { adjust: (e) => events.push(e.detail) }
     });
-
-    // One control per party member with a sheet + one per combatant.
     const controls = getAllByTestId('quick-hp');
-    expect(controls).toHaveLength(3);
-
-    const [aria, , enemy] = controls;
-    const fire = async (el: HTMLElement, value: string, button: number) => {
-      const input = el.querySelector('input')!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-      el.querySelectorAll('button')[button].click();
-      await Promise.resolve();
-    };
-    await fire(aria, '6', 0);
-    await fire(enemy, '4', 1);
-    await fire(enemy, '0', 0); // ignored: not a positive amount
+    expect(controls).toHaveLength(2); // one per combatant
+    const enemy = controls[1];
+    const input = enemy.querySelector('input')!;
+    input.value = '4';
+    input.dispatchEvent(new Event('input'));
+    enemy.querySelectorAll('button')[1].click();
+    await Promise.resolve();
     expect(events).toEqual([
-      { target: { kind: 'character', id: ID(1) }, mode: 'damage', amount: 6 },
       { target: { kind: 'participant', id: ID(5), encounterId: ID(3) }, mode: 'heal', amount: 4 }
     ]);
   });

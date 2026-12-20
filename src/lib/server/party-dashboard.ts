@@ -28,10 +28,14 @@ import { parseReveals, projectVitals } from '$lib/realtime/reveals';
 import { loadMonsterDex, participantDex } from '$lib/server/encounter/participant-dex';
 import { loadTimeline } from '$lib/server/timeline';
 import { logger } from '$lib/server/logger';
+import { slotKey, vitalsLimitsFrom, vitalsOf, type VitalsLimits } from '$lib/rules/vitals-ops';
+import { recentOpIds } from '$lib/server/vitals/op-cache';
 import type {
   DashboardCombatant,
   DashboardEncounter,
+  DashboardHitDie,
   DashboardPartyMember,
+  DashboardPool,
   PartyDashboard
 } from '$lib/dashboard/types';
 
@@ -42,9 +46,66 @@ interface LoadedCharacter {
   id: string;
   name: string;
   ownerUserId: string | null;
+  updatedAt: number;
   doc: CharacterDocument | null;
   derived: Derived | null;
-  lookup: ((ref: ContentRef) => { name: string } | undefined) | null;
+  lookup: ((ref: ContentRef) => { name: string; data?: Record<string, unknown> } | undefined) | null;
+}
+
+/** Pools the party view renders as pips, in display order: spell slots
+ *  (labelled as pact slots for a Pact Magic caster), class resources, then
+ *  other use-limited features. Names come from derive(), never prose. */
+function poolsFor(c: LoadedCharacter, limits: VitalsLimits): DashboardPool[] {
+  const { doc, derived, lookup } = c;
+  if (!doc || !derived) return [];
+  // derive() uses the first class with spellcasting for the slot table.
+  let pact = false;
+  for (const k of Array.isArray(doc.classes) ? doc.classes : []) {
+    const sc = lookup?.({ kind: 'class', slug: k.slug })?.data?.spellcasting as
+      | { progression?: string }
+      | null
+      | undefined;
+    if (sc) {
+      pact = sc.progression === 'pact';
+      break;
+    }
+  }
+  const pools: DashboardPool[] = [];
+  for (const [lvl, s] of Object.entries(derived.stats.spellSlots ?? {})) {
+    if (s.max <= 0) continue;
+    const level = Number(lvl);
+    pools.push({
+      key: slotKey(level),
+      name: pact ? `Pact slot (L${level})` : `Level ${level}`,
+      max: s.max,
+      group: pact ? 'pact' : 'slot',
+      level
+    });
+  }
+  pools.sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
+  for (const r of derived.classResources ?? []) {
+    if (r.max > 0) pools.push({ key: r.id, name: r.name, max: r.max, group: 'class' });
+  }
+  for (const r of derived.resources ?? []) {
+    if (r.max > 0 && limits.resources[r.id] !== undefined && !pools.some((p) => p.key === r.id)) {
+      pools.push({ key: r.id, name: r.name, max: r.max, group: 'feature' });
+    }
+  }
+  return pools;
+}
+
+function hitDiceFor(c: LoadedCharacter): DashboardHitDie[] {
+  const classes = Array.isArray(c.doc?.classes) ? c.doc.classes : [];
+  return classes.map((k) => {
+    const row = c.lookup?.({ kind: 'class', slug: k.slug });
+    const die = row?.data?.hitDie;
+    return {
+      classSlug: k.slug,
+      name: row?.name ?? k.slug,
+      die: typeof die === 'number' ? die : null,
+      total: k.level ?? 0
+    };
+  });
 }
 
 function parseDoc(id: string, raw: string | null): CharacterDocument | null {
@@ -68,7 +129,8 @@ async function loadCharacters(
       id: schema.characters.id,
       name: schema.characters.name,
       ownerUserId: schema.characters.ownerUserId,
-      document: schema.characters.document
+      document: schema.characters.document,
+      updatedAt: schema.characters.updatedAt
     })
     .from(schema.characters)
     .where(inArray(schema.characters.id, ids));
@@ -86,7 +148,15 @@ async function loadCharacters(
         logger.warn({ err, characterId: r.id }, 'party dashboard: derive failed');
       }
     }
-    out.set(r.id, { id: r.id, name: r.name, ownerUserId: r.ownerUserId, doc, derived, lookup });
+    out.set(r.id, {
+      id: r.id,
+      name: r.name,
+      ownerUserId: r.ownerUserId,
+      updatedAt: r.updatedAt.getTime(),
+      doc,
+      derived,
+      lookup
+    });
   }
   return out;
 }
@@ -119,9 +189,17 @@ function partyMember(c: LoadedCharacter): DashboardPartyMember {
       deathSaves: null,
       spellSlots: [],
       resources: [],
-      inventory: []
+      inventory: [],
+      updatedAt: c.updatedAt,
+      vitals: null,
+      limits: null,
+      pools: [],
+      hitDice: [],
+      speed: null,
+      recentOpIds: []
     };
   }
+  const limits = vitalsLimitsFrom(doc, derived);
   const classes = Array.isArray(doc.classes) ? doc.classes : [];
   const stats = derived?.stats;
   const resources = [
@@ -172,7 +250,14 @@ function partyMember(c: LoadedCharacter): DashboardPartyMember {
       equipped: !!slot.equipped,
       attuned: !!slot.attuned,
       charges: typeof slot.charges === 'number' ? slot.charges : null
-    }))
+    })),
+    updatedAt: c.updatedAt,
+    vitals: vitalsOf(doc as unknown as Record<string, unknown>),
+    limits,
+    pools: poolsFor(c, limits),
+    hitDice: hitDiceFor(c),
+    speed: stats?.speeds?.walk ?? null,
+    recentOpIds: recentOpIds(c.id)
   };
 }
 

@@ -681,7 +681,29 @@ const DashboardPartyMemberSchema = z.object({
       attuned: z.boolean(),
       charges: z.number().int().nullable()
     })
-  )
+  ),
+  updatedAt: TimestampMs,
+  vitals: VitalsStateSchema.nullable(),
+  limits: VitalsLimitsSchema.nullable(),
+  pools: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      max: z.number().int(),
+      group: z.enum(['slot', 'pact', 'class', 'feature']),
+      level: z.number().int().optional()
+    })
+  ),
+  hitDice: z.array(
+    z.object({
+      classSlug: z.string(),
+      name: z.string(),
+      die: z.number().int().nullable(),
+      total: z.number().int()
+    })
+  ),
+  speed: z.number().nullable(),
+  recentOpIds: z.array(z.string())
 });
 
 const DashboardCombatantSchema = z.object({

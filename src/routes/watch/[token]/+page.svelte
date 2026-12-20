@@ -15,7 +15,11 @@
   let status: DashboardStatus = 'connecting';
 
   onMount(() => {
-    conn = connectDashboard({ url: `/api/watch/${data.token}`, seed: data.dashboard });
+    conn = connectDashboard({
+      url: `/api/watch/${data.token}`,
+      liveUrl: `/api/watch/${data.token}/live`,
+      seed: data.dashboard
+    });
     const a = conn.data.subscribe((v) => (dashboard = v));
     const b = conn.status.subscribe((s) => (status = s));
     return () => {
@@ -33,4 +37,4 @@
 </svelte:head>
 
 <PartyDashboard data={dashboard} {status} />
-<p class="mt-6 text-center text-xs text-slate-600">Read-only spectator view · updates every 2s</p>
+<p class="mt-6 text-center text-xs text-slate-600">Read-only spectator view · updates live</p>

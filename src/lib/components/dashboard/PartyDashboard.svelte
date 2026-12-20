@@ -11,26 +11,42 @@
   Layout: single column on a phone; party grid + side column (encounter
   strip, log) from `lg` up, which is the tablet-in-landscape table layout.
 
-  `editable` (table view, DM only) adds quick damage/heal controls and
-  dispatches `adjust`; the wrapper owns the request. The spectator wrapper
-  never sets it, so the spectator view has no controls at all.
+  Party members render as PartyMemberCard. `access` (table view) says which
+  cards get controls; they dispatch `ops` (vitals ops) and the wrapper owns
+  the request and the optimistic state. `editable` (DM only) adds quick
+  damage/heal to the encounter strip and dispatches `adjust`. The spectator
+  wrapper sets neither, so the spectator view has no controls at all.
 -->
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import HpBar from './HpBar.svelte';
   import QuickHpControl from './QuickHpControl.svelte';
+  import PartyMemberCard from './PartyMemberCard.svelte';
   import HpBucketBadge from '$lib/components/HpBucketBadge.svelte';
   import type { HpBucket } from '$lib/realtime/reveals';
+  import type { VitalsOp } from '$lib/rules/vitals-ops';
   import type { AdjustEvent, PartyDashboard } from '$lib/dashboard/types';
   import type { DashboardStatus } from '$lib/realtime/dashboard-channel';
 
   export let data: PartyDashboard;
   export let status: DashboardStatus = 'open';
+  /** DM quick HP on the encounter strip (monsters and PC rows). */
   export let editable = false;
-  /** Disables the controls while a request is in flight. */
+  /** Disables the strip controls while a request is in flight. */
   export let busy = false;
+  /** Per party member: may this viewer write its vitals / economy? */
+  export let access: Record<string, { vitals: boolean; economy: boolean }> = {};
+  /** Party members with unconfirmed ops. */
+  export let pendingIds: Set<string> = new Set();
+  /** Change flashes per party member ("−7 · Ann"). */
+  export let flashes: Record<string, { id: number; text: string }> = {};
+  /** Live activity feed. When given, replaces the log list. */
+  export let activity: Array<{ id: string; at: number; text: string }> | null = null;
 
-  const dispatch = createEventDispatcher<{ adjust: AdjustEvent }>();
+  const dispatch = createEventDispatcher<{
+    adjust: AdjustEvent;
+    ops: { characterId: string; ops: VitalsOp[] };
+  }>();
 
   $: enc = data.encounter;
 
@@ -71,99 +87,14 @@
       {/if}
       <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {#each data.party as m (m.id)}
-          <article
-            class="rounded-lg border border-slate-800 bg-slate-900/60 p-3"
-            data-testid="party-member"
-          >
-            <div class="mb-2 flex items-start gap-2">
-              {#if m.portrait}
-                <img src={m.portrait} alt="" class="h-10 w-10 rounded object-cover" />
-              {/if}
-              <div class="min-w-0 flex-1">
-                <div class="truncate font-semibold text-slate-100">{m.name}</div>
-                <div class="truncate text-xs text-slate-400">{m.classLine}</div>
-              </div>
-              {#if m.ac != null}
-                <div
-                  class="flex h-9 w-9 flex-col items-center justify-center rounded border border-slate-600 text-slate-100"
-                  title="Armor Class"
-                >
-                  <span class="text-[9px] leading-none text-slate-400">AC</span>
-                  <span class="font-mono text-sm leading-none">{m.ac}</span>
-                </div>
-              {/if}
-            </div>
-
-            {#if m.hasSheet}
-              <HpBar current={m.currentHp} max={m.maxHp} temp={m.tempHp} />
-              {#if editable}
-                <QuickHpControl
-                  label={m.name}
-                  {busy}
-                  on:apply={(e) =>
-                    dispatch('adjust', { target: { kind: 'character', id: m.id }, ...e.detail })}
-                />
-              {/if}
-
-              {#if m.deathSaves}
-                <div class="mt-1 text-xs text-slate-300">
-                  Death saves:
-                  <span class="text-emerald-300">{'●'.repeat(m.deathSaves.successes)}{'○'.repeat(3 - m.deathSaves.successes)}</span>
-                  <span class="text-red-300">{'●'.repeat(m.deathSaves.failures)}{'○'.repeat(3 - m.deathSaves.failures)}</span>
-                </div>
-              {/if}
-
-              {#if m.conditions.length > 0 || m.concentrating}
-                <div class="mt-2 flex flex-wrap gap-1">
-                  {#if m.concentrating}
-                    <span class="rounded border border-violet-700 bg-violet-900/30 px-1.5 py-0.5 text-[11px] text-violet-200">
-                      ◎ {m.concentrating}
-                    </span>
-                  {/if}
-                  {#each m.conditions as c}
-                    <span class="rounded border border-amber-700 bg-amber-900/20 px-1.5 py-0.5 text-[11px] capitalize text-amber-200">{c}</span>
-                  {/each}
-                </div>
-              {/if}
-
-              {#if m.spellSlots.length > 0}
-                <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-300" aria-label="Spell slots">
-                  {#each m.spellSlots as s}
-                    <span title="Level {s.level} slots: {s.max - s.used} of {s.max} left">
-                      <span class="text-slate-500">L{s.level}</span>
-                      <span class="tracking-tighter text-sky-300">{'●'.repeat(Math.max(0, s.max - s.used))}</span><span class="tracking-tighter text-slate-600">{'○'.repeat(Math.min(s.max, s.used))}</span>
-                    </span>
-                  {/each}
-                </div>
-              {/if}
-
-              {#if m.resources.length > 0}
-                <div class="mt-1 flex flex-wrap gap-x-3 text-[11px] text-slate-300">
-                  {#each m.resources as r (r.id)}
-                    <span>{r.name} <span class="font-mono text-slate-100">{r.current}/{r.max}</span></span>
-                  {/each}
-                </div>
-              {/if}
-
-              {#if m.inventory.length > 0}
-                <details class="mt-2 text-xs">
-                  <summary class="cursor-pointer text-slate-400">Inventory ({m.inventory.length})</summary>
-                  <ul class="mt-1 space-y-0.5 text-slate-300">
-                    {#each m.inventory as item}
-                      <li>
-                        {item.name}
-                        {#if item.equipped}<span class="text-[10px] text-emerald-400">equipped</span>{/if}
-                        {#if item.attuned}<span class="text-[10px] text-violet-300">attuned</span>{/if}
-                        {#if item.charges != null}<span class="font-mono text-[10px] text-slate-400">{item.charges} ch</span>{/if}
-                      </li>
-                    {/each}
-                  </ul>
-                </details>
-              {/if}
-            {:else}
-              <p class="text-xs text-slate-500">No sheet yet.</p>
-            {/if}
-          </article>
+          <PartyMemberCard
+            member={m}
+            canEditVitals={access[m.id]?.vitals ?? false}
+            canEditEconomy={access[m.id]?.economy ?? false}
+            pending={pendingIds.has(m.id)}
+            flash={flashes[m.id] ?? null}
+            on:ops={(e) => dispatch('ops', { characterId: m.id, ops: e.detail })}
+          />
         {/each}
       </div>
     </section>
@@ -228,8 +159,23 @@
 
       <!-- Recent log -->
       <section aria-label="Recent log" class="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
-        <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-400">Recent</h2>
-        {#if data.log.length === 0}
+        <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-400">
+          {activity ? 'Activity' : 'Recent'}
+        </h2>
+        {#if activity}
+          {#if activity.length === 0}
+            <p class="text-xs text-slate-500">Nothing yet.</p>
+          {:else}
+            <ul class="max-h-[60vh] space-y-1.5 overflow-y-auto text-xs" aria-live="polite">
+              {#each activity as a (a.id)}
+                <li class="text-slate-300" data-testid="activity-entry">
+                  <span class="font-mono text-slate-500">{time(a.at)}</span>
+                  {a.text}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {:else if data.log.length === 0}
           <p class="text-xs text-slate-500">Nothing logged yet.</p>
         {:else}
           <ul class="max-h-[60vh] space-y-1.5 overflow-y-auto text-xs">

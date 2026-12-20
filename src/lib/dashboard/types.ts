@@ -3,6 +3,8 @@
 // $lib/server/party-dashboard, always through the PLAYER lens: whoever asks,
 // the payload carries only what a player in the campaign may see.
 
+import type { VitalsLimits, VitalsState } from '$lib/rules/vitals-ops';
+
 export interface DashboardSpellSlot {
   level: number;
   max: number;
@@ -14,6 +16,28 @@ export interface DashboardResource {
   name: string;
   current: number;
   max: number;
+}
+
+/** A spendable pool the party view renders as pips — keyed like
+ *  CharacterDocument.resourcesSpent, so a tap is `spend {key}`. */
+export interface DashboardPool {
+  key: string;
+  /** Derive()'s label ("Rage", "level 2 slot") — never pack prose. */
+  name: string;
+  max: number;
+  /** 'pact' = a warlock's Pact Magic slots (same keys as spell slots). */
+  group: 'slot' | 'pact' | 'class' | 'feature';
+  /** Spell level, for slot / pact pools. */
+  level?: number;
+}
+
+export interface DashboardHitDie {
+  classSlug: string;
+  /** Class display name. */
+  name: string;
+  /** Die size (10 for d10), when the class row says. */
+  die: number | null;
+  total: number;
 }
 
 export interface DashboardItem {
@@ -44,6 +68,18 @@ export interface DashboardPartyMember {
   spellSlots: DashboardSpellSlot[];
   resources: DashboardResource[];
   inventory: DashboardItem[];
+  /** characters.updatedAt (ms) the vitals below were read at. */
+  updatedAt: number;
+  /** Raw in-combat state the party view edits with vitals ops; the flat
+   *  fields above are its display projection. Null without a sheet. */
+  vitals: VitalsState | null;
+  limits: VitalsLimits | null;
+  pools: DashboardPool[];
+  hitDice: DashboardHitDie[];
+  /** Walking speed (ft), for the movement tracker. */
+  speed: number | null;
+  /** Vitals op ids recently applied — see $lib/client/vitals-queue. */
+  recentOpIds: string[];
 }
 
 export interface DashboardCombatant {
@@ -114,6 +150,20 @@ export interface AdjustEvent {
     | { kind: 'participant'; id: string; encounterId: string };
   mode: 'damage' | 'heal';
   amount: number;
+}
+
+/** A `vitals` event from the live SSE stream (GET /api/campaigns/[code]/live),
+ *  as the browser receives it. */
+export interface LiveVitalsEvent {
+  type: 'vitals';
+  characterId: string;
+  updatedAt: number;
+  vitals: VitalsState;
+  limits: VitalsLimits;
+  recentOpIds: string[];
+  actor: { username: string } | null;
+  summary: string;
+  opId: string | null;
 }
 
 export interface PartyDashboard {
