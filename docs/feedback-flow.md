@@ -80,9 +80,9 @@ null on feedback rows and vice versa.
 
 | Status | Meaning | Who moves it on |
 |---|---|---|
-| `new` | waiting for triage | worker (triage) |
-| `queued` | to be fixed | worker (claims it) |
-| `working` | a fix run holds it | worker |
+| `new` | just filed | worker (claims it) |
+| `queued` | sent (back) to the agent | worker (claims it) |
+| `working` | a worker run holds it | worker |
 | `needs-owner` | a person has to look | owner |
 | `ready` | fixed in the worker's local batch, waiting for the release | worker (after the deploy is live) |
 | `idea` | a feature request, for the owner to decide | owner |
@@ -104,7 +104,7 @@ The API (admin only): `GET /api/feedback?status=new,queued&events=1`,
 `fixCommit`, `branch` and `expectStatus`. With
 `expectStatus` the change applies only if the report is still in that
 status, else 409: the worker claims with `{status: working, expectStatus:
-queued}` and reports back with `expectStatus: working`, so if the owner
+new}` (or `queued`) and reports back with `expectStatus: working`, so if the owner
 moved a report meanwhile, the worker's result is refused rather than
 overwriting the owner.
 
@@ -116,48 +116,52 @@ whose only scope is `feedback:agent` (the three routes above and
 `GET /api/feedback/activity`, nothing else), and the grimoire repository
 with a deploy key.
 
-**Triage** (`new`). An agent with read-only tools reads the report, the
-other recent reports and the code at `master`, with the prompt in
-`agent-recipe/triage.md`, and writes a verdict: `fix` → `queued`,
-`needs-owner`, `idea`, or `duplicate #M` → `closed`. Anything unparseable is
-`needs-owner`. Its reasoning becomes the report's note.
+**Work** (`new` or `queued`, oldest first). Full detail in agent-lane's
+`docs/flow.md`.
 
-**Fix** (`queued`):
-
-1. **Fix.** The fixer (Opus) works on a fresh checkout of `master` with
-   `agent-recipe/fix.md`. It finds the cause, adds a regression test it has
-   watched fail, and commits `fix: ...` with `Feedback: #N`, or commits
-   nothing and says why. Its commits leave its container as patch files.
+1. **Triage and fix.** One Opus session, on a fresh checkout of `master`
+   plus any fixes already waiting for release, with `agent-recipe/work.md`,
+   first writes a verdict: `fix`, `needs-owner`, `idea`, or `duplicate #M`
+   (→ `closed`). Anything unparseable is `needs-owner`. For a fix it finds
+   the cause, adds a regression test it has watched fail, and commits
+   `fix: ...` with `Feedback: #N`, or commits nothing and says why. It also
+   writes the player note for a fix, an idea or a duplicate. Its commits
+   leave its container as patch files.
 2. **Gate.** A new container with no secrets applies the patches to a clean
    checkout and runs `recipe.json`'s `checks`: `pnpm check`, `test`, `build`
    and `test:e2e`.
-3. **Review.** A second model, in a third container with read-only tools,
-   reads the report, the fixer's report, the patch and the gate log against
-   `review.md`: `VERDICT: approve` or `VERDICT: changes`.
+3. **Review.** A second Opus, in a third container with read-only tools,
+   reads the report, the fixer's report, the player note, the patch and the
+   gate log against `review.md`: `VERDICT: approve` or `VERDICT: changes`.
 4. **Round 2** when round 1 did not pass: the fixer addresses the review,
    then gate and review again.
 5. **Batch.** The worker itself, outside any container, applies the patches
-   to its own clean clone and commits them to a local batch only when the
+   to its own clean clone and adds them to a local batch only when the
    gate passed on exactly that tree, the reviewer approved, and no touched
    path is `forbidden` or `protected` in `recipe.json` (`drizzle/`,
    `schema.ts`, `migrate.mjs`, auth, `hooks.server.ts`, `Dockerfile`,
    `fly.toml`, `package.json`, the lockfile). The report becomes `ready`
-   ("fix coming soon" to the player).
-6. **Release.** Once the queue is drained and a coordinator approves the
-   batch, the worker checks `GET /api/feedback/activity` and holds the push
-   while anyone is playing (a deploy restarts the one machine). It then
-   pushes to `master` (rebasing and gating again if `master` moved);
-   `ci.yml` deploys after its own checks with `GIT_SHA` set to the commit.
-   When `GET /api/health` reports that commit as `version`, the release is
-   live and the worker moves each report in it to `fixed`, which notifies
-   the reporter.
+   ("fix coming soon" to the player). If `master` moves, the batch is
+   rebased and gated whole again; if it no longer fits, its reports go
+   back to `queued`.
+6. **Release.** Once nothing is `new` or `queued`, a coordinator (Opus,
+   `agent-recipe/coordinate.md`) reads the whole batch and says
+   `RELEASE: ship|hold` with `RISK: low|medium|high`. Only ship with low
+   risk goes on by itself; anything else waits for the owner, with one
+   Matrix message. The worker checks `GET /api/feedback/activity` and holds
+   the push while anyone is playing (a deploy restarts the one machine),
+   then pushes to `master`; `ci.yml` deploys after its own checks with
+   `GIT_SHA` set to the commit. When `GET /api/health` reports that commit
+   as `version` and the smoke check passes, the worker moves each report to
+   `fixed`, which notifies the reporter. A failed smoke check reverts the
+   batch and hands its reports to the owner.
 7. **Otherwise** the work is pushed as `agent/feedback-N`, the report becomes
    `needs-owner` with the reasons, and the owner gets one Matrix message.
 
 **What the agents can touch.** Every agent and check runs in a fresh
 container with no route to the home network: its only way out is a proxy
-that refuses private addresses. The fixer and the reviewer hold the Claude
-sign-in and nothing else; the gate holds nothing. The grimoire token and the
+that refuses private addresses. The fixer, the reviewer and the coordinator
+hold the Claude sign-in and nothing else; the gate holds nothing. The grimoire token and the
 deploy key never enter a container. The prompts, checks and path lists are
 read from `master` before an agent or a patch touches anything.
 
@@ -167,10 +171,9 @@ or reach the home network. The gate runs the fix's own tests, so a fix can
 make its gate lie: the reviewer, the protected paths and `ci.yml` stand
 behind it.
 
-**Stages.** The worker runs at a stage set in its config: `dry-run` (triage
-verdicts are written to its own log only), `triage`, `fix-branch` (fixes
-are made, gated and reviewed but never landed: always a branch plus
-`needs-owner`), then `land`.
+**Stages.** The worker runs at a stage set in its config: `dry-run` (the
+whole job, with verdicts and notes in its own log only), `batch` (fixes
+collect as `ready`, but only the owner releases them), then `release`.
 
 ### What the worker reads to release
 
@@ -190,6 +193,6 @@ are made, gated and reviewed but never landed: always a branch plus
 ## Setup
 
 - An admin makes a personal API token at /me/tokens with the scope **Work
-  the feedback queue** and puts it in the worker's config on the server.
+  the feedback queue** and puts it in the worker's `.env` on `ai`.
 - The worker's deploy key (write access to this repository) and its Claude
-  sign-in live on the server.
+  sign-in live on `ai`, beside the worker.
