@@ -1,17 +1,20 @@
 # WS6 — Feedback loop
 
 `tasks.md` § WS6 has the todos. How it works now: `docs/feedback-flow.md`
-here and the `agent-lane` repository on srv.
+here and the `agent-lane` repository (bare repo on srv, runs on ai).
 
 ## Where it stands (2026-12-20)
 
 - **Filing (6.1): live.** Reports go to the `feedback` table (migration
   0015). /admin/feedback for the owner, /me/feedback for players.
-- **Worker (6.3): built, not switched on.** On srv: `agent-lane` (cron every
-  five minutes, at most one job), step image `agent-lane-step`, proxy
-  `agent-lane-proxy-1`, config, secrets and state in `/media/data/other/agent-lane/` beside the code, deploy key on this
-  repository ("agent-lane worker on srv", read-write). Verified there: the
-  container box (selftest) and this repository's full checks in a step
+- **Worker (6.3): built, not switched on.** On ai, the machine that holds
+  the Claude subscription, so that is the only paid thing it uses:
+  `~/.local/share/agent-lane` (code, config, secrets, state), systemd user
+  timer `agent-lane.timer` (every five minutes, at most one job), rootless
+  podman steps (`agent-lane-step`) behind the `agent-lane-proxy` quadlet,
+  deploy key on this repository ("agent-lane worker on srv", read-write; the
+  key moved to ai). Verified on ai: the container box (selftest, including
+  every port ai serves) and this repository's full checks in a step
   container. Not yet run: any Claude step, any write to a report, a push.
   It has its `feedback:agent` token (checked); it waits for a
   `claude setup-token` sign-in. Stage `dry-run`.

@@ -7,7 +7,7 @@ tracker is involved.
 
 ```
 Feedback button ─► POST /api/feedback ─► feedback table (status new)
-                                              │ agent worker on srv polls
+                                              │ agent worker on ai polls 
                                               ▼ (API token, scope feedback:agent)
             ┌──────────────┬──────────────────┼──────────────┐
           queued       needs-owner           idea      closed (duplicate)
@@ -69,7 +69,7 @@ overwriting the owner.
 
 ## 3. The agent worker
 
-It runs on the owner's server (repository `agent-lane`), every few minutes,
+It runs on the owner's machine `ai`, next to the Claude subscription (repository `agent-lane`), every few minutes,
 one job at a time. It reaches grimoire with an admin's personal API token
 whose only scope is `feedback:agent` (the three routes above, nothing else),
 and the grimoire repository with a deploy key.

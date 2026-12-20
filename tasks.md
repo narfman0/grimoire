@@ -344,8 +344,8 @@ works: [`docs/feedback-flow.md`](docs/feedback-flow.md).
 - [ ] **6.2 Let the party update their own content.** No longer through
   GitHub. Open the in-app homebrew editor (`/me/homebrew`, admin-only today)
   to players, and decide how they change rows in packs the owner imported.
-- [ ] **6.3 Agents triage and fix reports, driven from srv.** Built: the
-  agent worker (`agent-lane` on srv) polls the queue with a `feedback:agent`
+- [ ] **6.3 Agents triage and fix reports, driven locally.** Built: the
+  agent worker (`agent-lane`, on ai beside the Claude subscription) polls the queue with a `feedback:agent`
   token and runs each step in a container behind a proxy. Waits for its two
   secrets, then rolls out `dry-run` → `triage` → `fix-branch` → `land`.
 
