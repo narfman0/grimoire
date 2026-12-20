@@ -3426,19 +3426,23 @@ function collectResources(
     // activity that produced no Action must not emit a Resource either.
     const activities = gatedActivities(a);
     for (const act of activities) {
-      const uses = act.uses as { max?: number | string | object; per?: string } | undefined;
+      const uses = act.uses as
+        | { max?: number | string | object; per?: string; shortRestRecovery?: unknown }
+        | undefined;
       if (uses?.max == null || !uses.per) continue;
       const max = evaluateValue(uses.max, ctx);
       if (typeof max !== 'number' || max <= 0) continue;
       const id = `${a.row.kind}/${a.row.slug}/${act.id as string}`;
       const applies = act.appliesCondition;
       const actDesc = act.description;
+      const srr = uses.shortRestRecovery;
       resources.push({
         id,
         name: (act.name as string | undefined) ?? (act.id as string),
         max,
         used: Math.min(max, spent[id] ?? 0),
         per: uses.per,
+        ...(typeof srr === 'number' && srr > 0 ? { shortRestRecovery: Math.floor(srr) } : {}),
         sourceContent: { kind: a.row.kind, slug: a.row.slug },
         ...(typeof applies === 'string' ? { appliesCondition: applies } : {}),
         ...(typeof actDesc === 'string' ? { description: actDesc } : {}),
@@ -5339,15 +5343,29 @@ function computeAttackProficiency(
  *  (`scalesWithCharacterLevel: { at5, at11, at17 }` — the SRD shape for
  *  Fire Bolt, Sacred Flame, …). Without this every cantrip stayed at its
  *  1st-level die forever. */
-function damagePartDice(part: { dice: unknown; scalesWithCharacterLevel?: unknown }, ctx: EvalContext): string {
-  const base = typeof part.dice === 'string' ? part.dice : String(evaluateValue(part.dice, ctx) ?? '');
+function damagePartDice(
+  part: { dice: unknown; scalesWithCharacterLevel?: unknown; scaling?: unknown },
+  ctx: EvalContext
+): string {
+  let dice = typeof part.dice === 'string' ? part.dice : String(evaluateValue(part.dice, ctx) ?? '');
   const sc = part.scalesWithCharacterLevel as { at5?: unknown; at11?: unknown; at17?: unknown } | undefined;
-  if (!sc || typeof sc !== 'object') return base;
-  const lvl = ctx.totalLevel;
-  for (const [min, v] of [[17, sc.at17], [11, sc.at11], [5, sc.at5]] as const) {
-    if (lvl >= min && typeof v === 'string' && v.length > 0) return v;
+  if (sc && typeof sc === 'object') {
+    const lvl = ctx.totalLevel;
+    for (const [min, v] of [[17, sc.at17], [11, sc.at11], [5, sc.at5]] as const) {
+      if (lvl >= min && typeof v === 'string' && v.length > 0) {
+        dice = v;
+        break;
+      }
+    }
   }
-  return base;
+  // Flat rider on the dice ("1d10 + your Fighter level"): `scaling.addBonus`
+  // is any value token (`fighterLevel`, `wisMod`, a number).
+  const addBonus = (part.scaling as { addBonus?: unknown } | undefined)?.addBonus;
+  if (addBonus != null) {
+    const n = evaluateValue(addBonus as Parameters<typeof evaluateValue>[0], ctx);
+    if (typeof n === 'number' && Number.isFinite(n)) dice = addAbilityToFormula(dice, Math.floor(n));
+  }
+  return dice;
 }
 
 function addAbilityToFormula(dice: string, mod: number): string {

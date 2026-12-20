@@ -333,7 +333,7 @@
       "ownerKind": "class",
       "ownerSlug": "fighter",
       "minLevel": 1,
-      "note": "Uses recharge on a Short or Long Rest. Heal 1d10 + Fighter level HP. Uses: L1=2, L4=3, L10=4.",
+      "note": "Heal 1d10 + Fighter level HP. Uses: L1=2, L4=3, L10=4; one expended use returns on a Short Rest, all of them on a Long Rest.",
       "activities": [
         {
           "id": "second-wind",
@@ -378,9 +378,10 @@
                 4
               ]
             },
-            "per": "short-rest"
+            "per": "long-rest",
+            "shortRestRecovery": 1
           },
-          "note": "Regain 1d10 + Fighter level HP. All uses recharge on a Short or Long Rest."
+          "note": "Regain 1d10 + Fighter level HP. One expended use returns on a Short Rest; all of them on a Long Rest."
         }
       ]
     }
@@ -518,6 +519,116 @@
         "pick": 1,
         "from": "fighter-subclasses"
       }
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "tactical-shift",
+    "version": 1,
+    "name": "Tactical Shift",
+    "data": {
+      "description": "Whenever you activate your Second Wind with a Bonus Action, you can move up to half your Speed without provoking Opportunity Attacks.",
+      "ownerKind": "class",
+      "ownerSlug": "fighter",
+      "minLevel": 5,
+      "activities": [
+        {
+          "id": "tactical-shift",
+          "type": "utility",
+          "name": "Second Wind: Tactical Shift",
+          "cost": "bonus",
+          "note": "Rides on a Bonus Action Second Wind: move up to half your Speed without provoking Opportunity Attacks. Spends no use of its own."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "indomitable",
+    "version": 1,
+    "name": "Indomitable",
+    "data": {
+      "description": "If you fail a saving throw, you can reroll it with a bonus equal to your Fighter level. You must use the new roll, and you can't use this feature again until you finish a Long Rest. You can use it twice before a Long Rest starting at level 13 and three times starting at level 17.",
+      "ownerKind": "class",
+      "ownerSlug": "fighter",
+      "minLevel": 9,
+      "activities": [
+        {
+          "id": "indomitable",
+          "type": "utility",
+          "name": "Indomitable",
+          "cost": "special",
+          "uses": {
+            "max": {
+              "perClass": "fighter",
+              "table": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                1,
+                1,
+                1,
+                2,
+                2,
+                2,
+                2,
+                3,
+                3,
+                3,
+                3
+              ]
+            },
+            "per": "long-rest"
+          },
+          "note": "After a failed saving throw: reroll it, adding your Fighter level, and use the new roll."
+        }
+      ],
+      "triggers": [
+        {
+          "kind": "trigger",
+          "id": "indomitable-reroll",
+          "name": "Indomitable (reroll a failed save + Fighter level)",
+          "on": [
+            "save.fail"
+          ],
+          "grants": {
+            "type": "force-reroll",
+            "bonus": "fighterLevel"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "tactical-master",
+    "version": 1,
+    "name": "Tactical Master",
+    "data": {
+      "description": "When you attack with a weapon whose mastery property you can use, you can replace that property with the Push, Sap, or Slow property for that attack.",
+      "ownerKind": "class",
+      "ownerSlug": "fighter",
+      "minLevel": 9,
+      "note": "Per-attack swap of the weapon mastery property for Push, Sap or Slow; resolved at the table like the mastery properties themselves."
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "studied-attacks",
+    "version": 1,
+    "name": "Studied Attacks",
+    "data": {
+      "description": "If you make an attack roll against a creature and miss, you have Advantage on your next attack roll against that creature before the end of your next turn.",
+      "ownerKind": "class",
+      "ownerSlug": "fighter",
+      "minLevel": 13,
+      "note": "Miss → Advantage on your next attack roll against that creature before the end of your next turn. Tracked at the table."
     }
   }
 ]

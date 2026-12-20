@@ -40,7 +40,7 @@ export function restRefreshPeriods(restKind: RestKind): ReadonlySet<string> {
  *  pools recharging at dawn) were never reset by any rest. */
 export function refreshSpentResourcesOnRest(
   spent: Record<string, number> | undefined,
-  resources: ReadonlyArray<{ id: string; per: string }>,
+  resources: ReadonlyArray<{ id: string; per: string; shortRestRecovery?: number }>,
   restKind: RestKind
 ): Record<string, number> {
   const existing = spent ?? {};
@@ -48,10 +48,18 @@ export function refreshSpentResourcesOnRest(
   let mutated = false;
   const next: Record<string, number> = { ...existing };
   for (const r of resources) {
-    if (!periods.has(r.per)) continue;
     if (next[r.id] === undefined || next[r.id] === 0) continue;
-    next[r.id] = 0;
-    mutated = true;
+    if (periods.has(r.per)) {
+      next[r.id] = 0;
+      mutated = true;
+      continue;
+    }
+    // Partial recovery (Second Wind: one expended use per Short Rest on
+    // a Long Rest pool).
+    if (restKind === 'short-rest' && r.shortRestRecovery && r.shortRestRecovery > 0) {
+      next[r.id] = Math.max(0, next[r.id] - r.shortRestRecovery);
+      mutated = true;
+    }
   }
   return mutated ? next : existing;
 }

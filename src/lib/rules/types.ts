@@ -1394,6 +1394,11 @@ export interface Resource {
    *  Actions / Bonus Actions / Reactions. Absent when the source didn't
    *  author one (item charge pools, granted pool bumps). */
   cost?: unknown;
+  /** Expended uses that come back on a Short Rest when the pool itself
+   *  refreshes on a longer cadence (Second Wind: "4 / Long Rest, regain
+   *  one expended use on a Short Rest"). Authored as
+   *  `uses.shortRestRecovery` on the activity. */
+  shortRestRecovery?: number;
 }
 
 /** Per-class spendable pool (Bardic Inspiration, Ki / Focus, Sorcery Points,

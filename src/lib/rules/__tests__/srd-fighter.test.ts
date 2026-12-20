@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { derive } from '../derive';
 import { loadAllPacks } from './setup/load-packs';
+import { refreshSpentResourcesOnRest } from '../rest';
 import type { CharacterDocument, ContentLookup, ContentRow } from '../types';
 
 let PACKS: Map<string, ContentRow>;
@@ -60,5 +61,58 @@ describe('Fighting Style: Dueling', () => {
     const row = PACKS.get('feat/fighting-style-dueling')!;
     const mod = (row.data.modifiers as Array<{ appliesTo: { predicates: unknown[] } }>)[0];
     expect(mod.appliesTo.predicates).toContainEqual({ 'attack.classification': 'weapon' });
+  });
+});
+
+describe('Second Wind', () => {
+  // Regressions: `scaling.addBonus` was never read, so the heal was a bare
+  // 1d10 (PDF: 1d10+12 at Fighter 12); and the pool was `per: short-rest`,
+  // so a Short Rest gave every use back instead of one (2024 RAW, PDF
+  // "4 / Long Rest").
+  it('heals 1d10 + Fighter level', () => {
+    const sw = derive(fighter(12), lookup).actions.find((a) => a.id === 'feature/second-wind/second-wind')!;
+    expect(sw.damageRolls).toEqual([{ formula: '1d10+12', type: 'healing' }]);
+  });
+
+  it('is a Long Rest pool that regains one use per Short Rest', () => {
+    const d = derive(fighter(12), lookup);
+    const pool = d.resources.find((r) => r.id === 'feature/second-wind/second-wind')!;
+    expect(pool).toMatchObject({ max: 4, per: 'long-rest', shortRestRecovery: 1 });
+    const spent = { 'feature/second-wind/second-wind': 3 };
+    expect(refreshSpentResourcesOnRest(spent, d.resources, 'short-rest')).toEqual({
+      'feature/second-wind/second-wind': 2
+    });
+    expect(refreshSpentResourcesOnRest(spent, d.resources, 'long-rest')).toEqual({
+      'feature/second-wind/second-wind': 0
+    });
+  });
+});
+
+describe('Fighter features past level 5', () => {
+  // Regression: the SRD Fighter row stopped at Extra Attack, so Tactical
+  // Shift, Indomitable, Tactical Master and Studied Attacks never existed.
+  it('Indomitable: 1 / Long Rest from 9, 2 from 13, 3 from 17', () => {
+    const uses = (level: number) =>
+      derive(fighter(level), lookup).resources.find((r) => r.id === 'feature/indomitable/indomitable');
+    expect(uses(8)).toBeUndefined();
+    expect(uses(9)).toMatchObject({ max: 1, per: 'long-rest' });
+    expect(uses(12)).toMatchObject({ max: 1, per: 'long-rest' });
+    expect(uses(13)).toMatchObject({ max: 2 });
+    expect(uses(17)).toMatchObject({ max: 3 });
+  });
+
+  it('lists Tactical Shift at 5, Tactical Master at 9, Studied Attacks at 13', () => {
+    const fighterRow = PACKS.get('class/fighter')!;
+    const at = (slug: string) =>
+      (fighterRow.data.features as Array<{ level: number; slug: string }>).find((f) => f.slug === slug)?.level;
+    expect(at('tactical-shift')).toBe(5);
+    expect(at('indomitable')).toBe(9);
+    expect(at('tactical-master')).toBe(9);
+    expect(at('studied-attacks')).toBe(13);
+    const shiftAt = (level: number) =>
+      derive(fighter(level), lookup).actions.some((a) => a.sourceContent.slug === 'tactical-shift');
+    expect(shiftAt(4)).toBe(false);
+    expect(shiftAt(5)).toBe(true);
+    for (const slug of ['tactical-master', 'studied-attacks']) expect(PACKS.get(`feature/${slug}`)).toBeDefined();
   });
 });

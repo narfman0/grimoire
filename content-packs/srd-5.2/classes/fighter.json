@@ -43,7 +43,11 @@
       { "level": 3, "slug": "fighter-subclass" },
       { "level": 4, "slug": "ability-score-improvement" },
       { "level": 5, "slug": "extra-attack" },
+      { "level": 5, "slug": "tactical-shift" },
+      { "level": 9, "slug": "indomitable" },
+      { "level": 9, "slug": "tactical-master" },
       { "level": 11, "slug": "extra-attack-2" },
+      { "level": 13, "slug": "studied-attacks" },
       { "level": 20, "slug": "extra-attack-3" }
     ]
   }
