@@ -53,7 +53,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
         ...(body.currentHp != null ? { currentHp: body.currentHp } : {}),
         ...(body.tempHp !== undefined ? { tempHp: body.tempHp } : {})
       },
-      { actorUserId: user.id }
+      { actorUserId: user.id, campaignId: enc.campaignId }
     );
     return json({ ok: true, ...next });
   }

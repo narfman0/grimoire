@@ -145,7 +145,12 @@ export class VitalsConflictError extends Error {
 /** An op that can't apply to this character at all (unknown resource, no
  *  max HP to cap a heal at). */
 export class VitalsOpError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** 'no-max-hp' is a state problem (derive() failed), the rest are bad
+     *  requests. */
+    readonly code: 'no-max-hp' | 'unknown-resource' | 'unknown-op' = 'unknown-op'
+  ) {
     super(message);
     this.name = 'VitalsOpError';
   }
@@ -374,7 +379,7 @@ function applyOne(
     case 'heal': {
       const amount = Math.max(0, int(op.amount));
       if (amount === 0) return null;
-      if (limits.maxHp == null) throw new VitalsOpError('cannot compute max HP for this character');
+      if (limits.maxHp == null) throw new VitalsOpError('cannot compute max HP for this character', 'no-max-hp');
       const before = clone(s);
       s.currentHp = Math.min(Math.max(limits.maxHp, s.currentHp), s.currentHp + amount);
       const undo: VitalsOp[] = [];
@@ -450,7 +455,7 @@ function applyOne(
       const spent = s.resourcesSpent[op.key] ?? 0;
       if (max === undefined && (op.op === 'spend' || spent === 0)) {
         if (op.op === 'restore') return null;
-        throw new VitalsOpError(`unknown resource: ${op.key}`);
+        throw new VitalsOpError(`unknown resource: ${op.key}`, 'unknown-resource');
       }
       const n = count(op.n);
       const next =
@@ -470,7 +475,7 @@ function applyOne(
       const spent = s.hitDiceSpent[op.classSlug] ?? 0;
       if (max === undefined && (op.op === 'spendHitDie' || spent === 0)) {
         if (op.op === 'restoreHitDie') return null;
-        throw new VitalsOpError(`no hit dice for class: ${op.classSlug}`);
+        throw new VitalsOpError(`no hit dice for class: ${op.classSlug}`, 'unknown-resource');
       }
       const n = count(op.n);
       const next =

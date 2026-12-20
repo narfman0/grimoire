@@ -255,6 +255,6 @@ export async function restoreHp(opts: {
   return applyPcVitals(
     row.characterId,
     { currentHp: before.currentHp, tempHp: before.tempHp },
-    { actorUserId: opts.actorUserId, amendsLogId: row.id }
+    { actorUserId: opts.actorUserId, amendsLogId: row.id, campaignId: opts.campaignId }
   );
 }
