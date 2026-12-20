@@ -588,20 +588,6 @@
           },
           "note": "After a failed saving throw: reroll it, adding your Fighter level, and use the new roll."
         }
-      ],
-      "triggers": [
-        {
-          "kind": "trigger",
-          "id": "indomitable-reroll",
-          "name": "Indomitable (reroll a failed save + Fighter level)",
-          "on": [
-            "save.fail"
-          ],
-          "grants": {
-            "type": "force-reroll",
-            "bonus": "fighterLevel"
-          }
-        }
       ]
     }
   },

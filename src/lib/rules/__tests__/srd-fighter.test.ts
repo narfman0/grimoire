@@ -99,6 +99,11 @@ describe('Fighter features past level 5', () => {
     expect(uses(12)).toMatchObject({ max: 1, per: 'long-rest' });
     expect(uses(13)).toMatchObject({ max: 2 });
     expect(uses(17)).toMatchObject({ max: 3 });
+    // A Special use, not a reaction: no trigger (triggers default to a
+    // Reaction on the sheet), just the counted activity.
+    const d = derive(fighter(12), lookup);
+    expect(d.triggers.filter((t) => t.sourceContent.slug === 'indomitable')).toEqual([]);
+    expect(d.actions.find((a) => a.id === 'feature/indomitable/indomitable')?.cost).toBe('special');
   });
 
   it('lists Tactical Shift at 5, Tactical Master at 9, Studied Attacks at 13', () => {
