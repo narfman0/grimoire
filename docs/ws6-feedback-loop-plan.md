@@ -9,11 +9,11 @@ here and the `agent-lane` repository on srv.
   0015). /admin/feedback for the owner, /me/feedback for players.
 - **Worker (6.3): built, not switched on.** On srv: `agent-lane` (cron every
   five minutes, at most one job), step image `agent-lane-step`, proxy
-  `agent-lane-proxy-1`, config in `~/.config/agent-lane/`, deploy key on this
+  `agent-lane-proxy-1`, config, secrets and state in `/media/data/other/agent-lane/` beside the code, deploy key on this
   repository ("agent-lane worker on srv", read-write). Verified there: the
   container box (selftest) and this repository's full checks in a step
   container. Not yet run: any Claude step, any write to a report, a push.
-  It waits for `worker.env`: a `feedback:agent` token from /me/tokens and a
+  It has its `feedback:agent` token (checked); it waits for a
   `claude setup-token` sign-in. Stage `dry-run`.
 - **Party editing (6.2): open.** See below.
 
