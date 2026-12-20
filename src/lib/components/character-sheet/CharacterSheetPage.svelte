@@ -55,8 +55,18 @@
   import { SKILLS } from '$lib/rules/skills';
   import { costLabel, slotForCost } from '$lib/rules/action-cost';
   import { COMMON_CONDITIONS, impliedBy } from '$lib/rules/conditions';
-  import { applyHealDelta } from '$lib/rules/hp';
-  import { applySheetDamage, planSheetDamage, reviveFromZero } from '$lib/rules/sheet-damage';
+  import { applySheetDamage, planSheetDamage } from '$lib/rules/sheet-damage';
+  import {
+    previewVitalsOps,
+    vitalsDiffOps,
+    vitalsLimitsFrom,
+    vitalsOf,
+    withVitals,
+    withoutVitals,
+    type VitalsLimits,
+    type VitalsOp,
+    type VitalsState
+  } from '$lib/rules/vitals-ops';
   import { DAMAGE_TYPES, damageResolutionStatsFrom } from '$lib/encounter/damage-resolution';
   import {
     lookupFromMap,
@@ -193,14 +203,43 @@
   // `lookupFromMap` handles the null-author fallback for SRD-style refs.
   $: contentLookup = lookupFromMap(data.contentMap) as ContentLookup;
 
-  // The effective document: live SSE snapshot when available, else the SSR document.
-  $: charDoc = (liveDoc ?? data.document) as CharacterDocument | null;
+  // Vitals ops this tab has sent but the server hasn't confirmed. They are
+  // never folded into `liveDoc` (the base the whole-document PATCH writes
+  // from), only re-applied on top for display — so a sheet save can't carry
+  // an unconfirmed op's effect into the document and then have the op
+  // apply a second time. See sendVitals below.
+  let pendingVitals: Array<{ opId: string; ops: VitalsOp[] }> = [];
+  /** Clamp bounds for the optimistic preview; refreshed from `derived`. The
+   *  server re-derives its own when it applies the ops. */
+  let sheetLimits: VitalsLimits = vitalsLimitsFrom(
+    data.document,
+    data.derived as unknown as Parameters<typeof vitalsLimitsFrom>[1]
+  );
+  function withPending(
+    base: CharacterDocument | null,
+    pending: Array<{ opId: string; ops: VitalsOp[] }>
+  ): CharacterDocument | null {
+    if (!base || pending.length === 0) return base;
+    const v = previewVitalsOps(
+      vitalsOf(base as unknown as Record<string, unknown>),
+      sheetLimits,
+      pending.flatMap((p) => p.ops)
+    );
+    return withVitals(base, v);
+  }
+
+  // The effective document: live snapshot when available, else the SSR
+  // document — plus any unconfirmed vitals ops.
+  $: charDoc = withPending((liveDoc ?? data.document) as CharacterDocument | null, pendingVitals);
 
   // Re-derive when charDoc changes. Initial render uses the server's
   // derived output (data.derived) so first paint isn't blank.
   $: derived = charDoc
     ? serializeDerivedClient(derive(charDoc, contentLookup))
     : data.derived;
+  $: if (charDoc && derived) {
+    sheetLimits = vitalsLimitsFrom(charDoc, derived as unknown as Parameters<typeof vitalsLimitsFrom>[1]);
+  }
 
   // Map of condition slug → the slug that directly implies it, for conditions
   // that are active only because another condition implies them.
@@ -676,7 +715,7 @@
       const slot = resolvedAction ? slotForCost(resolvedAction.cost) : null;
       if (slot || resolvedAction?.grants || resolvedAction?.spendsResource) {
         let grantResult = { applied: [] as string[], manual: [] as string[] };
-        await patchDocument((d) => {
+        await mutateSheet((d) => {
           if (slot === 'action') d.actionUsedThisRound = true;
           else if (slot === 'bonus') d.bonusActionUsedThisRound = true;
           else if (slot === 'reaction') d.reactionUsedThisRound = true;
@@ -732,14 +771,7 @@
         charDoc?.bonusActionUsedThisRound ||
         charDoc?.reactionUsedThisRound ||
         (charDoc?.movementUsedThisRound ?? 0) > 0;
-      if (needsReset) {
-        patchDocument((d) => {
-          d.actionUsedThisRound = false;
-          d.bonusActionUsedThisRound = false;
-          d.reactionUsedThisRound = false;
-          d.movementUsedThisRound = 0;
-        }).catch(() => {});
-      }
+      if (needsReset) sendVitals([{ op: 'newRound' }]).catch(() => {});
     }
     prevIsMyTurn = isMyTurn;
   }
@@ -781,6 +813,152 @@
     } catch {
       return null;
     }
+  }
+
+  const MAX_REBASES = 3;
+
+  // --- vitals ops -----------------------------------------------------------
+  // HP, temp HP, slots, resources, hit dice, conditions, death saves,
+  // concentration, inspiration and the action economy are edited by others
+  // too (the party view), so they don't travel as whole-document PATCHes:
+  // they go to POST /api/characters/[id]/vitals as ops applied against the
+  // stored values, and render optimistically from `pendingVitals` until the
+  // server confirms. Two people's edits to the same character commute; no
+  // conflict toast.
+
+  /** Freshest vitals updatedAt adopted from an op response — an older
+   *  response arriving late must not roll a newer one back. */
+  let vitalsAckAt = 0;
+
+  function newOpId(): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+        });
+  }
+
+  type VitalsAck = {
+    updatedAt: number;
+    previousUpdatedAt: number;
+    vitals: VitalsState;
+    recentOpIds: string[];
+  };
+
+  async function sendVitals(ops: VitalsOp[]): Promise<void> {
+    if (ops.length === 0) return;
+    const opId = newOpId();
+    pendingVitals = [...pendingVitals, { opId, ops }];
+    const req = fetch(`/api/characters/${data.character.id}/vitals`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ opId, ops })
+    });
+    // Drop polls that started before this op committed: they'd show the
+    // pre-op document with the op no longer pending.
+    conn?.noteMutation(req);
+    let confirmed: Set<string> = new Set([opId]);
+    try {
+      const res = await req;
+      if (res.status === 409) {
+        const body = (await res.json().catch(() => null)) as {
+          field?: 'currentHp' | 'tempHp';
+          actual?: number;
+          lastChangedBy?: string | null;
+        } | null;
+        pendingVitals = pendingVitals.filter((p) => p.opId !== opId);
+        if (body?.field && typeof body.actual === 'number') {
+          const set = ops.find(
+            (o) =>
+              (o.op === 'setHp' && body.field === 'currentHp') ||
+              (o.op === 'setTempHp' && body.field === 'tempHp')
+          ) as { value: number } | undefined;
+          const label = body.field === 'currentHp' ? 'HP' : 'temp HP';
+          const yes = await confirmDialog({
+            title: `${label} changed`,
+            message: `${body.lastChangedBy ?? 'Someone'} changed ${label} to ${body.actual}. Set it to ${set?.value ?? '?'} anyway?`,
+            confirmLabel: `Set to ${set?.value ?? '?'}`,
+            cancelLabel: `Keep ${body.actual}`
+          });
+          if (yes) {
+            await sendVitals(
+              ops.map((o) =>
+                (o.op === 'setHp' && body.field === 'currentHp') ||
+                (o.op === 'setTempHp' && body.field === 'tempHp')
+                  ? { ...o, expected: body.actual as number }
+                  : o
+              )
+            );
+          }
+        } else {
+          toasts.add({ type: 'error', message: 'Change not saved — the character could not be updated.' });
+        }
+        return;
+      }
+      if (!res.ok) {
+        toasts.add({
+          type: 'error',
+          message: `Failed to save change: ${res.status} ${(await res.text()).slice(0, 200)}`
+        });
+        return;
+      }
+      const ack = (await res.json()) as VitalsAck;
+      confirmed = new Set([opId, ...(ack.recentOpIds ?? [])]);
+      if (ack.updatedAt >= vitalsAckAt) {
+        vitalsAckAt = ack.updatedAt;
+        const base = liveDoc ?? data.document;
+        if (base) liveDoc = withVitals(base, ack.vitals);
+        // Our base matched the version this op was applied to, so the
+        // merged document *is* the server's — adopt its token. Otherwise
+        // leave the token stale: the next PATCH 409s and rebases.
+        if (ack.previousUpdatedAt === lastKnownUpdatedAt) lastKnownUpdatedAt = ack.updatedAt;
+      }
+    } catch (e) {
+      toasts.add({ type: 'error', message: `Failed to save change: ${String(e)}` });
+    } finally {
+      pendingVitals = pendingVitals.filter((p) => !confirmed.has(p.opId));
+    }
+  }
+
+  /**
+   * Run an ordinary document updater, but ship its vitals part as ops and
+   * only the rest (if any) as a whole-document PATCH. The PATCH re-runs the
+   * updater on the rebased document and then puts that document's own
+   * vitals back, so it can never write — or revert — a vitals field.
+   *
+   * `ops` overrides the computed vitals delta when the caller knows the
+   * intent better (damage/heal: absorption is computed by the server).
+   */
+  async function mutateSheet(
+    updater: (doc: NonNullable<typeof charDoc>) => void,
+    ops?: VitalsOp[]
+  ): Promise<void> {
+    const before = charDoc;
+    if (!before) return;
+    const after = structuredClone(before);
+    updater(after);
+    const vitalsOps =
+      ops ??
+      vitalsDiffOps(
+        vitalsOf(before as unknown as Record<string, unknown>),
+        vitalsOf(after as unknown as Record<string, unknown>)
+      );
+    const restChanged =
+      JSON.stringify(withoutVitals(after)) !== JSON.stringify(withoutVitals(before));
+    await Promise.all([
+      sendVitals(vitalsOps),
+      restChanged
+        ? patchDocument((d) => {
+            const own = vitalsOf(d as unknown as Record<string, unknown>);
+            updater(d);
+            const back = withVitals(d, own) as unknown as Record<string, unknown>;
+            const target = d as unknown as Record<string, unknown>;
+            for (const k of Object.keys(target)) if (!(k in back)) delete target[k];
+            Object.assign(target, back);
+          })
+        : Promise.resolve()
+    ]);
   }
 
   /** Mutations serialize through this chain so each clone bases off the
@@ -833,12 +1011,15 @@
 
     try {
       let res = await send(clone, lastKnownUpdatedAt);
-      if (res.status === 409) {
-        // Someone else wrote first. Rebase: re-apply the updater to the
-        // server's current document and retry once with its fresh token.
+      // Someone else wrote first (often a party member's vitals op). Rebase:
+      // re-apply the updater to the server's current document and retry
+      // with its fresh token — up to MAX_REBASES times, since several
+      // people tapping the same character mid-fight can each move it.
+      for (let attempt = 0; res.status === 409; attempt++) {
         const current = await parseWriteResponse(res);
-        if (!current?.document) {
-          liveDoc = prevDoc;
+        if (!current?.document || attempt >= MAX_REBASES) {
+          liveDoc = current?.document ?? prevDoc;
+          noteServerUpdatedAt(current?.updatedAt);
           toasts.add({ type: 'error', message: 'Edit conflicted with another update — not applied.' });
           return;
         }
@@ -847,14 +1028,6 @@
         noteServerUpdatedAt(current.updatedAt);
         liveDoc = rebased;
         res = await send(rebased, current.updatedAt);
-        if (res.status === 409) {
-          // Retry conflicted too — adopt the server's version and give up.
-          const latest = await parseWriteResponse(res);
-          liveDoc = latest?.document ?? prevDoc;
-          noteServerUpdatedAt(latest?.updatedAt);
-          toasts.add({ type: 'error', message: 'Edit conflicted with another update — not applied.' });
-          return;
-        }
       }
       if (!res.ok) {
         liveDoc = prevDoc;
@@ -866,8 +1039,15 @@
       }
       const body = await parseWriteResponse(res);
       noteServerUpdatedAt(body?.updatedAt);
-      // Adopt the server's echo (it rewrites document.id) as the new base.
-      if (body?.document) liveDoc = body.document;
+      // Adopt the server's echo (it rewrites document.id) as the new base —
+      // but keep vitals from a newer op response that overtook this one.
+      if (body?.document) {
+        const held = liveDoc;
+        liveDoc =
+          held && vitalsAckAt > body.updatedAt
+            ? withVitals(body.document, vitalsOf(held as unknown as Record<string, unknown>))
+            : body.document;
+      }
     } catch (e) {
       liveDoc = prevDoc;
       toasts.add({ type: 'error', message: `Failed to save change: ${String(e)}` });
@@ -903,7 +1083,23 @@
         break;
       }
     }
-    await patchDocument((d) => applySheetDamage(d, plan, saver, ctx));
+    // HP itself travels as a `damage` op (absorption computed against the
+    // stored values, so a concurrent hit from the party view still adds
+    // up). Everything else the hit causes — a saver's floor and spent use,
+    // unconscious, auto-cancelled activations — comes from the same rules
+    // module and is split into ops / a sheet write by mutateSheet.
+    const hpOps = new Set(['adjustHp', 'adjustTempHp', 'adjustFormHp']);
+    const probe = structuredClone(charDoc);
+    applySheetDamage(probe, plan, saver, ctx);
+    const sideOps = vitalsDiffOps(
+      vitalsOf(charDoc as unknown as Record<string, unknown>),
+      vitalsOf(probe as unknown as Record<string, unknown>)
+    ).filter((o) => !hpOps.has(o.op));
+    await mutateSheet((d) => applySheetDamage(d, plan, saver, ctx), [
+      { op: 'damage', amount: plan.amount },
+      ...(saver ? [{ op: 'floorHp', value: saver.setHpTo } as VitalsOp] : []),
+      ...sideOps
+    ]);
     damageInput = 0;
     if (plan.amount !== plan.rawAmount) {
       toasts.add({
@@ -918,23 +1114,14 @@
 
   async function applyHeal() {
     if (healInput <= 0 || !derived) return;
-    const amount = healInput;
-    const max = derived.stats.hp.max;
-    await patchDocument((d) => {
-      const wasDown = d.currentHp <= 0;
-      const next = applyHealDelta({ currentHp: d.currentHp, tempHp: d.tempHp }, amount, max);
-      d.currentHp = next.currentHp ?? 0;
-      if (wasDown) reviveFromZero(d);
-      else if (d.currentHp > 0) d.deathSaves = undefined;
-    });
+    // The heal op caps at max HP, clears death saves above 0 and ends the
+    // 0-HP knockout (the rules reviveFromZero applied here before).
+    await sendVitals([{ op: 'heal', amount: healInput }]);
     healInput = 0;
   }
 
   async function adjustDeathSave(kind: 'successes' | 'failures', delta: 1 | -1) {
-    await patchDocument((d) => {
-      if (!d.deathSaves) d.deathSaves = { successes: 0, failures: 0 };
-      d.deathSaves[kind] = Math.max(0, Math.min(3, d.deathSaves[kind] + delta));
-    });
+    await sendVitals([{ op: 'deathSave', result: kind === 'successes' ? 'success' : 'failure', delta }]);
   }
 
   /** Last death-save roll, shown beside the pips. */
@@ -953,27 +1140,17 @@
     recordRoll('Death save', result);
 
     const { natural } = result.d20!;
-    await patchDocument((d) => {
-      if (natural === 20) {
-        d.currentHp = Math.max(1, d.currentHp);
-        d.deathSaves = undefined;
-        return;
-      }
-      if (!d.deathSaves) d.deathSaves = { successes: 0, failures: 0 };
-      if (natural === 1) {
-        d.deathSaves.failures = Math.min(3, d.deathSaves.failures + 2);
-      } else if (result.total >= 10) {
-        d.deathSaves.successes = Math.min(3, d.deathSaves.successes + 1);
-      } else {
-        d.deathSaves.failures = Math.min(3, d.deathSaves.failures + 1);
-      }
-    });
+    await sendVitals(
+      natural === 20
+        ? [{ op: 'floorHp', value: 1 }, { op: 'clearDeathSaves' }]
+        : natural === 1
+          ? [{ op: 'deathSave', result: 'failure', delta: 2 }]
+          : [{ op: 'deathSave', result: result.total >= 10 ? 'success' : 'failure', delta: 1 }]
+    );
   }
 
   async function toggleHeroicInspiration() {
-    await patchDocument((d) => {
-      d.heroicInspiration = !d.heroicInspiration;
-    });
+    await sendVitals([{ op: 'inspiration', on: !charDoc?.heroicInspiration }]);
   }
 
   /** Hit-dice box: "11d6" total and what's left, per class (the die size
@@ -992,9 +1169,10 @@
 
   async function setTempHp() {
     const n = Math.max(0, Math.floor(tempHpDraft));
-    await patchDocument((d) => {
-      d.tempHp = n;
-    });
+    // Absolute value: compare-and-set against what this sheet shows, so a
+    // temp HP grant from the table in the meantime prompts instead of
+    // being silently replaced.
+    await sendVitals([{ op: 'setTempHp', value: n, expected: charDoc?.tempHp ?? 0 }]);
   }
 
   async function spendHitDie(classSlug: string) {
@@ -1020,10 +1198,10 @@
     const roll = rollPool(`1d${hitDieGuess}`, poolOptionsForHitDice(derived.stats));
     const rolled = roll?.total ?? avgPerHitDie(hitDieGuess);
     const recovery = Math.max(1, rolled + conMod);
-    await patchDocument((d) => {
-      d.hitDiceSpent[classSlug] = (d.hitDiceSpent[classSlug] ?? 0) + 1;
-      d.currentHp = Math.min(derived!.stats.hp.max, d.currentHp + recovery);
-    });
+    await sendVitals([
+      { op: 'spendHitDie', classSlug },
+      { op: 'heal', amount: recovery }
+    ]);
     if (roll) recordRoll(`Hit die (${classSlug})`, roll);
     restNote = `Spent 1 hit die (${classSlug}); rolled ${roll?.detail ?? rolled} ${
       conMod >= 0 ? '+' : '−'
@@ -1033,7 +1211,7 @@
   async function toggleCondition(name: string, on: boolean) {
     const available = derived?.availableActivations ?? [];
     const equipped = derived?.equipped ?? { armorType: null, shield: false };
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       const has = d.conditions.includes(name);
       if (on && !has) {
         d.conditions.push(name);
@@ -1056,7 +1234,7 @@
   }
 
   async function setConditionStack(name: string, level: number) {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       if (!d.conditionStacks) d.conditionStacks = {};
       d.conditionStacks[name] = Math.max(1, Math.min(10, level));
     });
@@ -1077,7 +1255,7 @@
     const opts: { variant?: string; slot?: number } = {};
     if (variant !== undefined) opts.variant = variant;
     if (slot !== undefined) opts.slot = slot;
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       const result = toggleActivation(d, available, id, on, opts);
       d.activations = result.character.activations ?? {};
       d.concentrating = result.character.concentrating ?? null;
@@ -1437,7 +1615,7 @@
     // rage actually ends.
     const r = derived?.resources.find((x) => x.id === id);
     const cond = delta > 0 ? r?.appliesCondition : undefined;
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.resourcesSpent ??= {};
       const next = Math.max(0, Math.min(max, (d.resourcesSpent[id] ?? 0) + delta));
       d.resourcesSpent[id] = next;
@@ -1479,7 +1657,7 @@
     if (!action || !der) return;
     if (!hasResourceBudget(action, der.resources)) return;
     let result = { applied: [] as string[], manual: [] as string[] };
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       result = applyActionUse(d, action, {
         resources: der.resources,
         spellSlots: der.stats.spellSlots
@@ -1568,7 +1746,7 @@
     const res =
       derived?.resources.find((r) => r.id === (action.spendsResource ?? action.id)) ?? null;
     const cost = action.spendsResource ? (action.resourceCost ?? 1) : 1;
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       if (res) {
         d.resourcesSpent ??= {};
         d.resourcesSpent[res.id] = Math.min(res.max, (d.resourcesSpent[res.id] ?? 0) + cost);
@@ -1619,30 +1797,30 @@
 
   // ---- reaction + concentration (M3.6) ----
   async function toggleReaction() {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.reactionUsedThisRound = !d.reactionUsedThisRound;
     });
   }
 
   // ---- action-economy slots (M3.7) ----
   async function toggleAction() {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.actionUsedThisRound = !d.actionUsedThisRound;
     });
   }
   async function toggleBonusAction() {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.bonusActionUsedThisRound = !d.bonusActionUsedThisRound;
     });
   }
   async function adjustMovement(deltaFt: number) {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       const cur = d.movementUsedThisRound ?? 0;
       d.movementUsedThisRound = Math.max(0, cur + deltaFt);
     });
   }
   async function resetMovement() {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.movementUsedThisRound = 0;
     });
   }
@@ -1653,13 +1831,13 @@
     const label = concDraft.trim();
     if (!label) return;
     const round = encState?.round ?? undefined;
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.concentrating = { label, ...(round != null ? { sinceRound: round } : {}) };
     });
     concDraft = '';
   }
   async function endConcentration() {
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.concentrating = null;
     });
   }
@@ -1693,7 +1871,7 @@
 
   async function setInventoryFlag(index: number, key: 'equipped' | 'attuned', on: boolean) {
     const available = derived?.availableActivations ?? [];
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       if (!d.inventory[index]) return;
       d.inventory[index][key] = on;
       // When equipped state changes, re-derive the equipped summary
@@ -2296,7 +2474,7 @@
     if (!derived) return;
     const slot = derived.stats.spellSlots[level];
     if (!slot || slot.used >= slot.max) return;
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.resourcesSpent ??= {};
       d.resourcesSpent[slotKey(level)] = Math.min(slot.max, (d.resourcesSpent[slotKey(level)] ?? 0) + 1);
     });
@@ -2305,7 +2483,7 @@
     if (!derived) return;
     const slot = derived.stats.spellSlots[level];
     if (!slot || slot.used <= 0) return;
-    await patchDocument((d) => {
+    await mutateSheet((d) => {
       d.resourcesSpent ??= {};
       d.resourcesSpent[slotKey(level)] = Math.max(0, (d.resourcesSpent[slotKey(level)] ?? 0) - 1);
     });
