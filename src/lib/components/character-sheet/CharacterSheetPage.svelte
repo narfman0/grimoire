@@ -942,7 +942,8 @@
       ops ??
       vitalsDiffOps(
         vitalsOf(before as unknown as Record<string, unknown>),
-        vitalsOf(after as unknown as Record<string, unknown>)
+        vitalsOf(after as unknown as Record<string, unknown>),
+        sheetLimits
       );
     const restChanged =
       JSON.stringify(withoutVitals(after)) !== JSON.stringify(withoutVitals(before));
@@ -1100,7 +1101,7 @@
     if (reallyDrops) {
       const probe = structuredClone(charDoc);
       applySheetDamage(probe, plan, saver, ctx);
-      sideOps = vitalsDiffOps(beforeVitals, vitalsOf(probe as unknown as Record<string, unknown>)).filter(
+      sideOps = vitalsDiffOps(beforeVitals, vitalsOf(probe as unknown as Record<string, unknown>), sheetLimits).filter(
         (o) => !hpOps.has(o.op)
       );
     }
@@ -1269,11 +1270,20 @@
     const opts: { variant?: string; slot?: number } = {};
     if (variant !== undefined) opts.variant = variant;
     if (slot !== undefined) opts.slot = slot;
-    await mutateSheet((d) => {
-      const result = toggleActivation(d, available, id, on, opts);
-      d.activations = result.character.activations ?? {};
-      d.concentrating = result.character.concentrating ?? null;
-    });
+    // Uses, on/off and the concentration it moves are vitals — the same
+    // `activate` op the party view sends, so a Rage started at the table
+    // and one tapped here can't double-spend. Variant / slot picks ride the
+    // sheet PATCH (mutateSheet only sends it when they changed).
+    const current = available.find((a) => a.id === id);
+    if (on && current && current.usesRemaining === 0) return;
+    await mutateSheet(
+      (d) => {
+        const result = toggleActivation(d, available, id, on, opts);
+        d.activations = result.character.activations ?? {};
+        d.concentrating = result.character.concentrating ?? null;
+      },
+      [{ op: 'activate', id, on, spendUse: true }]
+    );
   }
 
   async function handleActivationRestPick(
