@@ -364,8 +364,9 @@ party's sheet PDFs. Prod content is pushed by hand with `push-to-prod.py`.
 
 1. **[B]+[C] Ship the button.** Done, apart from the owner setting
    `GITHUB_FEEDBACK_TOKEN` on Fly.
-2. **Packs to a private GitHub repo.** Owner changes the prod login the
-   pack scripts use first. Party as collaborators, `owners.json` mapping each player to their
+2. **Packs to a private GitHub repo.** The pack scripts now use an
+   import-only personal API token (/me/tokens); the owner makes one, then
+   changes the account login before the packs history leaves srv. Party as collaborators, `owners.json` mapping each player to their
    paths, `master` protected, a short CONTRIBUTING for players.
 3. **The lane, for the app.** Built. Owner sets the Claude sign-in and
    three tokens, then the stages go `dry-run` → `triage` → `fix-branch` →

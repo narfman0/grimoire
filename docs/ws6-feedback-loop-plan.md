@@ -86,8 +86,11 @@ Until the runner triages, reports arrive as issues with no notification
 
 ## Phase 2 — Packs on GitHub (6.2)
 
-1. **Owner:** change the prod login the pack scripts use (see the history
-   note above), then update `.env` next to `push-to-prod.py`.
+1. Done: the pack scripts authenticate with a personal API token
+   (`GRIMOIRE_TOKEN`, scope "Import content", made at /me/tokens) instead
+   of the owner's password. **Owner:** make the token, put it in `.env`
+   next to `push-to-prod.py`, then change the account login as the history
+   note above asks; no script needs it any more.
 2. Create private `narfman0/grimoire-packs`, push `master`, make GitHub
    `origin`. The srv bare repo stays as a mirror the runner pushes to.
 3. Done: README refreshed and a `CONTRIBUTING.md` for players added
@@ -154,7 +157,7 @@ and let the fixer change pack data when triage says the bug is content.
 |---|---|---|
 | Phase 1 | an hour of agent work | feedback PAT → Fly secret |
 | Phase 3a | built; rollout through the stages | Claude sign-in, three tokens |
-| Phase 2 | half a day | new prod password, party usernames, decision 1 and 3 |
+| Phase 2 | half a day | import token, new prod password, party usernames |
 | Phase 3b | a day | nothing new |
 
 Phase 1 is useful alone. Phase 2 and 3a do not depend on each other.
@@ -173,5 +176,5 @@ GitHub-hosted runner or on one a public repository can reach.
 - Stripping the prose fields from the packs (what a public repo would need).
 - Moving fullpod's agent workflows onto the same runner. The lane takes a
   list of target repositories, so that stays possible.
-- A dedicated prod account or API token for pack imports. v1 keeps the
-  owner's login on srv.
+- A separate prod account for pack imports. The publisher uses the owner's
+  import-only token.
