@@ -650,6 +650,40 @@ export interface AppliedModifier {
   limit?: { per: string; uses: number };
 }
 
+/** A weapon cantrip's rider on one weapon attack (see Action.cantripRiders). */
+export interface CantripRider {
+  spell: { kind: string; slug: string };
+  /** Spell display name ("Booming Blade"). */
+  name: string;
+  /** Scaled dice, in the order authored ("2d8 thunder" on a hit, "3d8
+   *  thunder" if the target moves). `label` is the authored short label. */
+  damage: Array<{ formula: string; type: string; label?: string }>;
+}
+
+/** `data.weaponCantrip` on a spell row: a cantrip cast through a weapon
+ *  attack. derive() applies it to every equipped weapon attack the
+ *  character can make that matches `weapons`, as long as the spell's own
+ *  cast action exists (known + prepared, or granted by a feat/feature).
+ *
+ *  - `riders` (Booming Blade, Green-Flame Blade): extra damage the attack
+ *    deals, surfaced on the weapon's Action.cantripRiders. Dice use the
+ *    damage-part shape (`dice` + optional `scalesWithCharacterLevel`); a
+ *    part that scales from nothing (`dice: "0"`) is omitted until it has
+ *    dice.
+ *  - `damageDie` (Shillelagh): the weapon's damage die becomes this one; a
+ *    separate attack Action "<Spell> Using <Weapon>" is emitted with the
+ *    weapon's bonuses kept. `ability: 'spellcasting-if-higher'` swaps the
+ *    attack/damage ability modifier for the character's spellcasting
+ *    modifier when that is higher. */
+export interface WeaponCantripDeclaration {
+  /** 'melee' / 'ranged' match by attack range; an array matches weapon
+   *  slugs (an item's own slug or its declared `baseWeapon`). */
+  weapons: 'melee' | 'ranged' | string[];
+  riders?: Array<{ dice: string; type: string; label?: string; scalesWithCharacterLevel?: Record<string, string> }>;
+  damageDie?: { dice: string; scalesWithCharacterLevel?: Record<string, string> };
+  ability?: 'spellcasting-if-higher';
+}
+
 export interface Action {
   id: string;
   sourceContent: { kind: string; slug: string };
@@ -667,6 +701,14 @@ export interface Action {
    *  this attack — set only when the weapon is one of their Weapon Mastery
    *  picks. Display contract; the property's effect is resolved at the table. */
   weaponMastery?: string;
+  /** Extra damage a weapon cantrip the character can cast adds to this
+   *  weapon attack (Booming Blade: "+2d8 thunder on a hit, 3d8 if the
+   *  target moves"). One entry per cantrip; dice already scaled to the
+   *  character level. See WeaponCantripDeclaration. */
+  cantripRiders?: CantripRider[];
+  /** Set on an attack synthesized from a weapon cantrip that changes the
+   *  weapon itself (Shillelagh): the weapon attack it was built from. */
+  viaWeapon?: { actionId: string; kind: string; slug: string; name: string };
   /** Description prose surfaced to the planner UI / hover tooltip. Populated
    *  on synthesized Actions (maneuvers etc.) so the player can read the
    *  RAW effect without leaving the planner. Optional everywhere else. */

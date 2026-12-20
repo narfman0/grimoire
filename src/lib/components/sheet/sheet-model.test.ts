@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { derive } from '$lib/rules/derive';
 import { loadAllPacks } from '$lib/rules/__tests__/setup/load-packs';
 import * as ray from '$lib/rules/__tests__/fixtures/tortle-chronurgy-wizard';
+import type { ContentRow } from '$lib/rules/types';
 import {
   advancementLabel,
   carryingCapacity,
@@ -10,9 +11,11 @@ import {
   headerInfo,
   inventoryRows,
   spellDurationLabels,
+  spellRangeLabel,
   spellTable,
   spellTimeLabel,
-  totalCarriedWeight
+  totalCarriedWeight,
+  weaponAttackRows
 } from './sheet-model';
 
 const PACKS = loadAllPacks();
@@ -162,5 +165,116 @@ describe('sheet-model (Ray)', () => {
       full: 'Concentration, up to 10 minutes',
       short: '10m'
     });
+  });
+});
+
+describe('sheet-model: weapon notes, self-area ranges, feat spells', () => {
+  it('weapon notes carry charges, hyphenated properties, range and cantrip riders', () => {
+    const rows: Record<string, ContentRow> = {
+      staff: {
+        kind: 'item',
+        slug: 'staff',
+        version: 1,
+        source: 't',
+        name: 'Staff',
+        data: { weaponType: 'simple-melee', properties: ['versatile'], mastery: 'topple' }
+      },
+      bow: {
+        kind: 'item',
+        slug: 'bow',
+        version: 1,
+        source: 't',
+        name: 'Bow',
+        data: { weaponType: 'martial-ranged', properties: ['ammunition', 'two-handed'], range: { normal: 150, long: 600 } }
+      },
+      shillelagh: {
+        kind: 'spell',
+        slug: 'shillelagh',
+        version: 1,
+        source: 't',
+        name: 'Shillelagh',
+        data: { level: 0, components: ['v', 's', 'm'], duration: '1 minute' }
+      }
+    };
+    const attackRows = weaponAttackRows(
+      {
+        actions: [
+          {
+            id: 'item/staff/a',
+            name: 'Staff Attack',
+            type: 'attack',
+            cost: 'action',
+            sourceContent: { kind: 'item', slug: 'staff' },
+            attackBonus: 10,
+            damageRolls: [{ formula: '1d6+8', type: 'bludgeoning' }],
+            cantripRiders: [
+              {
+                name: 'Booming Blade',
+                damage: [
+                  { formula: '2d8', type: 'thunder' },
+                  { formula: '3d8', type: 'thunder' }
+                ]
+              }
+            ]
+          },
+          {
+            id: 'item/bow/a',
+            name: 'Bow Attack',
+            type: 'attack',
+            cost: 'action',
+            sourceContent: { kind: 'item', slug: 'bow' },
+            attackBonus: 7,
+            damageRolls: [{ formula: '1d8+3', type: 'piercing' }]
+          },
+          {
+            id: 'spell/shillelagh/via/item/staff/a',
+            name: 'Shillelagh Using Staff',
+            type: 'attack',
+            cost: 'action',
+            sourceContent: { kind: 'spell', slug: 'shillelagh' },
+            attackBonus: 10,
+            damageRolls: [{ formula: '1d12+8', type: 'bludgeoning' }],
+            viaWeapon: { slug: 'staff', name: 'Staff' }
+          }
+        ],
+        resources: [
+          { id: 'item/staff/charges', name: 'Charges', max: 6, used: 1, per: 'dawn', sourceContent: { kind: 'item', slug: 'staff' } }
+        ]
+      },
+      (ref) => rows[ref.slug]
+    );
+    expect(attackRows.map((r) => [r.name, r.hit, r.damage, r.notes])).toEqual([
+      ['Staff', '+10', '1d6+8 Bludgeoning', '5/6 Charges, Simple, Versatile, Topple, Booming Blade: 2d8 Thunder, 3d8 Thunder'],
+      ['Bow', '+7', '1d8+3 Piercing', 'Martial, Ammunition, Two-Handed, Range (150/600)'],
+      ['Shillelagh Using Staff', '+10', '1d12+8 Bludgeoning', 'D: 1m, V/S/M']
+    ]);
+  });
+
+  it('self-centred areas read like D&D Beyond', () => {
+    expect(spellRangeLabel({ value: 5, units: 'self (5 ft sphere)' })).toBe('Self/5 ft. Sphere');
+    expect(spellRangeLabel({ value: 15, units: 'self (15 ft radius)' })).toBe('Self/15 ft.');
+    expect(spellRangeLabel({ value: 60, units: 'self (60 ft cone)' })).toBe('Self/60 ft. Cone');
+    expect(spellRangeLabel({ value: 0, units: 'self' })).toBe('Self');
+  });
+
+  it('feat-picked spells list under the feat, the level 1+ pick prepared', () => {
+    const doc = {
+      ...ray.CHARACTER,
+      feats: [
+        ...ray.CHARACTER.feats,
+        { kind: 'feat', slug: 'test-initiate', version: 1, choices: { spell: { spells: ['guidance', 'healing-word'] } } }
+      ]
+    };
+    const featLookup: typeof lookup = (ref) =>
+      ref.kind === 'feat' && ref.slug === 'test-initiate'
+        ? { kind: 'feat', slug: 'test-initiate', version: 1, source: 't', name: 'Test Initiate', data: {} }
+        : lookup(ref);
+    const picked = spellTable(doc, derived, featLookup)
+      .flatMap((g) => g.rows)
+      .filter((r) => r.source === 'Test Initiate');
+    expect(picked.map((r) => [r.name, r.level, r.prepared])).toEqual([
+      ['Guidance', 0, null],
+      ['Healing Word', 1, true]
+    ]);
   });
 });

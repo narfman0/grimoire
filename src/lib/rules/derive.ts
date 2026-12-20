@@ -29,6 +29,7 @@ import { predicateMatches, validatePredicateBlock, type PredicateContext } from 
 import { SKILLS, SKILL_ABILITY } from './skills';
 import { slugify } from './slug';
 import { applyUpcast } from './upcast';
+import { applyWeaponCantrips } from './weapon-cantrips';
 import type {
   AbilityCell,
   AbilityKey,
@@ -2727,6 +2728,9 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // Remaining Derived manifests, each assembled by its own helper.
   // -------------------------------------------------------------------------
   tagWeaponMasteries(phase);
+  // Weapon cantrips (Booming Blade riders, Shillelagh variants) read the
+  // finished weapon attacks, so they run after modifiers + mastery tags.
+  applyWeaponCantrips(actions, phase.content, stats);
   const resources = collectResources(phase, freeCastEntries);
   const toggles = collectToggles(phase);
   const outboundEffects = collectOutboundEffects(phase);

@@ -209,7 +209,7 @@
     >[0]['availableActivations']
   });
   $: attackRows = weaponAttackRows(
-    { actions: actions as Parameters<typeof weaponAttackRows>[0]['actions'] },
+    { actions: actions as Parameters<typeof weaponAttackRows>[0]['actions'], resources },
     contentLookup
   );
   $: usableActionIds = new Set(actions.filter((a) => a.grants || a.spendsResource).map((a) => a.id));

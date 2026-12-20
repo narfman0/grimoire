@@ -314,6 +314,10 @@ interface ActionLike {
   saveDC?: { ability: string; value: number };
   damageRolls?: Array<{ formula: string; type: string }>;
   spendsResource?: string;
+  /** Weapon-cantrip riders on a weapon attack (Booming Blade). */
+  cantripRiders?: Array<{ name: string; damage: Array<{ formula: string; type: string }> }>;
+  /** Set on a weapon-cantrip attack variant (Shillelagh Using Colossus). */
+  viaWeapon?: { slug: string; name: string };
 }
 
 interface ResourceLike {
@@ -499,11 +503,29 @@ function stripCast(name: string): string {
   return name.replace(/^Cast\s+/, '').replace(/\s+Attack$/, '');
 }
 
+/** "two-handed" → "Two-Handed" (hyphens kept, unlike titleCase). */
+function propertyLabel(p: string): string {
+  return p
+    .split('-')
+    .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join('-');
+}
+
+/** "Range (30/120)" from a `{ normal, long }` range block. */
+function rangeNote(range: unknown): string | null {
+  if (!range || typeof range !== 'object') return null;
+  const r = range as { normal?: unknown; long?: unknown };
+  if (typeof r.normal !== 'number') return null;
+  return typeof r.long === 'number' ? `Range (${r.normal}/${r.long})` : `Range (${r.normal})`;
+}
+
 /** Weapon Attacks & Cantrips: equipped weapons and natural weapons
  *  (attack actions sourced from items / features / species), plus cantrip
- *  attacks and save cantrips with their scaled dice. */
+ *  attacks and save cantrips with their scaled dice. Weapon notes follow
+ *  the PDF: charges, category, properties, mastery, range, then any
+ *  weapon-cantrip riders ("Booming Blade: 2d8 Thunder, 3d8 Thunder"). */
 export function weaponAttackRows(
-  derived: { actions: ActionLike[] },
+  derived: { actions: ActionLike[]; resources?: ResourceLike[] },
   lookup: ContentLookup | null
 ): AttackRow[] {
   const rows: AttackRow[] = [];
@@ -517,12 +539,15 @@ export function weaponAttackRows(
       if (level !== 0) continue;
       if (a.attackBonus == null && !a.saveDC) continue;
       if (!damage) continue;
+      const dur = spellDurationLabels(data.duration, data.concentration === true);
       rows.push({
         id: a.id,
-        name: row?.name ?? stripCast(a.name),
+        name: a.viaWeapon ? a.name : (row?.name ?? stripCast(a.name)),
         hit: a.attackBonus != null ? fmtMod(a.attackBonus) : `${abilityAbbr(a.saveDC!.ability)} ${a.saveDC!.value}`,
         damage,
-        notes: componentsShort(data.components)
+        notes: a.viaWeapon
+          ? [dur.short ? `D: ${dur.short}` : null, componentsShort(data.components) || null].filter(Boolean).join(', ')
+          : componentsShort(data.components)
       });
       continue;
     }
@@ -530,12 +555,19 @@ export function weaponAttackRows(
     if (a.type !== 'attack' && a.type !== 'weapon-attack') continue;
     const notes: string[] = [];
     if (kind === 'item') {
+      const charges = derived.resources?.find((r) => r.id === `item/${a.sourceContent.slug}/charges`);
+      if (charges) notes.push(`${charges.max - charges.used}/${charges.max} Charges`);
       const wt = typeof data.weaponType === 'string' ? data.weaponType : '';
       if (wt) notes.push(titleCase(wt.split('-')[0]));
       for (const p of Array.isArray(data.properties) ? data.properties : []) {
-        if (typeof p === 'string') notes.push(titleCase(p));
+        if (typeof p === 'string') notes.push(propertyLabel(p));
       }
       if (typeof data.mastery === 'string' && data.mastery) notes.push(titleCase(data.mastery));
+      const range = rangeNote(data.thrownRange) ?? rangeNote(data.range);
+      if (range) notes.push(range);
+    }
+    for (const rider of a.cantripRiders ?? []) {
+      notes.push(`${rider.name}: ${rider.damage.map((d) => `${d.formula} ${titleCase(d.type)}`).join(', ')}`);
     }
     rows.push({
       id: a.id,
@@ -897,6 +929,14 @@ export function spellRangeLabel(range: unknown): string {
   if (!range || typeof range !== 'object') return '--';
   const r = range as { value?: number; units?: string };
   const units = (r.units ?? '').toLowerCase();
+  // Self-centred areas authored as "self (15 ft cone)": D&D Beyond prints
+  // "Self/15 ft. Cone". A bare "radius" names no shape ("Self/15 ft.").
+  const self = units.match(/^self\s*\(\s*(\d+(?:\.\d+)?)\s*(ft|feet|foot|mi|miles?)\.?(?:\s+([a-z-]+))?\s*\)$/);
+  if (self) {
+    const unit = self[2].startsWith('f') ? 'ft.' : 'mi.';
+    const shape = self[3] && self[3] !== 'radius' ? ` ${titleCase(self[3])}` : '';
+    return `Self/${self[1]} ${unit}${shape}`;
+  }
   if (units === 'touch') return 'Touch';
   if (units === 'self') return 'Self';
   if (units === 'sight') return 'Sight';
@@ -968,6 +1008,8 @@ interface SpellDerived {
     spellSlots: Record<number, { max: number; used: number }>;
   };
   resources: ResourceLike[];
+  /** Used to read a weapon cantrip's attack (Shillelagh Using Colossus). */
+  actions?: ActionLike[];
 }
 
 function spellRowFrom(
@@ -988,6 +1030,14 @@ function spellRowFrom(
   if (act?.attack && derived.stats.spellAttackBonus != null) saveAtk = fmtMod(derived.stats.spellAttackBonus);
   else if (act?.save?.ability && derived.stats.spellSaveDC != null)
     saveAtk = `${abilityAbbr(act.save.ability)} ${derived.stats.spellSaveDC}`;
+  else {
+    // Weapon cantrip that becomes the weapon (Shillelagh): the imbued
+    // weapon attack's to-hit, like D&D Beyond.
+    const via = derived.actions?.find(
+      (a) => a.viaWeapon && a.sourceContent.slug === slug && a.attackBonus != null
+    );
+    if (via) saveAtk = fmtMod(via.attackBonus!);
+  }
   const area = spellAreaLabel(act?.target);
   const range = spellRangeLabel(data.range);
   const letters = spellComponentLetters(data.components);
@@ -1041,6 +1091,24 @@ export function spellTable(
     if (!r) continue;
     r.prepared = r.level === 0 ? null : prepared.has(ref.slug);
     rows.push(r);
+  }
+  // Feat-picked spells (Magic Initiate's two cantrips + level 1 spell),
+  // with the feat as their source. The level 1+ pick is always prepared.
+  const knownSlugs = new Set(doc.spells.known.map((r) => r.slug));
+  for (const feat of doc.feats ?? []) {
+    const picks = (feat.choices?.spell as { spells?: unknown } | undefined)?.spells;
+    if (!Array.isArray(picks)) continue;
+    const featName = rowName(lookup, 'feat', feat.slug, feat.authorUserId);
+    for (const slug of picks) {
+      if (typeof slug !== 'string' || knownSlugs.has(slug)) continue;
+      const r = spellRowFrom(`feat:${feat.slug}:${slug}`, slug, lookup, derived, {
+        source: featName,
+        prepared: null
+      });
+      if (!r) continue;
+      r.prepared = r.level === 0 ? null : true;
+      rows.push(r);
+    }
   }
   // Item-granted casts (Driftglobe → Light, Daylight). Attunement items
   // only count while attuned, mirroring derive()'s attunement gate.
