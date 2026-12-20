@@ -31,7 +31,14 @@ interface PackMeta {
   default_source: string;
 }
 
-export function loadAllPacks(): Map<string, ContentRow> {
+/**
+ * `srdWins`: resolve like production instead. In prod the SRD rows are
+ * global content and grimoire-packs rows are imported homebrew; a ref with
+ * no author hint resolves the global (SRD) row first, so an extras row
+ * never shadows an SRD row of the same kind/slug. The default (extras win)
+ * keeps the older fixtures' synthetic overrides (polearm-master, tiefling…).
+ */
+export function loadAllPacks(opts: { srdWins?: boolean } = {}): Map<string, ContentRow> {
   const map = new Map<string, ContentRow>();
   walkRoot(SRD_DIR, map);
   // The extras dir is a single pack rooted directly (not under a parent
@@ -40,7 +47,9 @@ export function loadAllPacks(): Map<string, ContentRow> {
     const meta = JSON.parse(
       readFileSync(join(EXTRAS_PACK_DIR, 'meta.json'), 'utf8')
     ) as PackMeta;
-    walkPack(EXTRAS_PACK_DIR, meta, map);
+    const extras = new Map<string, ContentRow>();
+    walkPack(EXTRAS_PACK_DIR, meta, opts.srdWins ? extras : map);
+    for (const [key, row] of extras) if (!map.has(key)) map.set(key, row);
   }
   return map;
 }

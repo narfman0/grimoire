@@ -251,6 +251,14 @@
       "abilityChoices": [
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "action-modifier",
@@ -345,6 +353,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "triggers": [
         {
           "kind": "trigger",
@@ -419,6 +436,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "action-modifier",
@@ -483,6 +509,16 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -540,6 +576,19 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "note": "2024 SRD 5.2 Resilient. Choose one ability you lack save proficiency in; +1 to that ability (max 20) and gain saving-throw proficiency in it. The +1 and save-proficiency are emitted by the engine from character.feats[].choices.ability (analogous to background ASI distribution). No fixed modifiers at the feat level because the ability is per-character.",
       "modifiers": []
     }
@@ -751,6 +800,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "triggers": [
         {
           "kind": "trigger",
@@ -793,6 +851,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -840,6 +907,14 @@
       "repeatable": true,
       "note": "2024 SRD 5.2 Elemental Adept. Choose one of acid, cold, fire, lightning or thunder; the pick lives on character.feats[].choices.modifierFromChoice and records the type on trait.elemental-adept-damage-type. Only the picked type's two toggles are derived: Ignore Resistance (damage.ignore-resistance) and Damage Floor (damage.die.min UPGRADE 2), both defaultEnabled:false because the engine has no spell-damage-type predicate — the player enables them when casting a spell of the chosen type. The feat is repeatable, so a second copy is a second feat entry with its own pick.",
       "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "int",
+            "wis",
+            "cha"
+          ]
+        },
         "modifierFromChoice": {
           "label": "Damage type",
           "picks": 1,
@@ -1123,6 +1198,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -1177,6 +1261,14 @@
       "abilityChoices": [
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "dex"
+          ]
+        }
+      },
       "triggers": [
         {
           "kind": "trigger",
@@ -1286,6 +1378,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -1685,6 +1786,19 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "activities": [
         {
           "id": "boon-combat-prowess-peerless-aim",
@@ -1720,6 +1834,19 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "triggers": [
         {
           "kind": "trigger",
@@ -1761,6 +1888,19 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "activities": [
         {
           "id": "boon-fate-improve-fate",
@@ -1792,6 +1932,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "action-modifier",
@@ -1848,6 +1997,16 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "triggers": [
         {
           "kind": "trigger",
@@ -1893,6 +2052,19 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -1931,6 +2103,19 @@
         "wis",
         "cha"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -1957,6 +2142,15 @@
         "str",
         "dex"
       ],
+      "choices": {
+        "asi": {
+          "bonus": 1,
+          "allowedAbilities": [
+            "str",
+            "dex"
+          ]
+        }
+      },
       "modifiers": [
         {
           "kind": "stat-modifier",
