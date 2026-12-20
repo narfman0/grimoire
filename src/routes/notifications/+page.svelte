@@ -37,7 +37,7 @@
         >
           <div class="mb-1 flex items-center gap-2 text-xs text-slate-400">
             {#if n.readAt === null}<span class="font-semibold text-emerald-300">New</span>{/if}
-            <span>{n.type === 'feedback_resolved' ? 'Feedback' : n.type === 'homebrew_version_published' ? 'Homebrew update' : n.type}</span>
+            <span>{n.type === 'feedback_resolved' ? (n.feedbackNumber !== null ? `Your report #${n.feedbackNumber}` : 'Feedback') : n.type === 'homebrew_version_published' ? 'Homebrew update' : n.type}</span>
             <span class="ml-auto">{when(n.createdAt)}</span>
           </div>
           {#if n.type === 'feedback_resolved' && n.feedbackNumber !== null}
