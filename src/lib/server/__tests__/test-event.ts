@@ -22,6 +22,10 @@ interface MakeEventOpts {
   method?: string;
   url?: string;
   searchParams?: Record<string, string>;
+  /** Extra request headers (e.g. `authorization`). */
+  headers?: Record<string, string>;
+  /** The matched route id, as hooks see it (`/api/characters/[id]`). */
+  routeId?: string;
 }
 
 /** Same stub as makeEvent, but typed to satisfy SvelteKit's per-route
@@ -41,7 +45,10 @@ export function makeEvent(opts: MakeEventOpts = {}): AnyEvent {
   const method = opts.method ?? (hasBody ? 'POST' : 'GET');
   const request = new Request(url.toString(), {
     method,
-    headers: opts.body !== undefined ? { 'content-type': 'application/json' } : {},
+    headers: {
+      ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(opts.headers ?? {})
+    },
     body:
       opts.formData !== undefined
         ? opts.formData
@@ -64,7 +71,7 @@ export function makeEvent(opts: MakeEventOpts = {}): AnyEvent {
     fetch: globalThis.fetch,
     getClientAddress: () => '127.0.0.1',
     platform: undefined,
-    route: { id: null },
+    route: { id: opts.routeId ?? null },
     setHeaders: () => {},
     isDataRequest: false,
     isSubRequest: false

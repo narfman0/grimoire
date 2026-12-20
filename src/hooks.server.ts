@@ -3,7 +3,8 @@ import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
 import { sequence } from '@sveltejs/kit/hooks';
 import { eq } from 'drizzle-orm';
 import { seedSrdIfMissing } from '$lib/server/content';
-import { loadUserFromCookie, deleteExpiredSessions } from '$lib/server/auth/sessions';
+import { authenticate } from '$lib/server/auth/request-auth';
+import { deleteExpiredSessions } from '$lib/server/auth/sessions';
 import { closeDb, db, schema } from '$lib/server/db';
 import { logger } from '$lib/server/logger';
 
@@ -40,8 +41,8 @@ export const init: ServerInit = async () => {
 
 const appHandle: Handle = async ({ event, resolve }) => {
   event.locals.requestId = crypto.randomUUID();
-  event.locals.user = await loadUserFromCookie(event.cookies);
-  const response = await resolve(event);
+  const refused = await authenticate(event);
+  const response = refused ?? (await resolve(event));
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'SAMEORIGIN');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');

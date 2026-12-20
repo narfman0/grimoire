@@ -22,6 +22,9 @@
 // touches another user's rows or the SRD-pack-loaded global rows that share
 // a slug (owner_user_id = null is a distinct identity).
 //
+// Auth: a session, or a personal API token with the `content:import` scope
+// (auth/api-tokens.ts), so a publishing script needs no password.
+//
 // The whole import runs inside one db.transaction. Per-row validation
 // failures (bad `data` payload for the row's kind) are collected into
 // errors[] and reported in the response — they do NOT abort sibling rows.
@@ -211,6 +214,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 export const _openapi = {
   POST: {
     summary: "Bulk import a pack-shaped manifest as the caller's homebrew",
+    description:
+      'Scripts can call this with a personal API token that has the `content:import` scope (`Authorization: Bearer <token>`, made at /me/tokens) instead of a session.',
     body: HomebrewImportRequest,
     response: z.object({
       created: z.number().int().nonnegative(),

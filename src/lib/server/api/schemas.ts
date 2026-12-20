@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { extendZodWithOpenApi } from '@asteasolutions/zod-to-openapi';
+import { SCOPE_NAMES } from '$lib/server/auth/token-scopes';
 
 extendZodWithOpenApi(z);
 
@@ -667,3 +668,39 @@ export const FeedbackCreate = z
 export const FeedbackCreated = z
   .object({ issue: z.number().int().positive(), url: z.string().url() })
   .openapi('FeedbackCreated');
+
+// ---------------------------------------------------------------------------
+// Personal API tokens (auth/api-tokens.ts)
+// ---------------------------------------------------------------------------
+
+export const ApiTokenScope = z.enum(SCOPE_NAMES).openapi('ApiTokenScope');
+
+export const ApiTokenCreate = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    scopes: z.array(ApiTokenScope).min(1).max(10),
+    /** Days until the token stops working. Omit for a token that never
+     *  expires. */
+    expiresInDays: z.number().int().min(1).max(366).optional()
+  })
+  .openapi('ApiTokenCreate');
+
+export const ApiTokenSchema = z
+  .object({
+    id: Uuid,
+    name: z.string(),
+    /** The first characters of the token, to tell tokens apart. */
+    prefix: z.string(),
+    scopes: z.array(ApiTokenScope),
+    createdAt: TimestampMs,
+    expiresAt: TimestampMs.nullable(),
+    lastUsedAt: TimestampMs.nullable()
+  })
+  .openapi('ApiToken');
+
+export const ApiTokenList = z.object({ tokens: z.array(ApiTokenSchema) }).openapi('ApiTokenList');
+
+/** The only response that ever carries the token itself. */
+export const ApiTokenCreated = ApiTokenSchema.extend({ token: z.string() }).openapi(
+  'ApiTokenCreated'
+);

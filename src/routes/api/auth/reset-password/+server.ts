@@ -7,6 +7,7 @@ import { OkResponse } from '$lib/server/api/responses';
 import { isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
 import { hashPassword } from '$lib/server/auth/passwords';
 import { destroyAllSessions } from '$lib/server/auth/sessions';
+import { revokeAllApiTokens } from '$lib/server/auth/api-tokens';
 import { logAuthEvent } from '$lib/server/auth/audit-log';
 import type { RequestHandler } from './$types';
 
@@ -49,6 +50,9 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     .where(eq(schema.users.id, user.id));
 
   await destroyAllSessions(user.id);
+  // A reset means the account was out of its owner's hands, or might have
+  // been. Tokens made meanwhile must not outlive it.
+  await revokeAllApiTokens(user.id);
   await logAuthEvent({ userId: user.id, action: 'password_reset' });
 
   return json({ ok: true });

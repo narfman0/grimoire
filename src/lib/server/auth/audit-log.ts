@@ -10,6 +10,8 @@ export type AuthAction =
   | 'password_reset'
   | 'password_changed'
   | 'resend_verify'
+  | 'api_token_created'
+  | 'api_token_revoked'
   /** A DM changed who may act for whom in a campaign. Recorded so a player
    *  who suddenly can't roll for a friend can be given a reason. */
   | 'campaign_permission_changed';

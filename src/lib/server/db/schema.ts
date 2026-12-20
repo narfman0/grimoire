@@ -225,6 +225,32 @@ export const sessions = sqliteTable('sessions', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
 });
 
+/** Personal API tokens: a way for a script to act as its owner without the
+ *  owner's password. Only the SHA-256 of the token is stored; the token is
+ *  shown once, when it is made. `scopes` is a JSON array of scope names, and a
+ *  token reaches only the routes its scopes name (auth/api-tokens.ts). */
+export const apiTokens = sqliteTable(
+  'api_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    /** The first characters of the token, to tell tokens apart in a list. */
+    prefix: text('prefix').notNull(),
+    scopes: text('scopes').notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs)
+  },
+  (t) => ({
+    byHash: uniqueIndex('api_tokens_hash').on(t.tokenHash),
+    byUser: index('api_tokens_user').on(t.userId)
+  })
+);
+
 export const campaignMembers = sqliteTable(
   'campaign_members',
   {

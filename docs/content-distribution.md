@@ -202,6 +202,29 @@ curl -b cookies.txt -X POST -H 'content-type: application/json' \
   --data-binary @backup.json http://localhost:5173/api/homebrew/import
 ```
 
+## Scripts: personal API tokens
+
+A script that imports content should not hold its owner's password. Make a
+token at **/me/tokens** (the header's username link, then "API tokens") with
+the **Import content** scope and send it as a bearer token:
+
+```bash
+curl -X POST -H "authorization: Bearer $GRIMOIRE_TOKEN" -H 'content-type: application/json' \
+  --data-binary @backup.json https://<host>/api/homebrew/import
+```
+
+- The token is shown once, when it is made. The server keeps only its hash.
+- It reaches only the routes its scopes name: a `content:import` token can
+  call `POST /api/homebrew/import` and nothing else, whoever owns it. Every
+  other route answers 403, including the ones that make and revoke tokens.
+- A request with a token is judged by the token alone; a session cookie sent
+  along is ignored.
+- Revoke it at /me/tokens. A password reset by email revokes all of an
+  account's tokens; changing the password while signed in does not.
+
+Adding a scope is one entry in `src/lib/server/auth/token-scopes.ts` (its
+label and the `METHOD route-id` pairs it reaches).
+
 ## Bootstrap recipe — operator-owned grimoire-packs
 
 A fresh deploy now has the SRD pack only. To load the operator's
@@ -213,14 +236,11 @@ node scripts/dump-packs-to-import-tarball.mjs \
   --packs-dir ../grimoire-packs \
   --output grimoire-packs-import.json
 
-# 2. Log in once and capture the session cookie (the homebrew API requires
-#    the same auth as the web UI):
-curl -c cookies.txt -X POST -H 'content-type: application/json' \
-  -d '{"username":"narfman0","password":"…"}' \
-  http://localhost:5173/api/auth/login
+# 2. Make a personal API token with the "Import content" scope at
+#    /me/tokens (see above) and export it as GRIMOIRE_TOKEN.
 
 # 3. Upload:
-curl -b cookies.txt -X POST -H 'content-type: application/json' \
+curl -X POST -H "authorization: Bearer $GRIMOIRE_TOKEN" -H 'content-type: application/json' \
   --data-binary @grimoire-packs-import.json \
   http://localhost:5173/api/homebrew/import
 # {"created":N,"updated":0,"skipped":0,"errors":[]}

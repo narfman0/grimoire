@@ -14,6 +14,18 @@ export function requireUser(locals: { user: SessionUser | null }): SessionUser {
   return locals.user;
 }
 
+/** Like requireUser, for routes that only a person signed in to the app may
+ *  use: a request made with a personal API token is refused. Tokens are
+ *  already kept to the routes their scopes name; this is the second lock on
+ *  the routes that manage tokens themselves. */
+export function requireSession(locals: {
+  user: SessionUser | null;
+  apiToken?: unknown;
+}): SessionUser {
+  if (locals.apiToken) throw error(403, 'not available to API tokens');
+  return requireUser(locals);
+}
+
 export interface ParticipantAccess {
   enc: typeof schema.encounters.$inferSelect;
   part: typeof schema.participants.$inferSelect;

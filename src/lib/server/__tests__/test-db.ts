@@ -30,6 +30,7 @@ const TABLE_NAMES = [
   'campaign_characters',
   'campaign_members',
   'sessions',
+  'api_tokens',
   'notes',
   'characters',
   'campaigns',

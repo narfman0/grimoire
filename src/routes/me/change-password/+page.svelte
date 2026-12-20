@@ -11,6 +11,9 @@
 </svelte:head>
 
 <section class="mx-auto max-w-md">
+  <p class="mb-2 text-xs text-slate-400">
+    <span class="text-slate-200">Password</span> · <a class="hover:text-slate-200" href="/me/tokens">API tokens</a>
+  </p>
   <h1 class="mb-4 text-2xl font-semibold">Change password</h1>
 
   {#if form?.done}
