@@ -1,0 +1,21 @@
+{
+  "prep": {
+    "fix": ["pnpm install --frozen-lockfile"],
+    "gate": ["pnpm install --frozen-lockfile", "pnpm exec playwright install chromium"]
+  },
+  "checks": ["pnpm check", "pnpm test", "pnpm build", "pnpm test:e2e"],
+  "forbidden": ["^\\.github/", "^\\.claude/", "^\\.mcp\\.json$"],
+  "protected": [
+    "^drizzle/",
+    "^src/lib/server/db/schema\\.ts$",
+    "^scripts/migrate\\.mjs$",
+    "^src/lib/server/auth/",
+    "^src/routes/api/auth/",
+    "^src/hooks\\.server\\.ts$",
+    "^Dockerfile$",
+    "^fly\\.toml$",
+    "^package\\.json$",
+    "^pnpm-lock\\.yaml$",
+    "^pnpm-workspace\\.yaml$"
+  ]
+}

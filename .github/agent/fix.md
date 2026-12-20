@@ -4,10 +4,11 @@ with these differences for this run:
 
 - The checkout is yours: branch `agent/issue-{{N}}`, cut from `master`.
   Commit there. Never push, never open a pull request, never run `gh`, never
-  run `fly`, and never change anything under `.github/` (the workflow refuses
-  a change there). The workflow lands your commits on `master`, which
-  deploys to production, only after a separate reviewer approves them and its
-  own run of the checks passes.
+  run `fly`, and never change anything under `.github/` or `.claude/`, or
+  `.mcp.json` (the workflow refuses a change there). Only your commits leave
+  this machine: the workflow lands them on `master`, which deploys to
+  production, only after a separate reviewer approves them and its own run
+  of the checks passes.
 - Do not change the database schema (`src/lib/server/db/schema.ts`,
   `drizzle/`), migrations, sign-in or session code, the Dockerfile,
   `fly.toml`, or dependencies (`package.json`, `pnpm-lock.yaml`). Those need

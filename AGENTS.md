@@ -46,9 +46,11 @@ Signed-in players file feedback from the header; each report becomes a
 public GitHub issue labelled `feedback` (docs/feedback-flow.md). Because the
 issue is public, nothing that identifies a player or lets someone into a
 campaign goes in it: user id only, route id only (`/c/[code]`, never the real
-path). Triage and fixes are to be run by a runner on srv (tasks.md WS6), with
-the prompts and scripts in `.github/agent/`; when you are that agent, the
-prompt is your brief on top of this file, and you never edit `.github/agent/`.
+path). Labelled issues are triaged and fixed by the agent lane, which runs
+outside this repository; `.github/workflows/agent-dispatch.yml` tells it
+which issue, and `.github/agent/` is its recipe for grimoire (prompts,
+checks, forbidden and protected paths). When you are one of its agents, the
+prompt is your brief on top of this file, and you never edit `.github/`.
 Labels: `feedback`, `triaged`, `agent`, `needs-owner`, `idea`.
 
 ## Commit message format

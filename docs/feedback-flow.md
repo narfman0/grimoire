@@ -5,19 +5,24 @@ A person steps in only when one is needed. The design follows fullpod's agent
 lane (`fullpod/docs/multi-agent.md`), cut down to one repository with no
 engine.
 
-**What is live:** filing (section 1). Triage and fixing (sections 2 and 3)
-describe the recipe in `.github/agent/`; the runner that executes it on srv is
-WS6 in `tasks.md` (`docs/ws6-feedback-loop-plan.md`). Until it runs, the owner
-reads the `feedback` issues and labels them by hand.
+**Where it runs.** Filing is part of the app. Triage and fixing are the
+*agent lane*: GitHub Actions workflows in a private repository of the
+owner's, whose jobs run on the owner's own machine, on a self-hosted runner
+that starts a fresh container for every job. This repository only tells the
+lane which issue to look at (`.github/workflows/agent-dispatch.yml`) and
+says how it wants to be worked (`.github/agent/`, the *recipe*). The lane is
+not attached to this repository, so nothing a fork or a pull request does
+here can run on that machine.
 
 ```
 Feedback button ─► POST /api/feedback ─► GitHub issue [feedback, bug|idea]
-                                              │ triage (read-only agent)
+                                              │ agent-dispatch.yml: "triage #N"
+                                              ▼ the lane
              ┌──────────────┬─────────────────┼───────────────┐
            fix          needs-owner          idea        duplicate #M
         [agent]          [needs-owner]      [idea]          closed
-             │ fix run
-   fix (Opus) → gate (check/test/build/e2e) → review (second model), ≤ 2 rounds
+             │ agent-dispatch.yml: "fix #N"
+   fixer (Opus) → gate (check/test/build/e2e) → reviewer (second model), ≤ 2 rounds
              │
    approved, no protected path ─► push master ─► ci.yml ─► deploy
    otherwise ─► branch agent/issue-N + [needs-owner] + compare link
@@ -52,70 +57,97 @@ read and write on this repository only**. Issues it opens are the owner's,
 which is what triage checks: anyone can open an issue on a public repository,
 but only the owner's are triaged.
 
-## 2. Triage (`.github/agent/triage.md`)
+## 2. Triage
 
-The runner picks up an owner-opened issue labelled `feedback` and not yet
-`triaged`. An agent with read-only tools reads the issue, recent issues and
-the code, and writes `.agent/triage.md`. Its first line is the verdict. The
-runner posts the rest as a comment and adds `triaged`:
+Adding `feedback` to an owner-opened issue (the form does it when it files)
+starts a triage run. An agent with read-only tools reads the issue, recent
+issues and the code at `master`, with the prompt in
+`.github/agent/triage.md`, and writes a file whose first line is the
+verdict. A separate job, which runs no agent, posts the rest as a comment,
+adds `triaged` and acts on the verdict:
 
 | Verdict | What happens |
 |---|---|
 | `fix` | `agent` label, which queues a fix run |
 | `needs-owner` | `needs-owner`. Use it for unclear reports (the reporter is not on GitHub to ask), schema, auth, deploy or data changes, design decisions, and anything suspicious |
 | `idea` | `idea`. The owner decides; adding `agent` builds it |
-| `duplicate #M` | closed as not planned, pointing at #M |
+| `duplicate #M` | closed as not planned, pointing at #M (if #M is a real other issue) |
 
-No verdict counts as `needs-owner`.
+No verdict, or a first line that is not one, counts as `needs-owner`.
 
-## 3. Fixing (`.github/agent/fix.md`, `review.md`)
+## 3. Fixing
 
-Any open issue labelled `agent` and not `needs-owner` is worked, whether
-triage or the owner added the label. One run at a time.
+Any open, owner-opened issue labelled `agent` and not `needs-owner` is
+worked: when triage or the owner adds `agent`, or when the owner removes
+`needs-owner`. One job runs at a time.
 
-1. **Fix.** The fixer (Opus) works on branch `agent/issue-N` with
+1. **Fix.** The fixer (Opus) works on a checkout of `master` with
    `.github/agent/fix.md`. It finds the cause and adds a regression test that
    it has watched fail. It must not touch the schema, auth, deploy or
-   dependencies. It commits `fix: ...` with `Closes #N` and writes
-   `.agent/report.md`. Giving up is allowed and commits nothing.
-2. **Gate.** `gate.sh` runs the runner's own `pnpm check`, `test`, `build`
-   and `test:e2e` on the commits alone. A change under `.github/` fails it.
-3. **Review.** A second model reads the issue, the report, the patch and the
-   gate log against `review.md`. It writes `VERDICT: approve` or
-   `VERDICT: changes` and a numbered list.
+   dependencies. It commits `fix: ...` with `Closes #N` and writes a report.
+   Giving up is allowed and commits nothing. Its commits leave its container
+   as patch files; nothing else does.
+2. **Gate.** A new container with no secrets applies the patches to a clean
+   checkout and runs `recipe.json`'s `checks`: `pnpm check`, `test`, `build`
+   and `test:e2e`. A change to a `forbidden` path fails it.
+3. **Review.** A second model, in a third container and with read-only
+   tools, reads the issue, the report, the patch and the gate log against
+   `review.md`. It writes `VERDICT: approve` or `VERDICT: changes` and a
+   numbered list.
 4. **Round 2** happens when round 1 did not pass: the fixer addresses the
    review, then the gate and the review run again.
-5. **Land.** An approved fix with a passing gate goes through
-   `protected.sh`. That rejects `drizzle/`, `schema.ts`, `migrate.mjs`,
-   auth, `hooks.server.ts`, `Dockerfile`, `fly.toml`, `package.json`, the
-   lockfile and `.github/`. A clean fix is rebased onto `master` (re-checked
-   if `master` moved) and pushed. The push starts `ci.yml`, whose deploy job
-   ships the fix after ci, e2e and docker pass.
-6. **Otherwise** the branch is pushed, the issue gets `needs-owner`, and the
-   comment links a compare view for opening a PR. Removing `needs-owner`
-   requeues the issue.
+5. **Land.** A job that runs no agent and none of this repository's code
+   applies the patches to its own clone. It pushes to `master` only when the
+   gate passed on exactly that tree, the reviewer approved, and no touched
+   path is `forbidden` or `protected` in `recipe.json` (`drizzle/`,
+   `schema.ts`, `migrate.mjs`, auth, `hooks.server.ts`, `Dockerfile`,
+   `fly.toml`, `package.json`, the lockfile). If `master` moved meanwhile,
+   the fix is rebased and gated once more first. The push starts `ci.yml`,
+   whose deploy job ships the fix after ci, e2e and docker pass.
+6. **Otherwise** the branch `agent/issue-N` is pushed, the issue gets
+   `needs-owner`, and the comment links a compare view for opening a PR.
+   Removing `needs-owner` requeues the issue.
 
-Every run comments on the issue with the outcome, the fixer's report and the
-review, and keeps its `.agent/` directory (issue, report, reviews, gate log).
+Every run ends with one comment on the issue: the outcome, the fixer's
+report and the review.
 
-**What the agents can touch.** No agent step holds a GitHub or Fly
-credential: the fixer commits locally and the runner pushes. The reviewer and
-the triage agent get only read tools. Prompts and scripts are read from
-`master`, outside the tree the agent works in, so a fixer cannot edit the
-gate it is judged by.
+**What the agents can touch.** The fixer and the reviewer hold the Claude
+sign-in and nothing that can write to GitHub. The gate holds nothing. The
+only token that can write to this repository exists in the triage and
+landing jobs, which run on GitHub's runners and execute neither an agent nor
+this repository's code. Every job on the owner's machine is a fresh
+container with no route to the home network: its only way out is a proxy
+that refuses private addresses. The prompts, the checks and the path lists
+are read from `master` before an agent or a patch touches the checkout.
+
+**Known limits.** An agent that is talked into misbehaving by an issue's
+text could spend or leak the Claude sign-in it runs with; it could not push,
+label or deploy. The gate runs the fix's own tests, so a fix can make its
+gate lie: the reviewer, the protected paths and `ci.yml` (which runs on
+GitHub before any deploy) are what stand behind it.
+
+**Stages.** The lane works each repository at a stage it is told: `dry-run`
+(triage verdicts are written to the run's summary only), `triage`,
+`fix-branch` (fixes are made, gated and reviewed but never landed: always a
+branch plus `needs-owner`), then `land`.
 
 ## Setup
 
 - `GITHUB_FEEDBACK_TOKEN` Fly secret (`fly secrets set
   GITHUB_FEEDBACK_TOKEN=...`), a fine-grained PAT as above. Without it the
   Feedback button is hidden.
-- The runner's own credentials stay on srv (`docs/ws6-feedback-loop-plan.md`).
+- Repository variable `AGENT_LANE_REPO` and secret `AGENT_LANE_TOKEN`
+  (fine-grained, **Actions: read and write on the lane's repository only**).
+  Without them `agent-dispatch.yml` does nothing and reports wait for the
+  owner.
+- The lane's own tokens, runner and stage live with the lane.
 - Labels: `feedback`, `bug`, `idea`, `triaged`, `agent`, `needs-owner`,
   `duplicate`.
 
 ## Owner's view
 
-The issues the app files are the owner's own, so GitHub sends no
-notification for the filing itself. To see new reports: `gh issue list
---label feedback`. To see what waits on you: `gh issue list --label needs-owner`. To hand any issue
-to the agents: add `agent`.
+The app and the lane both act with the owner's own tokens, and GitHub sends
+nobody a notification for their own actions. So: `gh issue list --label
+feedback` shows new reports and `gh issue list --label needs-owner` what
+waits on you (the lane's machine also announces those). To hand any issue to
+the agents, add `agent`.
