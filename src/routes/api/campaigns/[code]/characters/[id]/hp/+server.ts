@@ -1,10 +1,12 @@
-// Quick damage / heal for a party member — the table view's DM control.
+// Quick damage / heal for a party member, DM-only. Kept for API clients;
+// the table view now writes through the vitals-ops route next door
+// (…/characters/[id]/vitals), which covers every in-combat field and the
+// campaign's editOthersVitals policy. Both land in the same atomic writer
+// ($lib/server/vitals/apply), so concurrent deltas from either never lose
+// each other.
 //
 // Campaign-scoped on purpose: healing caps at the derived max HP, and what
-// derive() can see depends on the campaign's content grants. DM-only, like
-// the rest of the table view's controls; players adjust their own HP on
-// their sheet. Writes go through the scoped vitals writer, which can touch
-// HP and nothing else on the document.
+// derive() can see depends on the campaign's content grants.
 
 import { json, error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';

@@ -521,6 +521,130 @@ export const HpDeltaResponse = z
   })
   .openapi('HpDeltaResponse');
 
+// ---------------------------------------------------------------------------
+// Vitals ops — see $lib/rules/vitals-ops (semantics) and
+// $lib/server/vitals/apply (the atomic writer).
+// ---------------------------------------------------------------------------
+
+const OpAmount = z.number().int().min(0).max(9999);
+const OpDelta = z.number().int().min(-9999).max(9999);
+const OpCount = z.number().int().min(1).max(99).optional();
+const OpKey = z.string().min(1).max(200);
+const ConditionSlug = z.string().trim().min(1).max(64);
+
+export const VitalsOpSchema = z
+  .discriminatedUnion('op', [
+    z.object({ op: z.literal('damage'), amount: OpAmount }),
+    z.object({ op: z.literal('heal'), amount: OpAmount }),
+    z.object({ op: z.literal('adjustHp'), delta: OpDelta }),
+    z.object({ op: z.literal('adjustTempHp'), delta: OpDelta }),
+    z.object({ op: z.literal('adjustFormHp'), delta: OpDelta }),
+    z.object({ op: z.literal('setHp'), value: OpAmount, expected: OpAmount }),
+    z.object({ op: z.literal('setTempHp'), value: OpAmount, expected: OpAmount }),
+    z.object({ op: z.literal('grantTempHp'), amount: OpAmount }),
+    z.object({ op: z.literal('floorHp'), value: OpAmount }),
+    z.object({ op: z.literal('spend'), key: OpKey, n: OpCount }),
+    z.object({ op: z.literal('restore'), key: OpKey, n: OpCount }),
+    z.object({ op: z.literal('spendHitDie'), classSlug: OpKey, n: OpCount }),
+    z.object({ op: z.literal('restoreHitDie'), classSlug: OpKey, n: OpCount }),
+    z.object({ op: z.literal('addCondition'), condition: ConditionSlug }),
+    z.object({ op: z.literal('removeCondition'), condition: ConditionSlug }),
+    z.object({ op: z.literal('conditionLevel'), condition: ConditionSlug, delta: z.number().int().min(-10).max(10) }),
+    z.object({
+      op: z.literal('deathSave'),
+      result: z.enum(['success', 'failure']),
+      delta: z.number().int().min(-3).max(3)
+    }),
+    z.object({ op: z.literal('clearDeathSaves') }),
+    z.object({
+      op: z.literal('concentrate'),
+      label: z.string().trim().min(1).max(120),
+      sinceRound: z.number().int().nonnegative().optional()
+    }),
+    z.object({ op: z.literal('dropConcentration') }),
+    z.object({ op: z.literal('inspiration'), on: z.boolean() }),
+    z.object({
+      op: z.literal('economy'),
+      field: z.enum(['action', 'bonusAction', 'reaction']),
+      used: z.boolean()
+    }),
+    z.object({ op: z.literal('movement'), delta: OpDelta }),
+    z.object({ op: z.literal('newRound') })
+  ])
+  .openapi('VitalsOp', {
+    description:
+      'One vitals operation. Deltas are applied to the stored value at commit time and never conflict; ' +
+      'setHp / setTempHp are compare-and-set against `expected`.'
+  });
+
+export const VitalsOpsRequest = z
+  .object({
+    /** Client-generated; a repeat within ~10 minutes returns the first result. */
+    opId: Uuid,
+    /** Applied in order, all-or-nothing. */
+    ops: z.array(VitalsOpSchema).min(1).max(50)
+  })
+  .openapi('VitalsOpsRequest');
+
+export const VitalsStateSchema = z
+  .object({
+    currentHp: z.number().int(),
+    tempHp: z.number().int(),
+    form: z.object({ currentHp: z.number().int(), maxHp: z.number().int() }).nullable(),
+    deathSaves: z.object({ successes: z.number().int(), failures: z.number().int() }).nullable(),
+    conditions: z.array(z.string()),
+    conditionStacks: z.record(z.string(), z.number()),
+    resourcesSpent: z.record(z.string(), z.number()),
+    hitDiceSpent: z.record(z.string(), z.number()),
+    concentrating: z
+      .object({ label: z.string(), sinceRound: z.number().int().optional() })
+      .nullable(),
+    heroicInspiration: z.boolean(),
+    economy: z.object({
+      action: z.boolean(),
+      bonusAction: z.boolean(),
+      reaction: z.boolean(),
+      movement: z.number()
+    })
+  })
+  .openapi('VitalsState');
+
+export const VitalsLimitsSchema = z
+  .object({
+    maxHp: z.number().int().nullable(),
+    resources: z.record(z.string(), z.number()),
+    hitDice: z.record(z.string(), z.number()),
+    names: z.record(z.string(), z.string()).optional()
+  })
+  .openapi('VitalsLimits');
+
+export const VitalsOpsResponse = z
+  .object({
+    updatedAt: TimestampMs,
+    /** characters.updatedAt the ops were applied on top of. */
+    previousUpdatedAt: TimestampMs,
+    vitals: VitalsStateSchema,
+    limits: VitalsLimitsSchema,
+    /** Send as a new request (new opId) to undo exactly this change. */
+    undo: z.array(VitalsOpSchema),
+    summary: z.string(),
+    recentOpIds: z.array(z.string())
+  })
+  .openapi('VitalsOpsResponse');
+
+export const VitalsConflictResponse = z
+  .object({
+    message: z.string(),
+    field: z.enum(['currentHp', 'tempHp']),
+    expected: z.number().int(),
+    actual: z.number().int(),
+    vitals: VitalsStateSchema,
+    updatedAt: TimestampMs,
+    /** Username of whoever last changed HP, when the session log knows. */
+    lastChangedBy: z.string().nullable()
+  })
+  .openapi('VitalsConflictResponse');
+
 export const SpectatorLink = z
   .object({
     /** Null when the DM hasn't issued a link (or revoked it). */
