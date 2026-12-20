@@ -342,20 +342,23 @@ Added 2026-12-19. Full plan, decisions and rollout:
   until the owner sets the Fly secret `GITHUB_FEEDBACK_TOKEN`.*
 - [ ] **6.2 Open grimoire-packs on GitHub** so the party can update their
   own content.
-- [ ] **6.3 Reports are triaged and fixed by agents automatically, driven
-  from a service on srv** (an "Actions"-like runner) rather than
-  GitHub-hosted Actions.
+- [ ] **6.3 Reports are triaged and fixed by agents automatically, with the
+  jobs run on srv** rather than on GitHub's runners. *Built: GitHub's
+  self-hosted runner on srv, attached to a private repository of lane
+  workflows; waits for the owner's tokens, then rolls out by stage.*
 
 **Goal.** A player reports a problem or edits their own content, and it
 reaches prod without the owner unless a person is really needed.
 
 **Current state** (2026-12-19). The button is merged and waits for its
-token. The GitHub-Actions version of 6.3 from PR #32 was dropped; its
-prompts and scripts stay in `.github/agent/` for the runner, which is being
-built in its own repo (`agent-runner`). grimoire-packs exists only as a bare
-repo on srv; it holds content that is not openly licensed, a history that
-predates the move of script credentials to `.env`, and the party's sheet
-PDFs. Prod content is pushed by hand with `push-to-prod.py`.
+token. The lane is built (`docs/feedback-flow.md`): `agent-dispatch.yml`
+hands issue numbers to workflows in a private repository, whose jobs run on
+srv in single-use containers; `.github/agent/` is grimoire's recipe. The
+runner, its isolation and the gate have run for real; the agent steps and
+the writes to issues have not, for want of tokens. grimoire-packs exists
+only as a bare repo on srv; it holds content that is not openly licensed, a
+history that predates the move of script credentials to `.env`, and the
+party's sheet PDFs. Prod content is pushed by hand with `push-to-prod.py`.
 
 **Plan.**
 
@@ -364,13 +367,10 @@ PDFs. Prod content is pushed by hand with `push-to-prod.py`.
 2. **Packs to a private GitHub repo.** Owner changes the prod login the
    pack scripts use first. Party as collaborators, `owners.json` mapping each player to their
    paths, `master` protected, a short CONTRIBUTING for players.
-3. **srv runner, app lane.** A poller under `/media/data/other/agent-runner/`
-   (cron + flock, one job at a time) that runs triage → fix → gate → review
-   → land from the `.github/agent/` recipe. Each step is its own container
-   with only the secret it needs, on a network whose only exit is an
-   allowlist proxy. Rolled out dry run → triage → fix without landing →
-   landing.
-4. **srv runner, packs lane.** Check party PRs with `master`'s validators
+3. **The lane, for the app.** Built. Owner sets the Claude sign-in and
+   three tokens, then the stages go `dry-run` → `triage` → `fix-branch` →
+   `land`, each watched before the next.
+4. **The lane, for packs.** Check party PRs with `master`'s validators
    (the PR is data, never executed), merge own-path PRs that pass, run
    `push-to-prod.py` when packs `master` moves, and let the fixer change
    pack data when triage says the bug is content.
@@ -381,4 +381,5 @@ step 4 needs both.
 **Done when** a report filed from a sheet is fixed in prod and its issue
 closed with no owner action; a player's edit to their own file reaches prod
 after the checks pass; protected changes reach the owner as one Matrix
-message; and no agent runs on a GitHub-hosted or LAN-exposed runner.
+message; and no agent runs on a GitHub-hosted runner or on one a public
+repository can reach.

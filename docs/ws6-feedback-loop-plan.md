@@ -4,14 +4,14 @@ Plan for `tasks.md` § WS6, written 2026-12-19. Three todos, one loop:
 
 1. **6.1** A feedback button in grimoire, like fullpod's.
 2. **6.2** grimoire-packs on GitHub, so the party can update their own content.
-3. **6.3** Reports are triaged and fixed by agents, driven by a runner on srv
-   instead of GitHub-hosted Actions.
+3. **6.3** Reports are triaged and fixed by agents, with the jobs run on srv
+   instead of GitHub's runners.
 
 ```
 player ─ Feedback button ─► issue on narfman0/grimoire ─┐
 player ─ PR or issue on narfman0/grimoire-packs ────────┤
                                                         ▼
-                                      srv runner (polls GitHub, no inbound)
+                                 the lane: jobs on srv (outbound only)
                       triage ─► fix ─► gate ─► review ─► land, or needs-owner
                                                         │
               app fix: push master ─► ci.yml ─► Fly     │
@@ -25,12 +25,13 @@ player ─ PR or issue on narfman0/grimoire-packs ────────┤
   until the Fly secret `GITHUB_FEEDBACK_TOKEN` is set. The issue carries the
   page's route id, never its address (addresses hold campaign codes and
   watch tokens), and the server enforces that.
-- **The GitHub-hosted version of 6.3 was written and dropped** (PR #32's
-  `triage.yml` and `agent.yml`). Its prompts and scripts are kept in
-  `.github/agent/` as the starting recipe for the srv runner. The labels
-  (`feedback`, `agent`, `idea`, `needs-owner`, `triaged`) exist.
-- **The runner is being built** in its own repo, `agent-runner` (spec:
-  `SPEC.md` there), kept generic so other repos can use it.
+- **6.3 is built and waits for its tokens** (2026-12-19). After a look at
+  prior art the custom poller was dropped for GitHub's own self-hosted
+  runner. The lane is a private repository of workflows; its jobs run on srv
+  in single-use containers. `.github/workflows/agent-dispatch.yml` hands it
+  issue numbers and `.github/agent/` is grimoire's recipe. Tried so far: the
+  runner, its isolation, and the gate on real `master`. Not yet tried: any
+  agent step, any write to an issue (both need the owner's tokens).
 - **grimoire-packs lives only on srv** (`srv:data/other/git/repos/grimoire-packs.git`):
   89 packs, 27 MB tree, 280 commits. Three things block a plain push to
   GitHub:
@@ -59,14 +60,15 @@ Each has a recommendation; the plan below assumes it.
    every prose field stripped and a fresh history, and book-named packs of
    non-SRD mechanics stay a grey area after that. Private with five
    collaborators gets the party editing this week.
-2. **Runner: a small poller on srv, not a self-hosted GitHub Actions
-   runner.** The self-hosted runner is less code (PR #32's YAML runs as-is),
-   but grimoire is public, and GitHub advises against self-hosted runners on
-   public repos: a fork PR can put `runs-on: self-hosted` in its own workflow
-   and run on the LAN. The poller also sees both repos side by side, which a
-   pack fix needs (`pnpm validate:packs` and `pnpm gaps` run from grimoire
-   against `../grimoire-packs`). Forgejo with its own Actions was ruled out:
-   the party cannot reach srv.
+2. **Runner: GitHub's self-hosted runner on srv, attached to a private
+   repository** (decided 2026-12-19; first drafted as a custom poller).
+   GitHub advises against self-hosted runners on public repositories: a
+   fork PR can run code on them. So the runner belongs to a private
+   repository that holds the lane's workflows, and grimoire only dispatches
+   to it. Nothing off the shelf does the whole triage → fix → gate → review →
+   land loop on a personal Claude subscription; the runner layer is solved,
+   and Forgejo, Woodpecker and the like cannot see issues that live on
+   github.com.
 3. **Party PRs: merge without the owner when the checks pass and the PR
    only touches paths that player owns.** Everything else waits for the
    owner. The alternative is the owner approving every PR.
@@ -102,82 +104,56 @@ version: a party PR may not delete or rename a slug, change another
 player's paths, or touch `scripts/`, `*.py` or `owners.json`. Any of those
 goes to the owner.
 
-## Phase 3 — srv runner (6.3)
+## Phase 3 — the agent lane (6.3)
 
-A generic "poll GitHub, run a recipe" service; grimoire and grimoire-packs
-are its first two repos. GitHub labels are the state, as in PR #32, so the
-runner keeps no database and a restart loses nothing.
+`docs/feedback-flow.md` describes the flow. The pieces:
 
-```
-/media/data/other/agent-runner/   the code (its own repo) and runs/
-  runner/        the driver: python standard library only, runs on the host
-  image/         step image: node 26, pnpm, git, claude CLI, Playwright deps
-  proxy/         allowlist forward proxy
-  run.sh         cron every 5 min under flock (one job at a time)
-  runs/<repo>-<n>-<kind>-<time>/   issue, prompt, report, reviews, gate log
-~/.config/agent-runner/   (600, never synced to S3) tokens and config
-~/.cache/agent-runner/    clones and package caches, regenerable
-```
+| Piece | Where | What |
+|---|---|---|
+| dispatcher | grimoire, `agent-dispatch.yml`, GitHub's runners | on `feedback` / `agent` labels, tells the lane the issue number |
+| recipe | grimoire, `.github/agent/` | prompts; `recipe.json` with the checks and the forbidden and protected paths |
+| lane | private repository | `triage`, `agent` (fix → gate → review, two rounds, land), a daily sweep, a selftest |
+| runner | srv, docker compose | a supervisor that starts one single-use runner container per job; a proxy that is the containers' only way out; a notifier |
 
-Each repo has a stage in the runner's config: `off`, `dry-run`, `triage`,
-`fix-branch`, `land`.
+How it is kept safe, since issue text is untrusted and a fixer runs a shell:
 
-| Job | Picks up | Does | Ends as |
-|---|---|---|---|
-| triage | open issue by the owner's token, `feedback`, not `triaged` | read-only agent writes a verdict and a lane (app or packs) | `agent`, `needs-owner`, `idea`, or closed as duplicate |
-| fix | open issue, `agent`, not `needs-owner` | fixer (Opus) → gate → reviewer (second model), two rounds at most | pushed to `master`, or branch `agent/issue-N` + `needs-owner` |
-| pack-check | open PR on grimoire-packs | validates the PR's packs with `master`'s validators; comment + commit status | merged (own paths, green) or `needs-owner` |
-| pack-publish | grimoire-packs `master` moved | `push-to-prod.py` for changed packs; mirror to srv | comment naming the packs imported |
+- **One job, one container.** The supervisor asks GitHub for a one-job
+  runner configuration, starts a container with it, and the container is
+  gone after the job. Fixer, gate and reviewer are separate jobs.
+- **No way to the home network.** Job containers sit on an internal docker
+  network with no gateway. Their only way out is a proxy (Stripe's
+  smokescreen) that refuses private, loopback and link-local addresses.
+- **Tokens by job.** The fixer and the reviewer get the Claude sign-in. The
+  gate gets nothing. The token that can write to grimoire exists only in
+  jobs on GitHub's own runners, which run no agent and no grimoire code.
+- **Work moves as patch files.** Each later job applies them to its own
+  clean checkout. The landing job lands only what the gate judged (same
+  tree), the reviewer approved, and no forbidden or protected path touches.
+- **The owner hears about it on Matrix,** once per issue that starts
+  waiting on them. GitHub would not say: the lane acts with the owner's own
+  token.
 
-How it differs from PR #32's workflows:
+Stages, set per repository in the lane: `dry-run` (verdicts go to the run
+summary only) → `triage` → `fix-branch` (never lands: always a branch plus
+`needs-owner`) → `land`. Each is watched before the next.
 
-- **Two lanes.** Most sheet reports ("my feature gives the wrong bonus") are
-  pack data, not app code. The fixer gets both repos and the triage verdict
-  says which one to change.
-- **Pushes start CI by themselves.** The runner pushes with a PAT, so
-  `ci.yml` runs on the push and deploys; the dispatch workaround goes away.
-- **The owner hears about it on Matrix,** once per issue that needs a person
-  (`notify_matrix.sh`), not per run.
+**Owner, to switch it on** (exact steps are in the lane's `docs/setup.md`):
+the Claude sign-in (`claude setup-token`) and three fine-grained tokens:
+one that can write issues and contents on grimoire (the lane's), one that
+can start the lane's workflows (grimoire's), one that can register runners
+on the lane's repository (srv's).
 
-Safety, since player text and party PRs are untrusted input:
-
-- Each step is its own `docker run` with only the secret it needs: agent
-  steps get the Claude token, the gate and prep steps get none. The GitHub
-  token never enters a container: the host driver makes the API calls and
-  the pushes. The prod login exists only in pack-publish.
-- Step containers sit on an internal docker network with no route to the
-  LAN, the host or the internet. Their only way out is a proxy that allows
-  a short list of hosts (the Claude API, the npm registry, the Playwright
-  downloads). No host firewall rules.
-- The host runs git only in clones no container has written to. A fix
-  comes back as patch files, is applied in a clean clone, and the gate runs
-  on exactly the tree that would be pushed.
-- Prompts, gate commands and the protected-path list are read from
-  `master`, outside the job. A packs PR is treated as data: nothing from it
-  is executed.
-- Protected paths (schema, migrations, auth, deploy, dependencies,
-  `.github/`) never land without the owner.
-- One job at a time and a daily cap on fix runs. The runner uses the owner's
-  Claude subscription (`claude setup-token`), so it shares those limits.
-
-Rollout, each stage watched before the next:
-
-- **3a, app lane.** The stages in order: `dry-run` (verdicts written to
-  `runs/` only), `triage`, `fix-branch` (fixes never land: always a branch
-  plus `needs-owner`) for the first few issues, then `land`.
-- **3b, packs lane** (after Phase 2). pack-check commenting only →
-  pack-publish → auto-merge of own-path PRs → fixer may change packs.
-
-**Owner:** `claude setup-token`; a second fine-grained PAT for the runner
-(Contents, Issues, Pull requests and Commit statuses read/write on the two
-repos); both go into `~/.config/agent-runner/` on srv.
+Later, **3b, the packs lane** (after Phase 2): check party PRs with
+`master`'s validators (the PR is data, never executed), publish with
+`push-to-prod.py` when packs `master` moves, merge own-path PRs that pass,
+and let the fixer change pack data when triage says the bug is content.
 
 ## Order and size
 
 | Step | Size | Needs from the owner |
 |---|---|---|
 | Phase 1 | an hour of agent work | feedback PAT → Fly secret |
-| Phase 3a | one to two days | Claude token, runner PAT |
+| Phase 3a | built; rollout through the stages | Claude sign-in, three tokens |
 | Phase 2 | half a day | new prod password, party usernames, decision 1 and 3 |
 | Phase 3b | a day | nothing new |
 
@@ -189,13 +165,13 @@ A player files a report from a sheet, and with no owner action a fix is
 live in prod and the issue is closed with a comment saying what changed; a
 player edits their own species file on GitHub and prod has it after the
 checks pass; anything touching the schema, auth, deploy or another player's
-content reaches the owner as one Matrix message; and no workflow in either
-repo runs agents on GitHub-hosted or LAN-exposed runners.
+content reaches the owner as one Matrix message; and no agent runs on a
+GitHub-hosted runner or on one a public repository can reach.
 
 ## Not in this workstream
 
 - Stripping the prose fields from the packs (what a public repo would need).
-- Moving fullpod's agent workflows onto the same runner. The driver is kept
-  generic so that stays possible.
+- Moving fullpod's agent workflows onto the same runner. The lane takes a
+  list of target repositories, so that stays possible.
 - A dedicated prod account or API token for pack imports. v1 keeps the
   owner's login on srv.
