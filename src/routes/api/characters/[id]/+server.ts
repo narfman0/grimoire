@@ -11,6 +11,7 @@ import {
 import { requireUser } from '$lib/server/auth/guards';
 import { serializeCharacter } from '$lib/server/serializers';
 import { recordCharacterChanges } from '$lib/server/session-log';
+import { publishCharacterVitals } from '$lib/server/vitals/apply';
 import type { RequestHandler } from './$types';
 
 const Params = z.object({ id: Uuid });
@@ -74,38 +75,59 @@ export const PATCH: RequestHandler = async ({ params, request, locals }) => {
   // Optimistic concurrency: when the client says which version it based its
   // edit on and that version is no longer current, reject with the current
   // serialized character so the client can rebase and retry.
-  if (
-    patch.baseUpdatedAt !== undefined &&
-    patch.baseUpdatedAt !== existing.updatedAt.getTime()
-  ) {
-    return json(serializeCharacter(existing), { status: 409 });
-  }
-
-  const now = nextUpdatedAt(existing.updatedAt);
-  const nextName = patch.name ?? existing.name;
-  const nextDocument =
-    patch.document != null
-      ? JSON.stringify({ ...patch.document, id })
-      : existing.document;
-
-  await db
-    .update(schema.characters)
-    .set({
-      name: nextName,
-      document: nextDocument,
-      updatedAt: now,
-      ...(patch.slug !== undefined ? { slug: patch.slug } : {})
-    })
-    .where(eq(schema.characters.id, id));
+  //
+  // The check and the write share one synchronous transaction that re-reads
+  // the row: vitals ops ($lib/server/vitals/apply) commit between requests
+  // at any moment, and a check made before the awaits above would let this
+  // PATCH overwrite one that landed in the gap.
+  type Outcome =
+    | { conflict: true; current: NonNullable<Awaited<ReturnType<typeof load>>> }
+    | { conflict: false; before: string | null; name: string; document: string | null; now: Date };
+  const outcome: Outcome = db.transaction((tx) => {
+    const current = tx
+      .select({
+        id: schema.characters.id,
+        campaignId: schema.characters.campaignId,
+        ownerUserId: schema.characters.ownerUserId,
+        name: schema.characters.name,
+        document: schema.characters.document,
+        updatedAt: schema.characters.updatedAt
+      })
+      .from(schema.characters)
+      .where(eq(schema.characters.id, id))
+      .get();
+    if (!current) throw error(404, 'character not found');
+    if (patch.baseUpdatedAt !== undefined && patch.baseUpdatedAt !== current.updatedAt.getTime()) {
+      return { conflict: true as const, current };
+    }
+    const now = nextUpdatedAt(current.updatedAt);
+    const name = patch.name ?? current.name;
+    const document =
+      patch.document != null ? JSON.stringify({ ...patch.document, id }) : current.document;
+    tx.update(schema.characters)
+      .set({
+        name,
+        document,
+        updatedAt: now,
+        ...(patch.slug !== undefined ? { slug: patch.slug } : {})
+      })
+      .where(eq(schema.characters.id, id))
+      .run();
+    return { conflict: false as const, before: current.document, name, document, now };
+  });
+  if (outcome.conflict) return json(serializeCharacter(outcome.current), { status: 409 });
+  const { now, name: nextName, document: nextDocument } = outcome;
 
   if (patch.document != null) {
     await recordCharacterChanges({
       characterId: id,
-      before: existing.document,
+      before: outcome.before,
       after: nextDocument,
       actorUserId: user.id,
       reason: patch.logReason
     });
+    // Off the response path: the party view just sees it sooner than its poll.
+    void publishCharacterVitals(id, user.id);
   }
 
   const parsedDoc = nextDocument ? JSON.parse(nextDocument) : null;
