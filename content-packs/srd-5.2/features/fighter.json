@@ -493,12 +493,8 @@
           "id": "tactical-mind",
           "type": "utility",
           "name": "Tactical Mind",
-          "cost": "free",
-          "uses": {
-            "max": "proficiencyBonus",
-            "per": "long-rest"
-          },
-          "note": "When you fail an ability check, expend one use to add 1d10 to the roll, potentially turning it into a success. If the roll still fails, the use is refunded."
+          "cost": "special",
+          "note": "When you fail an ability check, expend one Second Wind use (the Second Wind pool — Tactical Mind has no pool of its own) to add 1d10 to the roll, potentially turning it into a success. If the roll still fails, the use isn't expended."
         }
       ]
     }

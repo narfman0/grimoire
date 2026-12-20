@@ -86,6 +86,14 @@ describe('Second Wind', () => {
       'feature/second-wind/second-wind': 0
     });
   });
+
+  // Regression: Tactical Mind had its own PB / long rest pool, but it spends
+  // Second Wind uses (D&D Beyond: "Special", no counter).
+  it('Tactical Mind spends Second Wind instead of a pool of its own', () => {
+    const d = derive(fighter(12), lookup);
+    expect(d.resources.find((r) => r.sourceContent.slug === 'tactical-mind')).toBeUndefined();
+    expect(d.actions.find((a) => a.id === 'feature/tactical-mind/tactical-mind')?.cost).toBe('special');
+  });
 });
 
 describe('Fighter features past level 5', () => {
