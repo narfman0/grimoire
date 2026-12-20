@@ -1,23 +1,24 @@
 import { json, error } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '$lib/server/db';
 import { parseJson } from '$lib/server/api/validate';
 import { verifyPassword } from '$lib/server/auth/passwords';
 import { createSession, SESSION_COOKIE } from '$lib/server/auth/sessions';
-import { isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
+import { clearRateLimit, isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
 import { logAuthEvent } from '$lib/server/auth/audit-log';
 import { AuthUserResponse } from '$lib/server/api/responses';
 import type { RequestHandler } from './$types';
 
 const LoginRequest = z.object({
-  username: z.string().trim().min(1).max(64),
+  /** The username in any capitalisation, or the account's email address. */
+  username: z.string().trim().min(1).max(254),
   password: z.string().min(1).max(256)
 });
 
 export const _openapi = {
   POST: {
-    summary: 'Log in with username and password',
+    summary: 'Log in with username (any case) or email, and password',
     body: LoginRequest,
     response: AuthUserResponse,
     public: true,
@@ -36,11 +37,21 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
   const ip = getClientAddress();
   const ua = request.headers.get('user-agent') ?? undefined;
 
-  if (isRateLimited(`login:${ip}`, rateLimitMax('login', 5), 15 * 60 * 1000)) {
+  // Per client address (Fly-Client-IP, via ADDRESS_HEADER in fly.toml), and
+  // cleared by a successful login: it counts attempts since the last one
+  // that worked, so a table of players on one home network can all sign in.
+  const limitKey = `login:${ip}`;
+  if (isRateLimited(limitKey, rateLimitMax('login', 10), 15 * 60 * 1000)) {
     throw error(429, 'too many requests');
   }
 
-  const { username, password } = await parseJson(request, LoginRequest);
+  const { username: login, password } = await parseJson(request, LoginRequest);
+  // Usernames are matched without regard to case (phones capitalise the first
+  // letter), and an address with @ is matched against the email instead.
+  // Usernames cannot contain @, so the two never overlap.
+  const byLogin = login.includes('@')
+    ? sql`lower(${schema.users.email}) = ${login.toLowerCase()}`
+    : sql`lower(${schema.users.username}) = ${login.toLowerCase()}`;
 
   const rows = await db
     .select({
@@ -51,7 +62,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
       lockedUntil: schema.users.lockedUntil
     })
     .from(schema.users)
-    .where(eq(schema.users.username, username))
+    .where(byLogin)
     .limit(1);
 
   if (rows.length === 0) {
@@ -83,6 +94,7 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
     .set({ failedLoginCount: 0, lockedUntil: null })
     .where(eq(schema.users.id, user.id));
 
+  clearRateLimit(limitKey);
   await createSession(user.id, cookies);
   await logAuthEvent({ userId: user.id, action: 'login_success', ip, userAgent: ua });
 

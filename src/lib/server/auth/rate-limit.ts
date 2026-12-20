@@ -51,6 +51,12 @@ export function rateLimitMax(name: string, fallback: number): number {
   return valid ? parsed : fallback;
 }
 
+/** Forget a key's count, e.g. after a successful login, so a party signing
+ *  in from one home network does not use up each other's attempts. */
+export function clearRateLimit(key: string): void {
+  store.delete(key);
+}
+
 /** Test seam — the override warning fires once per process, which would
  *  make assertions order-dependent. */
 export function resetRateLimitState(): void {

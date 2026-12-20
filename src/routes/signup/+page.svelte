@@ -32,6 +32,9 @@
       <span class="mb-1 block text-slate-400">Username</span>
       <input
         name="username"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
         class="w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono"
         value={form?.username ?? ''}
         placeholder="alice"

@@ -25,9 +25,12 @@
     class="space-y-4 rounded-lg border border-slate-800 bg-slate-900/40 p-5"
   >
     <label class="block text-sm">
-      <span class="mb-1 block text-slate-400">Username</span>
+      <span class="mb-1 block text-slate-400">Username or email</span>
       <input
         name="username"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
         class="w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono"
         value={form?.username ?? ''}
         autocomplete="username"

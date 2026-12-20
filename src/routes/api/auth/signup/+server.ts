@@ -1,5 +1,5 @@
 import { json, error } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, schema } from '$lib/server/db';
 import { handleDbError } from '$lib/server/db/errors';
@@ -38,7 +38,9 @@ export const POST: RequestHandler = async ({ request, cookies, getClientAddress 
   const [existingUsername] = await db
     .select({ id: schema.users.id })
     .from(schema.users)
-    .where(eq(schema.users.username, username))
+    // Login ignores case, so two usernames that differ only in case would
+    // be one login: refuse the second.
+    .where(sql`lower(${schema.users.username}) = ${username.toLowerCase()}`)
     .limit(1);
   if (existingUsername) throw error(409, 'username already taken');
 

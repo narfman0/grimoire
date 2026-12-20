@@ -29,6 +29,7 @@ export function verificationEmail(username: string, link: string): string {
 export function passwordResetEmail(username: string, link: string): string {
   return `<p>Hi ${username},</p>
 <p>Someone requested a password reset for your Grimoire account. Click the link below to set a new password:</p>
+<p>Your username is <strong>${username}</strong>. Capitalisation does not matter, and you can also log in with this email address.</p>
 <p><a href="${link}">${link}</a></p>
 <p>This link expires in 1 hour. If you didn't request this, you can ignore this email — your password won't change.</p>`;
 }

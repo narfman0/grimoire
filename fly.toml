@@ -12,6 +12,10 @@ primary_region = 'iad'
   DATABASE_URL = '/data/grimoire.db'
   NODE_ENV = 'production'
   BODY_SIZE_LIMIT = '10485760'
+  # The visitor's address, for the auth rate limits and the auth log. Without
+  # it every request reads as the Fly proxy (172.16.x.x), so all players
+  # shared one login limit (5 per 15 minutes for the whole app).
+  ADDRESS_HEADER = 'Fly-Client-IP'
 
 [[mounts]]
   source = 'grimoire_data'
