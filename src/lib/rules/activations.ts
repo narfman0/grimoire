@@ -347,6 +347,17 @@ export function applyAutoCancelOnStateChange(
   return result;
 }
 
+/** Human label for an `autoCancelOn` entry: condition slugs as-is,
+ *  `{wearing: 'armor.heavy'}` as "wearing heavy armor". */
+export function autoCancelLabel(entry: AutoCancelEntry): string {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object' && 'wearing' in entry) {
+    if (entry.wearing === 'shield') return 'wielding a shield';
+    return `wearing ${entry.wearing.replace('armor.', '')} armor`;
+  }
+  return String(entry);
+}
+
 function matchAutoCancel(
   entry: AutoCancelEntry,
   conditions: Set<string>,

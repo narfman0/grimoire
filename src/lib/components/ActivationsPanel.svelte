@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AvailableActivation } from '$lib/rules';
   import { createEventDispatcher } from 'svelte';
+  import { autoCancelLabel } from '$lib/rules/activations';
 
   export let activations: AvailableActivation[] = [];
   export let busy = false;
@@ -181,7 +182,7 @@
           {/if}
           {#if a.autoCancelOn && a.autoCancelOn.length > 0}
             <p class="mt-1 text-[11px] text-slate-500">
-              Cancels if you become: {a.autoCancelOn.join(', ')}
+              Cancels if you become: {a.autoCancelOn.map(autoCancelLabel).join(', ')}
             </p>
           {/if}
           <p class="mt-1 text-[10px] text-slate-600">
