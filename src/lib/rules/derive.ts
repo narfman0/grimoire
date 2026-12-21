@@ -2202,10 +2202,23 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   const toolBonusDice: Record<string, string[]> = {};
   const toolAdvantage = new Set<string>();
   const toolDisadvantage = new Set<string>();
+  // Alternate governing ability — "you can make it as a Strength check"
+  // (2024 Primal Knowledge while raging). `skill.ability-option.<slug>`
+  // with an ability key as value; the cell uses whichever ability gives
+  // the better check, since the player chooses.
+  const skillAbilityOptions: Record<string, Set<AbilityKey>> = {};
   for (const m of eligibleMods) {
     if (m.kind !== 'stat-modifier') continue;
     const t = m.raw.target;
     if (typeof t !== 'string') continue;
+    if (t.startsWith('skill.ability-option.')) {
+      const skill = t.slice('skill.ability-option.'.length);
+      const ab = m.raw.value;
+      if (skill && typeof ab === 'string' && (ABILITIES as readonly string[]).includes(ab)) {
+        (skillAbilityOptions[skill] ??= new Set()).add(ab as AbilityKey);
+      }
+      continue;
+    }
     if (m.raw.value === true) {
       if (t.startsWith('tool.advantage.')) {
         const slug = t.slice('tool.advantage.'.length);
@@ -2279,7 +2292,16 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   }
   const skills: Record<string, SkillCell> = {};
   for (const skill of SKILLS) {
-    const ability = SKILL_ABILITY[skill];
+    let ability = SKILL_ABILITY[skill];
+    // Pick the better governing ability when an alternate is offered:
+    // higher modifier (plus flat check bonus) wins; a tie goes to the one
+    // with check advantage, then to the skill's own ability.
+    for (const alt of skillAbilityOptions[skill] ?? []) {
+      const score = (ab: AbilityKey) =>
+        abilities[ab].mod + (checkBonus[ab] ?? 0) + (checkAdvantage.has(ab) ? 0.5 : 0) -
+        (checkDisadvantage.has(ab) ? 0.5 : 0);
+      if (score(alt) > score(ability)) ability = alt;
+    }
     const proficient = skillProficiencies.has(skill);
     const expertise = skillExpertise.has(skill);
     const base =

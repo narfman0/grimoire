@@ -260,34 +260,63 @@
     "version": 1,
     "name": "Primal Knowledge",
     "data": {
-      "description": "You gain proficiency in one skill of your choice from the Barbarian skill list: Animal Handling, Athletics, Intimidation, Nature, Perception, or Survival.",
+      "description": "You gain proficiency in one skill of your choice from the Barbarian skill list: Animal Handling, Athletics, Intimidation, Nature, Perception, or Survival. In addition, while your Rage is active, whenever you make an ability check using Acrobatics, Intimidation, Perception, Stealth, or Survival, you can make it as a Strength check even if it normally uses a different ability.",
       "ownerKind": "class",
       "ownerSlug": "barbarian",
       "minLevel": 3,
-      "note": "At L3, choose one skill from the Barbarian list to gain proficiency in. Pick stored in character.featureChoices.primal-knowledge.skillProficiency.skill.",
+      "note": "At L3, choose one skill from the Barbarian list to gain proficiency in (character.featureChoices.primal-knowledge.skillProficiency.skill). While raging, Acrobatics, Intimidation, Perception, Stealth, and Survival may use Strength: skill.ability-option.<skill> = str, gated on the rage condition, so the skill cell takes Strength (and Rage's Strength-check Advantage) when it is the better ability.",
       "choices": {
         "skillProficiency": {
           "allowedSkills": ["animal-handling", "athletics", "intimidation", "nature", "perception", "survival"]
         }
-      }
-    }
-  },
-  {
-    "kind": "feature",
-    "slug": "primal-knowledge-l10",
-    "version": 1,
-    "name": "Primal Knowledge (L10)",
-    "data": {
-      "description": "At 10th level, you gain proficiency in a second skill of your choice from the Barbarian skill list: Animal Handling, Athletics, Intimidation, Nature, Perception, or Survival.",
-      "ownerKind": "class",
-      "ownerSlug": "barbarian",
-      "minLevel": 10,
-      "note": "At L10, gain proficiency in a second skill from the Barbarian list. Pick stored in character.featureChoices.primal-knowledge-l10.skillProficiency.skill.",
-      "choices": {
-        "skillProficiency": {
-          "allowedSkills": ["animal-handling", "athletics", "intimidation", "nature", "perception", "survival"]
+      },
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "skill.ability-option.acrobatics",
+          "mode": "OVERRIDE",
+          "value": "str",
+          "appliesWhen": {
+            "condition": "rage"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "skill.ability-option.intimidation",
+          "mode": "OVERRIDE",
+          "value": "str",
+          "appliesWhen": {
+            "condition": "rage"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "skill.ability-option.perception",
+          "mode": "OVERRIDE",
+          "value": "str",
+          "appliesWhen": {
+            "condition": "rage"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "skill.ability-option.stealth",
+          "mode": "OVERRIDE",
+          "value": "str",
+          "appliesWhen": {
+            "condition": "rage"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "skill.ability-option.survival",
+          "mode": "OVERRIDE",
+          "value": "str",
+          "appliesWhen": {
+            "condition": "rage"
+          }
         }
-      }
+      ]
     }
   },
   {
