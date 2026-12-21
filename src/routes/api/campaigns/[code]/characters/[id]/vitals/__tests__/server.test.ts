@@ -199,7 +199,7 @@ describe('activation pools (Ogila, Barbarian 10: Rage 4/long rest)', () => {
     const dash = await buildPartyDashboard({ id: campaignId, name: 'x' });
     const m = dash.party.find((p) => p.id === ogilaId)!;
     expect(m.pools).toContainEqual({ key: 'rage', name: 'Rage', max: 4, group: 'activation' });
-    expect(m.limits?.activations?.rage).toEqual({ name: 'Rage', usesMax: 4 });
+    expect(m.limits?.activations?.rage).toEqual({ name: 'Rage', usesMax: 4, condition: 'rage' });
     expect(m.resources).toContainEqual({ id: 'activation:rage', name: 'Rage', current: 4, max: 4 });
   });
 

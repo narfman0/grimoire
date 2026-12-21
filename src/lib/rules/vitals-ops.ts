@@ -88,6 +88,9 @@ export interface VitalsActivationLimit {
   /** resourcesSpent keys that reset when it is switched on ("once per
    *  active Rage" pools). */
   resetsResources?: string[];
+  /** Condition slug it injects while on; switching it off also clears a
+   *  hand-set copy of it from `conditions` (a ticked `rage`). */
+  condition?: string;
   /** Switching it on ends Concentration (Rage). */
   endsConcentration?: boolean;
   /** Needs this activation on to start; ends when it ends (Rage of the
@@ -753,6 +756,13 @@ function applyOne(
           if (id !== op.id) undo.push({ op: 'activate', id, on: true });
           setAct(s, id, l, { ...actOf(s, id), active: false });
           if (l.concentration && s.concentrating?.label === l.name) s.concentrating = null;
+          // Its condition ends with it, also when ticked by hand.
+          if (l.condition && levelOf(s, l.condition) > 0) {
+            const level = levelOf(s, l.condition);
+            setLevel(s, l.condition, 0);
+            undo.push({ op: 'addCondition', condition: l.condition });
+            if (level > 1) undo.push({ op: 'conditionLevel', condition: l.condition, delta: level - 1 });
+          }
           for (const [depId, dep] of Object.entries(limits.activations ?? {})) {
             if (dep.requiresActivation === id && actOf(s, depId).active) ending.push(depId);
           }
@@ -973,6 +983,7 @@ export function vitalsLimitsFrom(
       ...(a.concentration ? { concentration: true } : {}),
       ...(a.group ? { group: a.group } : {}),
       ...(a.resetsResources?.length ? { resetsResources: a.resetsResources } : {}),
+      ...(a.condition ? { condition: a.condition } : {}),
       ...(a.endsConcentration ? { endsConcentration: true } : {}),
       ...(a.requiresActivation ? { requiresActivation: a.requiresActivation } : {}),
       ...(a.blocked ? { blocked: a.blocked } : {})

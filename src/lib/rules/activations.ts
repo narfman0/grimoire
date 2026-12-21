@@ -369,6 +369,22 @@ export function applyAutoCancelOnStateChange(
   return result;
 }
 
+/** An activation that just ended takes its condition with it: Rage's
+ *  `rage` can also sit in the flat `conditions` list when ticked by hand,
+ *  and would otherwise keep Rage's benefits on after Incapacitated or
+ *  Deactivate ended the activation. `before` is the activation state
+ *  before the change. Mutates `d.conditions`. */
+export function dropEndedActivationConditions(
+  d: CharacterDocument,
+  before: CharacterDocument['activations'],
+  available: ReadonlyArray<Pick<AvailableActivation, 'id' | 'condition'>>
+): void {
+  for (const a of available) {
+    if (!before?.[a.id]?.active || d.activations?.[a.id]?.active) continue;
+    if (a.condition) d.conditions = d.conditions.filter((c) => c !== a.condition);
+  }
+}
+
 /** The conditions a character is under: the document's hand-set
  *  `conditions` plus the condition of every active activation (the Rage
  *  activation puts `rage` only into derive()'s resolved conditions, never

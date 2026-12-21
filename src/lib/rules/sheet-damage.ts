@@ -15,7 +15,7 @@
 
 import { applyDamageDelta } from './hp';
 import { computeIncomingDamage, type DamageResolutionStats } from './incoming-damage';
-import { applyAutoCancelOnStateChange, effectiveConditions } from './activations';
+import { applyAutoCancelOnStateChange, dropEndedActivationConditions, effectiveConditions } from './activations';
 import type { AvailableActivation, CharacterDocument, EquippedInventory } from './types';
 
 /** Trigger fields read here — structural so serialized Derived rows fit. */
@@ -183,10 +183,7 @@ export function applySheetDamage(
   d.concentrating = cancelled.concentrating ?? null;
   // An activation that just ended takes its condition with it (Rage's
   // "rage" can also sit in the flat list when toggled by hand).
-  for (const a of ctx.availableActivations) {
-    if (!before[a.id]?.active || d.activations?.[a.id]?.active) continue;
-    if (a.condition) d.conditions = d.conditions.filter((c) => c !== a.condition);
-  }
+  dropEndedActivationConditions(d, before, ctx.availableActivations);
 }
 
 /** Healing from 0 HP ends the knockout this module applied: clears death

@@ -54,7 +54,7 @@
     type RestKind
   } from '$lib/rules';
   import { originFeatSlug } from '$lib/rules/derive';
-  import { startBlockReason } from '$lib/rules/activations';
+  import { dropEndedActivationConditions, startBlockReason } from '$lib/rules/activations';
   import { SKILLS } from '$lib/rules/skills';
   import { costLabel, slotForCost } from '$lib/rules/action-cost';
   import { COMMON_CONDITIONS, impliedBy } from '$lib/rules/conditions';
@@ -1242,9 +1242,11 @@
         }
         // Auto-cancel activations whose autoCancelOn list includes the
         // newly-added condition (Bladesong drops on incapacitated, etc.).
+        const before = d.activations;
         const cancelled = applyAutoCancelOnStateChange(d, available, equipped);
         d.activations = cancelled.activations ?? d.activations;
         d.concentrating = cancelled.concentrating ?? null;
+        dropEndedActivationConditions(d, before, available);
       } else if (!on && has) {
         d.conditions = d.conditions.filter((c) => c !== name);
         // Clear the stack when condition is removed.
@@ -1288,9 +1290,11 @@
     }
     await mutateSheet(
       (d) => {
+        const before = d.activations;
         const result = toggleActivation(d, available, id, on, opts);
         d.activations = result.character.activations ?? {};
         d.concentrating = result.character.concentrating ?? null;
+        dropEndedActivationConditions(d, before, available);
       },
       [{ op: 'activate', id, on, spendUse: true }]
     );
