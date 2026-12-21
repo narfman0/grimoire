@@ -49,11 +49,11 @@ async function fixture(db: Db) {
   return { dmId, owner, mate, stranger, campaignId, characterId, packSlug };
 }
 
-function get(
+async function get(
   u: ReturnType<typeof user>,
   characterId: string,
   searchParams: Record<string, string>
-) {
+): Promise<Response> {
   return GET(makeEvent({ user: u, params: { id: characterId }, searchParams }) as never);
 }
 
