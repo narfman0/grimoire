@@ -75,6 +75,14 @@
   import { DAMAGE_TYPES, damageResolutionStatsFrom } from '$lib/encounter/damage-resolution';
   import { type Action, type CharacterDocument, type ContentLookup } from '$lib/rules/types';
   import { ContentClosureStore, characterContentFetcher } from '$lib/client/content-closure';
+  import {
+    PickerOptionsStore,
+    characterOptionsFetcher,
+    sheetSlugs,
+    type PickerKind,
+    type PickerStatus as PickerLoadStatus
+  } from '$lib/client/picker-options';
+  import PickerStatus from '$lib/components/PickerStatus.svelte';
   import { connectCharacter, type ConnectedDoc } from '$lib/realtime/character-channel';
   import { toasts } from '$lib/client/errors';
   import { api } from '$lib/client/api';
@@ -99,7 +107,7 @@
   $: masteryWeaponOptions = (() => {
     const seen = new Set<string>();
     const out: Array<{ slug: string; name: string; mastery: string }> = [];
-    for (const i of data.itemOptions ?? []) {
+    for (const i of itemOptions) {
       if (!i.mastery || i.rarity || seen.has(i.slug)) continue;
       seen.add(i.slug);
       out.push({ slug: i.slug, name: i.name, mastery: i.mastery });
@@ -224,6 +232,92 @@
   }
   $: activeClosure = closureStoreFor(data);
   $: contentLookup = lookupAt(activeClosure, closureVersion);
+
+  // Picker option lists. Page data holds only the entries the sheet names;
+  // a picker fetches its kind's whole list the first time it opens, cached
+  // for this store's life — a new store when the character, campaign or
+  // server content generation changes. See $lib/client/picker-options.
+  let pickerVersion = 0;
+  let pickerStore: PickerOptionsStore | null = null;
+  let pickerStoreKey = '';
+  function pickerStoreFor(d: CharacterSheetPageData): PickerOptionsStore {
+    const base = {
+      item: d.itemOptions,
+      spell: d.spellOptions,
+      feat: d.featOptions,
+      subclass: d.subclassOptions,
+      background: d.backgroundOptions
+    };
+    const answered = sheetSlugs(d.document);
+    const key = `${d.character.id}|${d.contentCampaignId ?? ''}|${d.contentGeneration}|${d.canWrite}`;
+    if (pickerStore && key === pickerStoreKey) {
+      pickerStore.reset(base, answered);
+      return pickerStore;
+    }
+    pickerStoreKey = key;
+    return (pickerStore = new PickerOptionsStore(
+      base,
+      answered,
+      characterOptionsFetcher(d.character.id, d.contentCampaignId),
+      d.canWrite,
+      () => (pickerVersion += 1)
+    ));
+  }
+  $: pickers = pickerStoreFor(data);
+  function listsAt(store: PickerOptionsStore, _version: number) {
+    return {
+      item: store.list('item'),
+      spell: store.list('spell'),
+      feat: store.list('feat'),
+      subclass: store.list('subclass'),
+      background: store.list('background')
+    };
+  }
+  function statusesAt(
+    store: PickerOptionsStore,
+    _version: number
+  ): Record<PickerKind, PickerLoadStatus> {
+    return {
+      item: store.status('item'),
+      spell: store.status('spell'),
+      feat: store.status('feat'),
+      subclass: store.status('subclass'),
+      background: store.status('background')
+    };
+  }
+  $: pickerLists = listsAt(pickers, pickerVersion);
+  $: pickerStatus = statusesAt(pickers, pickerVersion);
+  $: itemOptions = pickerLists.item;
+  $: spellOptions = pickerLists.spell;
+  $: featOptions = pickerLists.feat;
+  $: subclassOptions = pickerLists.subclass;
+  $: backgroundOptions = pickerLists.background;
+  /** A picker opened (or is about to): fetch its whole list once. */
+  function wantOptions(kind: PickerKind): void {
+    pickers.want(kind);
+  }
+  // Entries an edit (or a poll) brings onto the sheet that page data didn't
+  // name: fetch them, prose included, so their hovers work without a reload.
+  $: pickers.describe(sheetSlugs(charDoc, { feat: [originFeat] }));
+  /** Action form: fetch when the pointer or focus reaches a picker that is
+   *  always on screen (a select inside a pending-choice prompt). */
+  function wantsOptions(node: HTMLElement, kind: PickerKind) {
+    let current = kind;
+    const on = () => wantOptions(current);
+    for (const ev of ['pointerenter', 'focusin', 'touchstart'] as const) {
+      node.addEventListener(ev, on, { passive: true });
+    }
+    return {
+      update(next: PickerKind) {
+        current = next;
+      },
+      destroy() {
+        for (const ev of ['pointerenter', 'focusin', 'touchstart'] as const) {
+          node.removeEventListener(ev, on);
+        }
+      }
+    };
+  }
 
   // Vitals ops this tab has sent but the server hasn't confirmed. They are
   // never folded into `liveDoc` (the base the whole-document PATCH writes
@@ -1442,8 +1536,14 @@
   // selected option's authorUserId is stamped onto the character document's
   // ContentRef so the engine resolves the right row even after slug
   // collisions arrive.
-  let featPickerKey = data.featOptions[0]?.pickerId ?? '';
+  let featPickerKey = '';
   let showFeatPicker = false;
+  let featPickerSeeded = false;
+  $: if (showFeatPicker) wantOptions('feat');
+  $: if (!featPickerSeeded && pickerStatus.feat === 'ready') {
+    featPickerSeeded = true;
+    if (!featPickerKey) featPickerKey = featOptions[0]?.pickerId ?? '';
+  }
 
   /** Heuristic feat budget. 5e baseline: 1 origin feat at L1 + 1 feat slot at
    *  each ASI level (4/8/12/16/19) where the player chooses feat over ASI.
@@ -1474,16 +1574,16 @@
    *  matches how buildContentLookup falls back. */
   function featMeta(slug: string, authorUserId?: string | null) {
     if (authorUserId != null) {
-      const exact = data.featOptions.find((f) => f.slug === slug && f.authorUserId === authorUserId);
+      const exact = featOptions.find((f) => f.slug === slug && f.authorUserId === authorUserId);
       if (exact) return exact;
     }
     return (
-      data.featOptions.find((f) => f.slug === slug && f.authorUserId === null) ??
-      data.featOptions.find((f) => f.slug === slug)
+      featOptions.find((f) => f.slug === slug && f.authorUserId === null) ??
+      featOptions.find((f) => f.slug === slug)
     );
   }
   function featByPickerId(id: string) {
-    return data.featOptions.find((f) => f.pickerId === id);
+    return featOptions.find((f) => f.pickerId === id);
   }
 
   // Draft picks for the currently-selected feat. Reset whenever featPickerKey
@@ -1925,10 +2025,11 @@
 
   // ---- inventory ----
   let showInventoryPicker = false;
+  $: if (showInventoryPicker) wantOptions('item');
 
   async function addItem(slug: string) {
     if (!slug) return;
-    const opt = data.itemOptions.find((i) => i.slug === slug);
+    const opt = itemOptions.find((i) => i.slug === slug);
     if (!opt) return;
     await patchDocument((d) => {
       d.inventory.push({
@@ -2074,7 +2175,7 @@
   }
 
   function itemMeta(slug: string) {
-    return data.itemOptions.find((i) => i.slug === slug);
+    return itemOptions.find((i) => i.slug === slug);
   }
 
   // ---- item choice slots + spell storage ----
@@ -2141,7 +2242,7 @@
     const allowedClasses = Array.isArray(decl.allowedClasses)
       ? (decl.allowedClasses as unknown[]).map((c) => String(c).toLowerCase())
       : null;
-    return data.spellOptions.filter((s) => {
+    return spellOptions.filter((s) => {
       if (maxLevel != null && s.level > maxLevel) return false;
       if (allowedLevels && !allowedLevels.includes(s.level)) return false;
       if (allowedSchools && s.school && !allowedSchools.includes(s.school)) return false;
@@ -2160,7 +2261,7 @@
    *  matches nothing we fall back to every weapon row rather than
    *  presenting an empty picker. */
   function baseWeaponOptions(decl: Record<string, unknown>) {
-    const weapons = data.itemOptions.filter((i) => i.category === 'weapon');
+    const weapons = itemOptions.filter((i) => i.category === 'weapon');
     const cats = Array.isArray(decl.allowedCategories)
       ? (decl.allowedCategories as string[]).map((c) => String(c).toLowerCase())
       : null;
@@ -2228,6 +2329,7 @@
 
   // ---- spells ----
   let spellManagerOpen = false;
+  $: if (spellManagerOpen) wantOptions('spell');
 
   /** Picker emits the (slug,author) key so two same-slug spells from
    *  different homebrew authors are distinct dropdown entries. We look up
@@ -2235,7 +2337,7 @@
    *  stamp authorUserId so the engine resolves the right row even after
    *  slug collisions land. Mirrors the feat add path above. */
   async function addSpell(pickerId: string) {
-    const opt = data.spellOptions.find((s) => s.pickerId === pickerId);
+    const opt = spellOptions.find((s) => s.pickerId === pickerId);
     if (!opt) return;
     await patchDocument((d) => {
       if (
@@ -2294,7 +2396,7 @@
 
   $: subclassOptionsForLevelup = (() => {
     const lvl = levelingUp;
-    return lvl ? data.subclassOptions.filter((s) => s.parentClass === lvl.classSlug) : [];
+    return lvl ? subclassOptions.filter((s) => s.parentClass === lvl.classSlug) : [];
   })();
 
   function startLevelUp(classSlug: string) {
@@ -2308,7 +2410,8 @@
     // without one + the rare "skipped at L3, picking later" case.
     const needsSubclass = newLevel >= SUBCLASS_UNLOCK_LEVEL && !cls.subclass;
     const needsAsi = ASI_LEVELS.has(newLevel);
-    const sub = data.subclassOptions.find((s) => s.parentClass === classSlug);
+    if (needsSubclass) wantOptions('subclass');
+    const sub = subclassOptions.find((s) => s.parentClass === classSlug);
     levelingUp = {
       classSlug,
       newLevel,
@@ -2322,6 +2425,28 @@
       ]
     };
   }
+
+  // The subclass list may still have been loading when the draft opened:
+  // preselect its first entry once it's in, as an already-held list would.
+  $: if (
+    levelingUp?.needsSubclass &&
+    !levelingUp.subclassSlug &&
+    pickerStatus.subclass === 'ready' &&
+    subclassOptionsForLevelup.length > 0
+  ) {
+    levelingUp.subclassSlug = subclassOptionsForLevelup[0].slug;
+  }
+
+  // Pending-choice prompts are pickers already open on screen: load what
+  // they list as soon as they show.
+  $: if (charDoc?.classes.some((c) => c.level >= 3 && !c.subclass)) wantOptions('subclass');
+  $: if (charDoc && !charDoc.background) wantOptions('background');
+  $: if (
+    (derived?.pendingFeatureChoices ?? []).some(
+      (p: { declarations?: { weaponMasteries?: unknown } }) => p.declarations?.weaponMasteries
+    )
+  )
+    wantOptions('item');
 
   // Retroactive subclass picker: when an existing L3+ class has no subclass,
   // surface a small inline form on the sheet.
@@ -2348,13 +2473,13 @@
   let bgDraftMode: 'two-one' | 'three-ones' = 'two-one';
   let bgDraftBumps: Array<{ ability: string; bonus: number }> = [];
 
-  $: bgDraftMeta = data.backgroundOptions.find((b) => b.slug === bgDraftSlug);
+  $: bgDraftMeta = backgroundOptions.find((b) => b.slug === bgDraftSlug);
 
   function makeBgBumps(
     mode: 'two-one' | 'three-ones',
     slug: string
   ): Array<{ ability: string; bonus: number }> {
-    const bg = data.backgroundOptions.find((b) => b.slug === slug);
+    const bg = backgroundOptions.find((b) => b.slug === slug);
     const choices = bg?.abilityChoices ?? [];
     if (mode === 'two-one') {
       return [
@@ -2390,7 +2515,7 @@
     const slug = bgDraftSlug;
     // A 2024 background's origin feat is recorded explicitly so derive()
     // applies it; derive() never infers it from the background row.
-    const originFeat = data.backgroundOptions.find((b) => b.slug === slug)?.originFeat;
+    const originFeat = backgroundOptions.find((b) => b.slug === slug)?.originFeat;
     await patchDocument((d) => {
       d.background = {
         kind: 'background',
@@ -3399,25 +3524,40 @@
     </section>
   {/if}
 
-  <ReceivedBuffsPanel
-    buffs={charDoc.receivedBuffs ?? []}
-    spellOptions={data.spellOptions.filter(
-      (s) => s.buffable || (charDoc?.receivedBuffs ?? []).some((b) => b.spellSlug === s.slug)
-    )}
-    {busy}
-    on:add={handleAddReceivedBuff}
-    on:remove={handleRemoveReceivedBuff}
-    on:update={handleUpdateReceivedBuff}
-  />
+  <div use:wantsOptions={'spell'}>
+    <ReceivedBuffsPanel
+      buffs={charDoc.receivedBuffs ?? []}
+      spellOptions={spellOptions.filter(
+        (s) => s.buffable || (charDoc?.receivedBuffs ?? []).some((b) => b.spellSlug === s.slug)
+      )}
+      {busy}
+      on:add={handleAddReceivedBuff}
+      on:remove={handleRemoveReceivedBuff}
+      on:update={handleUpdateReceivedBuff}
+    >
+      <PickerStatus
+        slot="status"
+        status={pickerStatus.spell}
+        label="spells"
+        onRetry={() => wantOptions('spell')}
+      />
+    </ReceivedBuffsPanel>
+  </div>
 
   <!-- Retroactive subclass pickers for any L3+ class missing one -->
   {#each charDoc.classes.filter((c) => c.level >= 3 && !c.subclass) as cls (cls.slug)}
-    {@const opts = data.subclassOptions.filter((s) => s.parentClass === cls.slug)}
+    {@const opts = subclassOptions.filter((s) => s.parentClass === cls.slug)}
     <section class="mb-6 rounded-lg border border-amber-800 bg-amber-950/30 p-4 text-sm">
       <h2 class="mb-2 text-sm font-semibold text-amber-200">
         {cls.slug} L{cls.level} has no subclass
       </h2>
-      {#if opts.length === 0}
+      {#if pickerStatus.subclass === 'loading' || pickerStatus.subclass === 'error'}
+        <PickerStatus
+          status={pickerStatus.subclass}
+          label="subclasses"
+          onRetry={() => wantOptions('subclass')}
+        />
+      {:else if opts.length === 0}
         <p class="text-amber-100">
           No subclasses loaded for <span class="capitalize">{cls.slug}</span>. Add one to
           <code>$GRIMOIRE_PACKS_DIR</code> or the SRD pack and reload.
@@ -3460,11 +3600,16 @@
           on:change={selectBgDraft}
         >
           <option value="">— pick background —</option>
-          {#each data.backgroundOptions as opt}
+          {#each backgroundOptions as opt}
             <option value={opt.slug}>{opt.name}</option>
           {/each}
         </select>
       </div>
+      <PickerStatus
+        status={pickerStatus.background}
+        label="backgrounds"
+        onRetry={() => wantOptions('background')}
+      />
 
       {#if bgDraftMeta}
         <fieldset class="rounded border border-amber-800 bg-slate-950/30 p-3 mb-3">
@@ -3532,7 +3677,13 @@
         {#if draft.needsSubclass}
           <div class="block">
             <span id="levelup-subclass-label" class="mb-1 block text-xs uppercase tracking-wide text-slate-500">Subclass</span>
-            {#if subclassOptionsForLevelup.length === 0}
+            {#if pickerStatus.subclass === 'loading' || pickerStatus.subclass === 'error'}
+              <PickerStatus
+                status={pickerStatus.subclass}
+                label="subclasses"
+                onRetry={() => wantOptions('subclass')}
+              />
+            {:else if subclassOptionsForLevelup.length === 0}
               <p class="text-xs text-amber-200">
                 No subclasses loaded for {draft.classSlug}. Add one to
                 <code>$GRIMOIRE_PACKS_DIR</code> or the SRD pack and reload.
@@ -3795,13 +3946,14 @@
 
     {#if showFeatPicker}
       <div class="border-t border-slate-800 pt-3 text-xs">
+        <PickerStatus status={pickerStatus.feat} label="feats" onRetry={() => wantOptions('feat')} />
         <div class="flex gap-2">
           <select
             class="flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1"
             bind:value={featPickerKey}
           >
             <option value="">— pick a feat —</option>
-            {#each data.featOptions as opt}
+            {#each featOptions as opt}
               {@const taken = charDoc.feats.some(
                 (f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId
               )}
@@ -4103,6 +4255,7 @@
           {/if}
         </h2>
       </div>
+      <PickerStatus status={pickerStatus.item} label="weapons" onRetry={() => wantOptions('item')} />
       <FeatureChoicesPanel
         pendingChoices={derived.pendingFeatureChoices}
         stats={derived.stats}
@@ -4293,6 +4446,7 @@
                         class="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs"
                         value={choicePick(slot, 'spell')}
                         disabled={busy}
+                        use:wantsOptions={'spell'}
                         on:change={(e) => setItemChoice(i, 'spell', selectValue(e))}
                       >
                         <option value="">— pick a spell —</option>
@@ -4302,6 +4456,7 @@
                           </option>
                         {/each}
                       </select>
+                      <PickerStatus status={pickerStatus.spell} label="spells" onRetry={() => wantOptions('spell')} />
                     </label>
                   {:else if c.key === 'baseWeapon'}
                     <label class="flex items-center gap-2 text-xs text-slate-400">
@@ -4310,6 +4465,7 @@
                         class="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs"
                         value={choicePick(slot, 'baseWeapon')}
                         disabled={busy}
+                        use:wantsOptions={'item'}
                         on:change={(e) => setItemChoice(i, 'baseWeapon', selectValue(e))}
                       >
                         <option value="">— pick a base weapon —</option>
@@ -4319,6 +4475,7 @@
                           </option>
                         {/each}
                       </select>
+                      <PickerStatus status={pickerStatus.item} label="weapons" onRetry={() => wantOptions('item')} />
                     </label>
                   {:else}
                     <span class="text-xs text-slate-500">
@@ -4345,7 +4502,7 @@
                     {#each slot.stored ?? [] as st, si}
                       <li class="flex items-center gap-2 text-xs text-slate-300">
                         <span>
-                          {data.spellOptions.find((s) => s.slug === st.slug)?.name ?? st.slug}
+                          {spellOptions.find((s) => s.slug === st.slug)?.name ?? st.slug}
                           <span class="text-slate-500">
                             · L{st.level}{st.dc != null ? ` · DC ${st.dc}` : ''}{st.attackBonus != null ? ` · +${st.attackBonus} atk` : ''}{st.label ? ` · ${st.label}` : ''}
                           </span>
@@ -4367,9 +4524,10 @@
                     class="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs"
                     bind:value={storeSlug}
                     disabled={busy}
+                    use:wantsOptions={'spell'}
                   >
                     <option value="">— store a spell —</option>
-                    {#each data.spellOptions as opt (opt.pickerId)}
+                    {#each spellOptions as opt (opt.pickerId)}
                       <option value={opt.slug}>{opt.name} (L{opt.level})</option>
                     {/each}
                   </select>
@@ -4406,6 +4564,7 @@
                     Store
                   </button>
                 </div>
+                <PickerStatus status={pickerStatus.spell} label="spells" onRetry={() => wantOptions('spell')} />
               </div>
             {/if}
           </li>
@@ -4434,24 +4593,30 @@
   />
 
   {#if showInventoryPicker}
+    {@const itemsPending = pickerStatus.item === 'loading' || pickerStatus.item === 'error'}
     <InventoryPicker
-      items={data.itemOptions}
+      items={itemsPending ? [] : itemOptions}
+      loading={itemsPending}
       disabled={busy}
       on:pick={onPickerPick}
-    />
+    >
+      <PickerStatus slot="status" status={pickerStatus.item} label="items" onRetry={() => wantOptions('item')} />
+    </InventoryPicker>
   {/if}
 
   <SpellManagerModal
     bind:open={spellManagerOpen}
     document={charDoc}
     {derived}
-    spellOptions={data.spellOptions}
+    spellOptions={spellOptions}
     {busy}
     onAddSpell={(pickerId) => addSpell(pickerId)}
     onRemoveSpell={(slug, authorUserId) => removeSpell(slug, authorUserId)}
     onTogglePrepared={(slug, prepared) => togglePrepared(slug, prepared)}
     onClose={() => (spellManagerOpen = false)}
-  />
+  >
+    <PickerStatus slot="status" status={pickerStatus.spell} label="spells" onRetry={() => wantOptions('spell')} />
+  </SpellManagerModal>
 
 {:else}
   <section class="rounded-lg border border-amber-800 bg-amber-950/30 p-6 text-sm">

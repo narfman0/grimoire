@@ -60,6 +60,8 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     'subclassOptions',
     'backgroundOptions',
     'featOptions',
+    'canWrite',
+    'contentGeneration',
     'liveEncounter',
     'recentActionIds'
   ] as const;
@@ -115,7 +117,7 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     expect(data.contentCampaignId).toBeTruthy();
   });
 
-  it('read-only viewers get only the picker options the sheet names', async () => {
+  it('every viewer gets only the picker options the sheet names', async () => {
     const { dmId, campaignId, code } = await fixture(db);
     const owner = await seedUser(db, { username: 'owner2' });
     const viewer = await seedUser(db, { username: 'viewer' });
@@ -148,16 +150,26 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     const slugs = (opts: Array<{ slug: string }>) => opts.map((o) => o.slug).sort();
     const ro = await as(viewer, 'viewer');
     expect(slugs(ro.itemOptions)).toEqual(['longsword']);
+    expect(ro.canWrite).toBe(false);
+    // Editors too: their pickers fetch whole lists on open, so the page
+    // carries no list beyond what the sheet names.
     const rw = await as(owner, 'owner2');
-    expect(slugs(rw.itemOptions)).toEqual(['longsword', 'lute']);
     const dm = await as(dmId, 'dm');
-    expect(slugs(dm.itemOptions)).toEqual(['longsword', 'lute']);
+    for (const ed of [rw, dm]) {
+      expect(ed.canWrite).toBe(true);
+      expect(slugs(ed.itemOptions)).toEqual(['longsword']);
+      expect(ed.spellOptions).toEqual([]);
+      expect(slugs(ed.backgroundOptions)).toEqual(['soldier']);
+      expect(ed.subclassOptions).toEqual([]);
+      expect(ed.featOptions).toEqual([]);
+    }
+    expect(JSON.stringify(rw.itemOptions)).toBe(JSON.stringify(ro.itemOptions));
     // Same derived output and content for every viewer.
     expect(JSON.stringify(ro.derived)).toBe(JSON.stringify(rw.derived));
     expect(JSON.stringify(ro.contentMap)).toBe(JSON.stringify(rw.contentMap));
   });
 
-  it('a player’s sheet resolves and offers the packs the DM shares with the campaign', async () => {
+  it('a player’s sheet resolves the packs the DM shares with the campaign', async () => {
     const { dmId, owner, campaignId, code } = await fixture(db);
     await seedContent(db, [
       // The DM's private, unpublished import.
@@ -201,7 +213,10 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     expect(row.data.description).toBeUndefined();
     // Not on the sheet → not in the closure, but the picker offers it.
     expect(Object.keys(after.contentMap).join(' ')).not.toMatch(/dm-other/);
-    expect(featSlugs(after.featOptions)).toEqual(expect.arrayContaining(['dm-feat', 'dm-other']));
+    // The sheet names dm-feat, so its option ships (prose for the hover);
+    // dm-other is offered by the feat picker's fetch (options endpoint).
+    expect(featSlugs(after.featOptions)).toEqual(['dm-feat']);
+    expect(after.featOptions[0].description).toBe('private prose');
   });
 
   // Locks the document=null branch — characters without a doc still render
@@ -267,147 +282,6 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     const soldier = data.backgroundOptions.find((b: { slug: string }) => b.slug === 'soldier');
     expect(soldier).toBeDefined();
     expect(soldier.abilityChoices).toEqual([]);
-  });
-
-  it('backgroundOptions surfaces abilityChoices when present in background data', async () => {
-    await seedMinimumContent(db);
-    await seedContent(db, [
-      {
-        kind: 'background',
-        slug: 'acolyte',
-        name: 'Acolyte',
-        data: { abilityChoices: ['int', 'wis', 'cha'], originFeat: 'magic-initiate-cleric' }
-      }
-    ]);
-    const dmId = await seedUser(db, { username: 'dm2' });
-    const owner = await seedUser(db, { username: 'owner2' });
-    const { campaignId, code } = await seedCampaign(db, { dmId, playerIds: [owner] });
-    const characterId = await seedCharacter(db, {
-      campaignId,
-      ownerUserId: owner,
-      name: 'Hero',
-      document: minCharDoc('h'),
-      linkToCampaign: true
-    });
-    const data = await runLoad(load, loadEvent({
-      user: { id: owner, username: 'owner2', isAdmin: false, email: null, emailVerified: false },
-      params: { code, id: characterId }
-    }));
-    const acolyte = data.backgroundOptions.find((b: { slug: string }) => b.slug === 'acolyte');
-    expect(acolyte).toBeDefined();
-    expect(acolyte.abilityChoices).toEqual(['int', 'wis', 'cha']);
-    // The picker records the origin feat on the document
-    // (background.choices.originFeat); derive() never infers it.
-    expect(acolyte.originFeat).toBe('magic-initiate-cleric');
-    const soldier = data.backgroundOptions.find((b: { slug: string }) => b.slug === 'soldier');
-    expect(soldier?.originFeat).toBeUndefined();
-  });
-
-  // Regression: the Received Buffs picker listed every spell (Fire Bolt,
-  // Eldritch Blast…), though only spells with modifiers or activations do
-  // anything as a received buff. spellOptions now carries `buffable`.
-  it('spellOptions flags only modifier/activation spells as buffable', async () => {
-    await seedMinimumContent(db);
-    await seedContent(db, [
-      {
-        kind: 'spell',
-        slug: 'test-buff',
-        name: 'Test Buff',
-        data: {
-          level: 1,
-          modifiers: [{ kind: 'stat-modifier', target: 'ac', mode: 'ADD', value: 2 }]
-        }
-      },
-      {
-        kind: 'spell',
-        slug: 'test-zap',
-        name: 'Test Zap',
-        data: {
-          level: 0,
-          activities: [{ id: 'zap', type: 'attack', name: 'Zap', cost: 'action' }]
-        }
-      }
-    ]);
-    const dmId = await seedUser(db, { username: 'dm3' });
-    const owner = await seedUser(db, { username: 'owner3' });
-    const { campaignId, code } = await seedCampaign(db, { dmId, playerIds: [owner] });
-    const characterId = await seedCharacter(db, {
-      campaignId,
-      ownerUserId: owner,
-      name: 'Hero',
-      document: minCharDoc('h3'),
-      linkToCampaign: true
-    });
-    const data = await runLoad(load, loadEvent({
-      user: { id: owner, username: 'owner3', isAdmin: false, email: null, emailVerified: false },
-      params: { code, id: characterId }
-    }));
-    const opt = (slug: string) => data.spellOptions.find((s: { slug: string }) => s.slug === slug);
-    expect(opt('test-buff').buffable).toBe(true);
-    expect(opt('test-zap').buffable).toBe(false);
-  });
-
-  // Locks the featOptions.asiBudget / abilityChoices contract — the ASI
-  // configure panel in +page.svelte reads both fields to decide whether to
-  // show the ability-bump picker and which abilities are selectable. When
-  // either field is absent the panel must not appear (null / [] fallbacks).
-  it('featOptions returns null asiBudget and empty abilityChoices when absent from feat data', async () => {
-    await seedMinimumContent(db);
-    await seedContent(db, [
-      { kind: 'feat', slug: 'alert', name: 'Alert', data: { category: 'general' } }
-    ]);
-    const dmId = await seedUser(db, { username: 'dm-fi' });
-    const owner = await seedUser(db, { username: 'owner-fi' });
-    const { campaignId, code } = await seedCampaign(db, { dmId, playerIds: [owner] });
-    const characterId = await seedCharacter(db, {
-      campaignId,
-      ownerUserId: owner,
-      name: 'Hero',
-      document: minCharDoc('fi'),
-      linkToCampaign: true
-    });
-    const data = await runLoad(load, loadEvent({
-      user: { id: owner, username: 'owner-fi', isAdmin: false, email: null, emailVerified: false },
-      params: { code, id: characterId }
-    }));
-    const alert = data.featOptions.find((f: { slug: string }) => f.slug === 'alert');
-    expect(alert).toBeDefined();
-    expect(alert.asiBudget).toBeNull();
-    expect(alert.abilityChoices).toEqual([]);
-  });
-
-  it('featOptions surfaces abilityChoices and asiBudget for ASI-style feats', async () => {
-    await seedMinimumContent(db);
-    await seedContent(db, [
-      {
-        kind: 'feat',
-        slug: 'ability-score-improvement',
-        name: 'Ability Score Improvement',
-        data: {
-          category: 'general',
-          abilityChoices: ['str', 'dex', 'con', 'int', 'wis', 'cha'],
-          asiBudget: 2
-        }
-      }
-    ]);
-    const dmId = await seedUser(db, { username: 'dm-asi' });
-    const owner = await seedUser(db, { username: 'owner-asi' });
-    const { campaignId, code } = await seedCampaign(db, { dmId, playerIds: [owner] });
-    const characterId = await seedCharacter(db, {
-      campaignId,
-      ownerUserId: owner,
-      name: 'Hero',
-      document: minCharDoc('asi'),
-      linkToCampaign: true
-    });
-    const data = await runLoad(load, loadEvent({
-      user: { id: owner, username: 'owner-asi', isAdmin: false, email: null, emailVerified: false },
-      params: { code, id: characterId }
-    }));
-    const asi = data.featOptions.find((f: { slug: string }) => f.slug === 'ability-score-improvement');
-    expect(asi).toBeDefined();
-    expect(asi.asiBudget).toBe(2);
-    expect(asi.abilityChoices).toEqual(['str', 'dex', 'con', 'int', 'wis', 'cha']);
   });
 
   // Locks: a member can view but the character must be linked to *this*

@@ -121,4 +121,6 @@
       Add buff
     </button>
   </div>
+  <!-- The spell list's load state, when the page fetches it on demand. -->
+  <slot name="status" />
 </section>

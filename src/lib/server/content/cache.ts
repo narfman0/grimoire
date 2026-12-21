@@ -42,6 +42,17 @@ export function contentCacheGeneration(): number {
   return generation;
 }
 
+// Distinguishes this process's generations from a previous boot's, so a
+// page loaded before a restart can't mistake a reused number for its own.
+const BOOT_ID = Math.random().toString(36).slice(2, 10);
+
+/** The generation as an opaque tag for clients: it changes whenever
+ *  content (or packs) change, so a client cache keyed by it — the sheet's
+ *  picker option lists — drops stale lists on the next page load. */
+export function contentGenerationTag(): string {
+  return `${BOOT_ID}.${generation}`;
+}
+
 /** Bump the generation and drop the cached pack map. Call from every code
  *  path that mutates the `content` or `packs` tables. */
 export function invalidateContentCache(): void {

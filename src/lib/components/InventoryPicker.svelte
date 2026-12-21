@@ -10,6 +10,8 @@
     requiresAttunement: boolean;
   }> = [];
   export let disabled = false;
+  /** The item list is still loading — don't claim nothing matches. */
+  export let loading = false;
 
   const dispatch = createEventDispatcher<{ pick: { slug: string } }>();
 
@@ -108,8 +110,11 @@
     </button>
   </div>
 
+  <!-- The list's load state, when the page fetches it on open. -->
+  <div class="px-4 empty:hidden"><slot name="status" /></div>
+
   <ul class="max-h-80 overflow-y-auto divide-y divide-slate-800/60">
-    {#if filtered.length === 0}
+    {#if filtered.length === 0 && !loading}
       <li class="px-4 py-6 text-center text-sm text-slate-500">No items match "{query}"</li>
     {:else}
       {#each filtered as item, idx}

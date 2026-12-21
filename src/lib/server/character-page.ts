@@ -5,19 +5,21 @@
 //
 // Each route's +page.server.ts keeps only param resolution + access checks,
 // then delegates here for everything both sheets share: derive(), the
-// content-picker option lists, the live-encounter lookup with reveal-filtered
-// participant projection, and the recent-action ids for the planner.
+// content-picker options the sheet names, the live-encounter lookup with
+// reveal-filtered participant projection, and the recent-action ids for the
+// planner.
 
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { derive } from '$lib/rules';
 import type { CharacterDocument } from '$lib/rules/types';
+import { buildContentLookup, serializeDerived } from '$lib/server/content/lookup';
+import { contentGenerationTag } from '$lib/server/content/cache';
 import {
-  buildContentLookup,
-  campaignPackGrantScope,
-  packGrantFilter,
-  serializeDerived
-} from '$lib/server/content/lookup';
+  pickerOptions,
+  resolvePickerScope,
+  type PickerKind
+} from '$lib/server/content/picker-options';
 import { deriveWithClosure, type ContentClosure } from '$lib/server/content/closure';
 import { defaultCampaignFor } from '$lib/server/vitals/apply';
 import { getMembershipByCampaignId } from '$lib/server/auth/membership';
@@ -56,8 +58,8 @@ export type CharacterPageViewer = (
     }
 ) & {
   /** The viewer may edit the sheet (owner, admin, DM of a linked campaign).
-   *  Read-only viewers get no picker option lists beyond what the sheet
-   *  itself shows — they can't add anything. */
+   *  Editors' pickers fetch their option lists on demand; read-only viewers
+   *  can't add anything. */
   canWrite: boolean;
 };
 
@@ -135,265 +137,6 @@ export async function buildCharacterPageData(
   if (document) {
     ({ derived, closure } = deriveWithClosure(document, lookup, fullContentMap));
   }
-
-  // Picker visibility — the same rule for every kind. Pack rows + character
-  // owner's own homebrew + every author the character owner is subscribed
-  // to + the packs the campaign's DM shares with it. Mirrors
-  // buildContentLookup so the picker can't show a slug the engine won't
-  // resolve.
-  const homebrewScope = character.ownerUserId;
-  const subscribedAuthorRows = homebrewScope
-    ? await db
-        .select({ authorUserId: schema.homebrewSubscriptions.authorUserId })
-        .from(schema.homebrewSubscriptions)
-        .where(eq(schema.homebrewSubscriptions.userId, homebrewScope))
-    : [];
-  const subscribedAuthorIds = [...new Set(subscribedAuthorRows.map((r) => r.authorUserId))];
-  const packScope = contentCampaignId ? await campaignPackGrantScope(contentCampaignId) : null;
-
-  function pickerOwnerFilter() {
-    const clauses = [isNull(schema.content.ownerUserId)];
-    if (homebrewScope) clauses.push(eq(schema.content.ownerUserId, homebrewScope));
-    if (subscribedAuthorIds.length > 0) {
-      clauses.push(inArray(schema.content.ownerUserId, subscribedAuthorIds));
-    }
-    if (packScope) clauses.push(packGrantFilter(packScope));
-    return or(...clauses);
-  }
-  function homebrewBadge(ownerUserId: string | null) {
-    if (ownerUserId === null) return { isHomebrew: false, isSubscribed: false, authorUserId: null };
-    return {
-      isHomebrew: true,
-      isSubscribed: ownerUserId !== homebrewScope,
-      authorUserId: ownerUserId
-    };
-  }
-  /** Unique picker key — slug+author so two homebrews with the same slug
-   *  from different authors are distinct dropdown entries. */
-  function pickerId(slug: string, ownerUserId: string | null): string {
-    return `${slug}|${ownerUserId ?? ''}`;
-  }
-
-  // Item picker options for the inventory section.
-  const itemRows = await db
-    .select({
-      slug: schema.content.slug,
-      name: schema.content.name,
-      source: schema.content.source,
-      data: schema.content.data,
-      ownerUserId: schema.content.ownerUserId
-    })
-    .from(schema.content)
-    .where(and(eq(schema.content.kind, 'item'), pickerOwnerFilter()));
-
-  const itemOptions = itemRows
-    .map((r) => {
-      const data = JSON.parse(r.data as string) as {
-        category?: string;
-        weaponType?: string;
-        armorType?: string;
-        requiresAttunement?: boolean | object;
-        weight?: number;
-        cost?: { value?: number; unit?: string } | string | number;
-        damage?: Array<{ dice: string; type: string }> | string;
-        damageType?: string;
-        properties?: string[];
-        ac?: number | { value?: number; calc?: string };
-        range?: { value?: number; long?: number; units?: string };
-        rarity?: string;
-        charges?: { max?: number; per?: string };
-        description?: string;
-        mastery?: string;
-      };
-      // Homebrew weapons sometimes serialize damage as a single dice string
-      // with `damageType` alongside (the rules-engine attack shape) instead
-      // of the canonical `Array<{dice, type}>` the picker/template expects.
-      // Normalize so downstream code can rely on one shape.
-      const damage: Array<{ dice: string; type: string }> | null =
-        Array.isArray(data.damage)
-          ? data.damage
-          : typeof data.damage === 'string' && data.damage.length > 0
-            ? [{ dice: data.damage, type: data.damageType ?? '' }]
-            : null;
-      return {
-        slug: r.slug,
-        name: r.name,
-        source: r.source,
-        category: data.category ?? 'other',
-        kindHint: data.weaponType ?? data.armorType ?? data.category ?? '',
-        requiresAttunement: data.requiresAttunement === true,
-        weaponType: data.weaponType ?? null,
-        armorType: data.armorType ?? null,
-        weight: typeof data.weight === 'number' ? data.weight : null,
-        cost: data.cost ?? null,
-        damage,
-        properties: data.properties ?? [],
-        ac: data.ac ?? null,
-        range: data.range ?? null,
-        rarity: data.rarity ?? '',
-        charges: data.charges ?? null,
-        /** Weapon Mastery property (cleave, push, …) — feeds the mastery picker. */
-        mastery: typeof data.mastery === 'string' ? data.mastery : null,
-        description: typeof data.description === 'string' ? data.description : '',
-        pickerId: pickerId(r.slug, r.ownerUserId),
-        ...homebrewBadge(r.ownerUserId)
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const spellRows = await db
-    .select({
-      slug: schema.content.slug,
-      name: schema.content.name,
-      source: schema.content.source,
-      data: schema.content.data,
-      ownerUserId: schema.content.ownerUserId
-    })
-    .from(schema.content)
-    .where(and(eq(schema.content.kind, 'spell'), pickerOwnerFilter()));
-
-  const spellOptions = spellRows
-    .map((r) => {
-      const data = JSON.parse(r.data as string) as {
-        level?: number;
-        school?: string;
-        castingTime?: string;
-        range?: { value?: number; units?: string } | string;
-        components?: string[];
-        duration?: string | { value?: number; units?: string; concentration?: boolean };
-        concentration?: boolean;
-        ritual?: boolean;
-        description?: string;
-        classes?: string[];
-        modifiers?: unknown[];
-        activations?: unknown[];
-        activities?: Array<{
-          attack?: { ability?: string; range?: string };
-          save?: { ability?: string; dc?: { calc?: string; value?: number } };
-          damage?: { parts?: Array<{ dice: string; type: string }> };
-        }>;
-      };
-      const act = data.activities?.[0];
-      // Damage dice shown in popup come from the first activity's damage
-      // block (mechanical numbers, no flavor). Save / attack info same.
-      const damage = act?.damage?.parts ?? null;
-      const isConcentration =
-        data.concentration === true ||
-        (typeof data.duration === 'object' && data.duration?.concentration === true);
-      return {
-        slug: r.slug,
-        name: r.name,
-        source: r.source,
-        level: data.level ?? 0,
-        school: data.school ?? '',
-        castingTime: data.castingTime ?? '',
-        range: data.range ?? null,
-        components: data.components ?? [],
-        duration: data.duration ?? null,
-        concentration: isConcentration,
-        ritual: data.ritual === true,
-        // Received buffs only take effect through the spell's modifiers[]
-        // or activations[] (see derive's receivedBuffs pass); attack-only
-        // spells would be inert entries in the Received Buffs picker.
-        buffable:
-          (Array.isArray(data.modifiers) && data.modifiers.length > 0) ||
-          (Array.isArray(data.activations) && data.activations.length > 0),
-        // Class spell lists — the item spell-choice picker filters on a
-        // declaration's `allowedClasses` against these. Empty when the row
-        // ships no class data (some homebrew) — consumers must treat that
-        // as "unknown", not "no class".
-        classes: Array.isArray(data.classes)
-          ? data.classes
-              .filter((c): c is string => typeof c === 'string')
-              .map((c) => c.toLowerCase())
-          : [],
-        attackKind: act?.attack ? `${act.attack.range ?? ''} attack` : null,
-        save: act?.save?.ability
-          ? {
-              ability: act.save.ability,
-              calc: act.save.dc?.calc ?? '',
-              value: act.save.dc?.value ?? null
-            }
-          : null,
-        damage,
-        description: typeof data.description === 'string' ? data.description : '',
-        pickerId: pickerId(r.slug, r.ownerUserId),
-        ...homebrewBadge(r.ownerUserId)
-      };
-    })
-    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
-
-  // Feat picker options. Visibility: pack rows + character-owner's homebrew
-  // + every author the character owner subscribes to (via pickerOwnerFilter).
-  const featRows = await db
-    .select({
-      slug: schema.content.slug,
-      name: schema.content.name,
-      source: schema.content.source,
-      data: schema.content.data,
-      ownerUserId: schema.content.ownerUserId
-    })
-    .from(schema.content)
-    .where(and(eq(schema.content.kind, 'feat'), pickerOwnerFilter()));
-  const featOptions = featRows
-    .map((r) => {
-      const data = JSON.parse(r.data as string) as {
-        category?: string;
-        description?: string;
-        prerequisite?: string;
-        abilityChoices?: string[];
-        asiBudget?: number;
-        choices?: {
-          asi?: { bonus?: number; allowedAbilities?: string[] };
-          skillProficiency?: { allowedSkills?: string[] };
-          expertise?: { allowedSkills?: string[] | 'proficient' };
-          savingThrow?: { allowedAbilities?: string[] };
-          language?: { allowedLanguages?: string[] };
-          toolProficiency?: { allowedTools?: string[] };
-          spell?: { picks?: number; level?: number; allowedSpells?: string[] };
-          feature?: { allowedFeatures?: string[]; category?: string };
-        };
-      };
-      return {
-        slug: r.slug,
-        name: r.name,
-        source: r.source,
-        category: data.category ?? '',
-        description: data.description ?? '',
-        prerequisite: data.prerequisite ?? '',
-        abilityChoices: data.abilityChoices ?? [],
-        asiBudget: data.asiBudget ?? null,
-        choices: data.choices ?? null,
-        pickerId: pickerId(r.slug, r.ownerUserId),
-        ...homebrewBadge(r.ownerUserId)
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const subclassRows = await db
-    .select({
-      slug: schema.content.slug,
-      name: schema.content.name,
-      source: schema.content.source,
-      data: schema.content.data,
-      ownerUserId: schema.content.ownerUserId
-    })
-    .from(schema.content)
-    .where(and(eq(schema.content.kind, 'subclass'), pickerOwnerFilter()));
-
-  const subclassOptions = subclassRows
-    .map((r) => {
-      const data = JSON.parse(r.data as string) as { parentClass?: string };
-      return {
-        slug: r.slug,
-        name: r.name,
-        source: r.source,
-        parentClass: data.parentClass ?? '',
-        pickerId: pickerId(r.slug, r.ownerUserId),
-        ...homebrewBadge(r.ownerUserId)
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
 
   let liveEncounter: {
     id: string;
@@ -533,44 +276,25 @@ export async function buildCharacterPageData(
     .slice(0, 50)
     .map(([id]) => id);
 
-  // Background options for the retroactive picker affordance on the sheet
-  // (creation form deliberately doesn't ask for these; user picks here).
-  const backgroundRows = await db
-    .select({
-      slug: schema.content.slug,
-      name: schema.content.name,
-      source: schema.content.source,
-      data: schema.content.data,
-      ownerUserId: schema.content.ownerUserId
-    })
-    .from(schema.content)
-    .where(and(eq(schema.content.kind, 'background'), pickerOwnerFilter()));
-
-  const backgroundOptions = backgroundRows
-    .map((r) => {
-      const d = JSON.parse(r.data as string) as { abilityChoices?: string[]; originFeat?: unknown };
-      return {
-        slug: r.slug,
-        name: r.name,
-        source: r.source,
-        abilityChoices: d.abilityChoices ?? [],
-        // 2024 origin feat: the picker records it on the document
-        // (background.choices.originFeat) — derive() never infers it.
-        ...(typeof d.originFeat === 'string' && d.originFeat ? { originFeat: d.originFeat } : {}),
-        pickerId: pickerId(r.slug, r.ownerUserId),
-        ...homebrewBadge(r.ownerUserId)
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-
   const derivedOut = derived ? serializeDerived(derived) : null;
-  // Read-only viewers can't add content, so they get only the options the
-  // sheet itself names (hover text for owned items, feats, spells) instead
-  // of the whole picker corpus.
-  const optionLists = { itemOptions, spellOptions, subclassOptions, backgroundOptions, featOptions };
-  const pickerOptions = viewer.canWrite
-    ? optionLists
-    : onSheetOptions(optionLists, [document, derivedOut]);
+  // Every viewer gets only the options the sheet itself names (hover text
+  // for owned items, feats, spells). Editors' pickers fetch their whole
+  // list from GET /api/characters/[id]/options when they open.
+  const pickerScope = await resolvePickerScope({
+    ownerUserId: character.ownerUserId,
+    campaignId: contentCampaignId
+  });
+  const named = stringsIn([document, derivedOut]);
+  const onSheet = async <K extends PickerKind>(kind: K) =>
+    pickerOptions(pickerScope, kind, { slugs: named, described: true });
+  const [itemOptions, spellOptions, featOptions, subclassOptions, backgroundOptions] =
+    await Promise.all([
+      onSheet('item'),
+      onSheet('spell'),
+      onSheet('feat'),
+      onSheet('subclass'),
+      onSheet('background')
+    ]);
 
   // Player name for the sheet header (the PDF's PLAYER NAME box).
   const ownerRow = character.ownerUserId
@@ -603,7 +327,16 @@ export async function buildCharacterPageData(
       /** The campaign whose grants scope this sheet's content (null = owner
        *  scope only) — the on-demand content fetch asks for the same scope. */
       contentCampaignId: contentCampaignId ?? null,
-      ...pickerOptions,
+      itemOptions,
+      spellOptions,
+      featOptions,
+      subclassOptions,
+      backgroundOptions,
+      /** The viewer may edit the sheet — its pickers fetch full lists. */
+      canWrite: viewer.canWrite,
+      /** Changes whenever content changes server-side; the pickers' fetched
+       *  lists are cached per value. */
+      contentGeneration: contentGenerationTag(),
       liveEncounter,
       recentActionIds,
       ownerUsername: ownerRow?.username ?? null
@@ -634,15 +367,4 @@ function stringsIn(roots: unknown[]): Set<string> {
     else if (v && typeof v === 'object') stack.push(...Object.values(v));
   }
   return out;
-}
-
-/** Narrow each option list to the entries whose slug the sheet mentions. */
-function onSheetOptions<T extends Record<string, Array<{ slug: string }>>>(
-  lists: T,
-  roots: unknown[]
-): T {
-  const named = stringsIn(roots);
-  const out = {} as Record<string, Array<{ slug: string }>>;
-  for (const [k, list] of Object.entries(lists)) out[k] = list.filter((o) => named.has(o.slug));
-  return out as T;
 }

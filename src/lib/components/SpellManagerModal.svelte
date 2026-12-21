@@ -29,7 +29,8 @@
     attackKind: string | null;
     save: { ability: string; calc: string; value: number | null } | null;
     damage: Array<{ dice: string; type: string }> | null;
-    description: string;
+    /** Prose — only on entries the sheet names (known spells' hovers). */
+    description?: string;
     pickerId: string;
     authorUserId: string | null;
     isHomebrew: boolean;
@@ -202,6 +203,9 @@
           Add
         </button>
       </div>
+
+      <!-- The spell list's load state, when the page fetches it on open. -->
+      <slot name="status" />
 
       {#if knownLevels.length === 0}
         <p class="rounded border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
