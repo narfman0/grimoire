@@ -18,18 +18,11 @@
           "target": "sense.darkvision",
           "mode": "UPGRADE",
           "value": 120
-        },
-        {
-          "kind": "stat-modifier",
-          "target": "trait.powerful-build",
-          "mode": "OVERRIDE",
-          "value": true
         }
       ],
       "features": [
         "adrenaline-rush",
-        "relentless-endurance",
-        "powerful-build-orc"
+        "relentless-endurance"
       ]
     }
   },

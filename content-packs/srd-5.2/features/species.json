@@ -17,7 +17,7 @@
           "effect": {
             "type": "dash"
           },
-          "grantsTempHp": "proficiencyBonus",
+          "grants": { "tempHp": "proficiencyBonus" },
           "uses": {
             "max": "proficiencyBonus",
             "per": "short-rest"
@@ -58,25 +58,6 @@
             "per": "long-rest",
             "uses": 1
           }
-        }
-      ]
-    }
-  },
-  {
-    "kind": "feature",
-    "slug": "powerful-build-orc",
-    "version": 1,
-    "name": "Powerful Build",
-    "data": {
-      "ownerKind": "species",
-      "ownerSlug": "orc",
-      "note": "SRD 5.2: You count as one size larger when determining your carrying capacity and the weight you can push, drag, or lift.",
-      "modifiers": [
-        {
-          "kind": "stat-modifier",
-          "target": "trait.powerful-build",
-          "mode": "OVERRIDE",
-          "value": true
         }
       ]
     }
