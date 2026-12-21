@@ -7,7 +7,8 @@
 // Abilities: base STR 16 / DEX 16 / CON 14 / INT 12 / WIS 13 / CHA 13.
 // Wildspacer (2024 shape) +2 STR / +1 DEX, Great Weapon Master +1 STR,
 // Polearm Master +1 STR, Sentinel +1 DEX → STR 20, DEX 18. Tough is the
-// background's origin feat, so it is not listed in `feats`.
+// background's origin feat, recorded as background.choices.originFeat, so it
+// is not listed in `feats`.
 //
 // HP: average per level 12 + 11 × 7 = 89, + CON 2 × 12 = 113, + Tough 24 = 137.
 // AC: Unarmored Defense 10 + DEX 4 + CON 2 = 16, + Shield 2, + Lunar Dragon
@@ -39,7 +40,8 @@ export const CHARACTER: CharacterDocument = {
       asis: [
         { ability: 'str', bonus: 2 },
         { ability: 'dex', bonus: 1 }
-      ]
+      ],
+      originFeat: 'tough'
     }
   },
   feats: [

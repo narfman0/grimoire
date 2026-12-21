@@ -1,7 +1,10 @@
-// A 2024 background grants its origin feat (`data.originFeat`). derive()
-// used to ignore it, so Wildspacer's Tough had to be added to `feats` by
-// hand. It now applies from the background, once — listing it as well
-// doesn't double-count it — and the sheet's Feats section shows it.
+// A 2024 background grants an origin feat. The document records which one
+// on `background.choices.originFeat` (grimoire's background picker writes
+// the background's default); it applies from there, once — listing it in
+// `feats` as well doesn't double-count it — and the sheet's Feats section
+// shows it. It is never inferred from the background row: characters built
+// in D&D Beyond (Lando, Mclusky: Charlatan without Skilled) list their real
+// feats, and an inferred Skilled put them over budget.
 
 import { describe, it, expect } from 'vitest';
 import { derive } from '../derive';
@@ -32,7 +35,15 @@ const ORPHAN: ContentRow = {
   slug: 'test-orphan',
   data: { originFeat: 'no-such-feat' }
 };
-const ROWS = new Map([TOUGH, BACKGROUND, ORPHAN].map((r) => [`${r.kind}/${r.slug}`, r]));
+const SKILLED: ContentRow = {
+  kind: 'feat',
+  slug: 'skilled',
+  version: 1,
+  name: 'Skilled',
+  source: 'test',
+  data: { category: 'origin' }
+};
+const ROWS = new Map([TOUGH, SKILLED, BACKGROUND, ORPHAN].map((r) => [`${r.kind}/${r.slug}`, r]));
 const lookup: ContentLookup = (ref) => ROWS.get(`${ref.kind}/${ref.slug}`);
 
 function doc(patch: Partial<CharacterDocument> = {}): CharacterDocument {
@@ -41,7 +52,7 @@ function doc(patch: Partial<CharacterDocument> = {}): CharacterDocument {
     name: 'Origin',
     classes: [{ slug: 'test-class', level: 5, hpRolledPerLevel: [10, 6, 6, 6, 6] }],
     species: { kind: 'species', slug: 'test-species' },
-    background: { kind: 'background', slug: 'test-spacer' },
+    background: { kind: 'background', slug: 'test-spacer', choices: { originFeat: 'tough' } },
     feats: [],
     abilityScores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     proficienciesChosen: { skills: [] },
@@ -57,7 +68,29 @@ function doc(patch: Partial<CharacterDocument> = {}): CharacterDocument {
 }
 
 describe('background origin feat', () => {
-  it('applies the origin feat without a feats entry', () => {
+  it('does not infer the origin feat from the background row', () => {
+    // A D&D Beyond import: the background is recorded, its feats are not.
+    const imported = doc({ background: { kind: 'background', slug: 'test-spacer' } });
+    expect(derive(imported, lookup).stats.hp.max).toBe(34);
+    expect(claimedFeatCount(imported, lookup)).toBe(0);
+    const feats = featuresAndTraits(imported, derive(imported, lookup), lookup).find((s) => s.key === 'feats')!;
+    expect(feats.entries).toEqual([]);
+  });
+
+  it("applies nothing when the origin feat is recorded as 'none'", () => {
+    const none = doc({ background: { kind: 'background', slug: 'test-spacer', choices: { originFeat: 'none' } } });
+    expect(derive(none, lookup).stats.hp.max).toBe(34);
+    expect(claimedFeatCount(none, lookup)).toBe(0);
+  });
+
+  it('applies a substituted origin feat instead of the default', () => {
+    const swapped = doc({ background: { kind: 'background', slug: 'test-spacer', choices: { originFeat: 'skilled' } } });
+    expect(derive(swapped, lookup).stats.hp.max).toBe(34);
+    const feats = featuresAndTraits(swapped, derive(swapped, lookup), lookup).find((s) => s.key === 'feats')!;
+    expect(feats.entries.map((e) => e.name)).toEqual(['Skilled']);
+  });
+
+  it('applies the recorded origin feat without a feats entry', () => {
     // 10 + 4 × 6 = 34, + Tough 2 × 5 = 44
     expect(derive(doc(), lookup).stats.hp.max).toBe(44);
   });
@@ -68,7 +101,7 @@ describe('background origin feat', () => {
   });
 
   it('skips an origin feat whose row does not resolve, without a warning', () => {
-    const d = derive(doc({ background: { kind: 'background', slug: 'test-orphan' } }), lookup);
+    const d = derive(doc({ background: { kind: 'background', slug: 'test-orphan', choices: { originFeat: 'no-such-feat' } } }), lookup);
     expect(d.stats.hp.max).toBe(34);
     expect(d.validations.filter((v) => v.code === 'content-missing' && v.message.includes('no-such-feat'))).toEqual([]);
   });
@@ -86,6 +119,6 @@ describe('background origin feat', () => {
     // background-granted Tough left a phantom free slot.
     expect(claimedFeatCount(doc(), lookup)).toBe(1);
     expect(claimedFeatCount(doc({ feats: [{ kind: 'feat', slug: 'tough' }] }), lookup)).toBe(1);
-    expect(claimedFeatCount(doc({ background: { kind: 'background', slug: 'test-orphan' } }), lookup)).toBe(0);
+    expect(claimedFeatCount(doc({ background: { kind: 'background', slug: 'test-orphan', choices: { originFeat: 'no-such-feat' } } }), lookup)).toBe(0);
   });
 });

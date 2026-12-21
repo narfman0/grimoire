@@ -522,12 +522,15 @@ export async function buildCharacterPageData(
 
   const backgroundOptions = backgroundRows
     .map((r) => {
-      const d = JSON.parse(r.data as string) as { abilityChoices?: string[] };
+      const d = JSON.parse(r.data as string) as { abilityChoices?: string[]; originFeat?: unknown };
       return {
         slug: r.slug,
         name: r.name,
         source: r.source,
         abilityChoices: d.abilityChoices ?? [],
+        // 2024 origin feat: the picker records it on the document
+        // (background.choices.originFeat) — derive() never infers it.
+        ...(typeof d.originFeat === 'string' && d.originFeat ? { originFeat: d.originFeat } : {}),
         pickerId: pickerId(r.slug, r.ownerUserId),
         ...homebrewBadge(r.ownerUserId)
       };

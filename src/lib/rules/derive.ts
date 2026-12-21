@@ -905,15 +905,21 @@ function resolvePickedMenuOptions(
   return decl.options.filter((o) => typeof o?.id === 'string' && picked.has(o.id));
 }
 
-/** The background's origin feat when the document doesn't already list it
- *  and the feat row resolves; undefined otherwise. */
+/** The origin feat the document records on its background
+ *  (`background.choices.originFeat`: a feat slug, or `'none'`) when it isn't
+ *  also listed in `feats` and the feat row resolves; undefined otherwise.
+ *
+ *  Explicit, never inferred from the background row's `originFeat`: a
+ *  character built elsewhere (D&D Beyond) with a 2024 background may have
+ *  taken other feats, and its `feats` list is the record. Grimoire's
+ *  background picker writes the background's default here. */
 export function originFeatSlug(
   character: CharacterDocument,
   content: ContentLookup
 ): string | undefined {
   if (!character.background) return undefined;
-  const slug = content(character.background)?.data.originFeat;
-  if (typeof slug !== 'string' || slug.length === 0) return undefined;
+  const slug = character.background.choices?.originFeat;
+  if (typeof slug !== 'string' || slug.length === 0 || slug === 'none') return undefined;
   if (character.feats.some((f) => f.slug === slug)) return undefined;
   if (!content({ kind: 'feat', slug })) return undefined;
   return slug;
@@ -942,9 +948,9 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       refs.push({ ref: { kind: 'subclass', slug: c.subclass }, sourceKind: 'subclass' });
   }
   for (const f of character.feats) refs.push({ ref: f, sourceKind: 'feat' });
-  // 2024 backgrounds grant an origin feat (`originFeat`, a feat slug). It
-  // applies from the background; a document that also lists it in `feats`
-  // (to record its choices, or from before this existed) counts it once.
+  // 2024 backgrounds grant an origin feat, recorded on the document as
+  // `background.choices.originFeat`. A document that also lists it in
+  // `feats` (to record its choices) counts it once.
   const originFeat = originFeatSlug(character, content);
   if (originFeat) refs.push({ ref: { kind: 'feat', slug: originFeat }, sourceKind: 'feat' });
 

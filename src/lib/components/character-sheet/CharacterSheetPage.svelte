@@ -53,6 +53,7 @@
     hasResourceBudget,
     type RestKind
   } from '$lib/rules';
+  import { originFeatSlug } from '$lib/rules/derive';
   import { SKILLS } from '$lib/rules/skills';
   import { costLabel, slotForCost } from '$lib/rules/action-cost';
   import { COMMON_CONDITIONS, impliedBy } from '$lib/rules/conditions';
@@ -1401,6 +1402,9 @@
    *  feats the player could plausibly have — they override how many to
    *  actually claim. */
   $: featsClaimed = charDoc ? claimedFeatCount(charDoc, contentLookup) : 0;
+  /** The background's origin feat when it applies without a `feats` entry
+   *  (background.choices.originFeat) — listed read-only in the Feats panel. */
+  $: originFeat = charDoc ? originFeatSlug(charDoc, contentLookup) : undefined;
   $: maxFeats = (() => {
     if (!charDoc) return 0;
     let count = 1; // origin feat from background
@@ -2333,12 +2337,15 @@
     }
     const bumps = bgDraftBumps;
     const slug = bgDraftSlug;
+    // A 2024 background's origin feat is recorded explicitly so derive()
+    // applies it; derive() never infers it from the background row.
+    const originFeat = data.backgroundOptions.find((b) => b.slug === slug)?.originFeat;
     await patchDocument((d) => {
       d.background = {
         kind: 'background',
         slug,
         version: 1,
-        choices: { asis: bumps }
+        choices: { asis: bumps, ...(originFeat ? { originFeat } : {}) }
       };
     });
     restNote = `Set background to ${slug}.`;
@@ -3565,13 +3572,29 @@
       </button>
     </div>
 
-    {#if charDoc.feats.length === 0 && !showFeatPicker}
+    {#if featsClaimed === 0 && !showFeatPicker}
       <p class="text-xs text-slate-500">
         No feats yet. 5e gives 1 at L1 (origin feat from background) plus 1 at
         each ASI level you choose feat over the +2/+1 bump.
       </p>
-    {:else if charDoc.feats.length > 0}
+    {:else if featsClaimed > 0}
       <ul class="mb-3 divide-y divide-slate-800 rounded border border-slate-800">
+        {#if originFeat}
+          {@const meta = featMeta(originFeat, null)}
+          <li class="text-xs" data-testid="origin-feat-row">
+            <div class="flex items-center gap-2 px-2 py-1">
+              <span class="flex-1 text-slate-200">
+                {meta?.name ?? originFeat}
+                {#if !meta}
+                  <span class="ml-1 rounded border border-amber-800/60 bg-amber-950/40 px-1 text-[9px] uppercase tracking-wide text-amber-300">missing</span>
+                {/if}
+                {#if meta?.category}<span class="ml-1 text-slate-600">· {meta.category}</span>{/if}
+                {#if meta?.source}<span class="ml-1 text-[10px] text-slate-600">({meta.source})</span>{/if}
+              </span>
+              <span class="text-[10px] text-slate-500" title="Granted by your background (background.choices.originFeat)">from background</span>
+            </div>
+          </li>
+        {/if}
         {#each charDoc.feats as f (`${f.slug}|${f.authorUserId ?? ''}`)}
           {@const meta = featMeta(f.slug, f.authorUserId)}
           {@const expandedKey = `feat-expand-${f.slug}-${f.authorUserId ?? ''}`}

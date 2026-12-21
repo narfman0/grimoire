@@ -183,7 +183,7 @@ describe('/c/[code]/character/[id] +page.server load', () => {
         kind: 'background',
         slug: 'acolyte',
         name: 'Acolyte',
-        data: { abilityChoices: ['int', 'wis', 'cha'] }
+        data: { abilityChoices: ['int', 'wis', 'cha'], originFeat: 'magic-initiate-cleric' }
       }
     ]);
     const dmId = await seedUser(db, { username: 'dm2' });
@@ -203,6 +203,11 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     const acolyte = data.backgroundOptions.find((b: { slug: string }) => b.slug === 'acolyte');
     expect(acolyte).toBeDefined();
     expect(acolyte.abilityChoices).toEqual(['int', 'wis', 'cha']);
+    // The picker records the origin feat on the document
+    // (background.choices.originFeat); derive() never infers it.
+    expect(acolyte.originFeat).toBe('magic-initiate-cleric');
+    const soldier = data.backgroundOptions.find((b: { slug: string }) => b.slug === 'soldier');
+    expect(soldier?.originFeat).toBeUndefined();
   });
 
   // Regression: the Received Buffs picker listed every spell (Fire Bolt,
