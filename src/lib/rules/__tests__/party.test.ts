@@ -873,7 +873,8 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
     expect(ogila.CHARACTER.currency).toEqual({ cp: 0, sp: 0, ep: 0, gp: 80, pp: 0 });
     const spells = spellTable(ogila.CHARACTER, d, lookup).flatMap((g) => g.rows);
     expect(spells.map((r) => [r.name, r.source, r.saveAtk, r.time, r.range, r.components, r.duration])).toEqual([
-      ['Ray of Frost', 'Lunar Dragon Raiment', '+5', '1A', '60 ft.', 'V,S', 'Instantaneous'] // PDF p5
+      // PDF p5 shows +4; owner's decision: keep grimoire's calculated +5.
+      ['Ray of Frost', 'Lunar Dragon Raiment', '+5', '1A', '60 ft.', 'V,S', 'Instantaneous']
     ]);
   });
 });
