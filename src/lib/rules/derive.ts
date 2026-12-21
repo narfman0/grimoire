@@ -1332,7 +1332,19 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
         const allowed = spec.allowedField
           ? (declEntry[spec.allowedField] as string[] | 'proficient' | undefined)
           : undefined;
-        if (!isChoiceAllowed(allowed, pick, spec.defaultAllowed, spec.allowProficient)) continue;
+        if (!isChoiceAllowed(allowed, pick, spec.defaultAllowed, spec.allowProficient)) {
+          // The pick no longer fits the row (2024 Great Weapon Master is
+          // STR-only; a doc that recorded DEX loses the +1 silently
+          // otherwise).
+          validations.push({
+            severity: 'warning',
+            code: 'choice-not-allowed',
+            message: `${a.row.name}: recorded ${spec.declKey} pick '${pick}' is not one of ${
+              Array.isArray(allowed) ? allowed.join(', ') : (spec.defaultAllowed ?? []).join(', ')
+            }; it has no effect.`
+          });
+          continue;
+        }
         // Conditional routing — if the pick is already proficient on this
         // character (baseline non-choice state) AND the decl ships an
         // `elseAlready` override, emit the alternate modifier instead of
