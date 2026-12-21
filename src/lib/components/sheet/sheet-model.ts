@@ -568,6 +568,24 @@ export function weaponAttackRows(
       });
       continue;
     }
+    if (a.type === 'cast-spell' && kind === 'item') {
+      // An item's at-will damaging cantrip (Lunar Dragon Raiment's Ray of
+      // Frost) sits with the cantrip attacks, as on the PDF.
+      if ((a.attackBonus == null && !a.saveDC) || !damage) continue;
+      const actId = a.id.slice(`item/${a.sourceContent.slug}/`.length);
+      const acts = Array.isArray(data.activities) ? (data.activities as Array<Record<string, unknown>>) : [];
+      const spellSlug = (acts.find((x) => x?.id === actId)?.spell as { slug?: unknown } | undefined)?.slug;
+      const spell = typeof spellSlug === 'string' ? lookup?.({ kind: 'spell', slug: spellSlug }) : undefined;
+      if (!spell || spell.data.level !== 0) continue;
+      rows.push({
+        id: a.id,
+        name: spell.name,
+        hit: a.attackBonus != null ? fmtMod(a.attackBonus) : `${abilityAbbr(a.saveDC!.ability)} ${a.saveDC!.value}`,
+        damage,
+        notes: componentsShort(spell.data.components)
+      });
+      continue;
+    }
     if (a.attackBonus == null) continue;
     if (a.type !== 'attack' && a.type !== 'weapon-attack') continue;
     const notes: string[] = [];
@@ -1037,7 +1055,15 @@ function spellRowFrom(
   slug: string,
   lookup: ContentLookup,
   derived: SpellDerived,
-  opts: { source: string; prepared: boolean | null; chargeNote?: string; authorUserId?: string | null }
+  opts: {
+    source: string;
+    prepared: boolean | null;
+    chargeNote?: string;
+    authorUserId?: string | null;
+    /** The item's cast action, whose to-hit / DC wins (a non-caster's
+     *  item cantrip has no character spell attack bonus). */
+    actionId?: string;
+  }
 ): SpellRow | null {
   const row = lookup({ kind: 'spell', slug, authorUserId: opts.authorUserId ?? undefined });
   const data = (row?.data ?? {}) as Record<string, unknown>;
@@ -1047,7 +1073,10 @@ function spellRowFrom(
     | { attack?: unknown; save?: { ability?: string }; target?: unknown; type?: string }
     | undefined;
   let saveAtk = '--';
-  if (act?.attack && derived.stats.spellAttackBonus != null) saveAtk = fmtMod(derived.stats.spellAttackBonus);
+  const cast = opts.actionId ? derived.actions?.find((a) => a.id === opts.actionId) : undefined;
+  if (cast?.attackBonus != null) saveAtk = fmtMod(cast.attackBonus);
+  else if (cast?.saveDC) saveAtk = `${abilityAbbr(cast.saveDC.ability)} ${cast.saveDC.value}`;
+  else if (act?.attack && derived.stats.spellAttackBonus != null) saveAtk = fmtMod(derived.stats.spellAttackBonus);
   else if (act?.save?.ability && derived.stats.spellSaveDC != null)
     saveAtk = `${abilityAbbr(act.save.ability)} ${derived.stats.spellSaveDC}`;
   else {
@@ -1159,7 +1188,8 @@ export function spellTable(
       const r = spellRowFrom(`item:${slot.contentSlug}:${act.id as string}`, spell.slug, lookup, derived, {
         source: item.name,
         prepared: null,
-        chargeNote
+        chargeNote,
+        actionId: `item/${slot.contentSlug}/${act.id as string}`
       });
       if (r) rows.push(r);
     }
