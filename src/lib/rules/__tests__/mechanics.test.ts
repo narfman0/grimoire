@@ -949,13 +949,13 @@ describe('Great Weapon Master — choices.asi regression', () => {
 		expect(d.stats.abilities.str.score).toBe(17);
 	});
 
-	it('applies +1 DEX (not STR) when the player picks DEX', () => {
+	it('ignores a DEX pick: the 2024 feat raises Strength only', () => {
 		const char: CharacterDocument = {
 			...FIGHTER_WITH_GWM,
 			feats: [{ kind: 'feat', slug: 'great-weapon-master', choices: { asi: { ability: 'dex' } } }]
 		};
 		const d = derive(char, lookup());
 		expect(d.stats.abilities.str.score).toBe(16);
-		expect(d.stats.abilities.dex.score).toBe(11);
+		expect(d.stats.abilities.dex.score).toBe(10);
 	});
 });
