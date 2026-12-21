@@ -12,7 +12,8 @@
   import HpBar from './HpBar.svelte';
   import PoolPips from './PoolPips.svelte';
   import { COMMON_CONDITIONS } from '$lib/rules/conditions';
-  import type { VitalsOp } from '$lib/rules/vitals-ops';
+  import { zeroHpSaverChoices, type VitalsOp } from '$lib/rules/vitals-ops';
+  import { confirmDialog } from '$lib/components/ui/confirm';
   import type { DashboardPartyMember } from '$lib/dashboard/types';
 
   export let member: DashboardPartyMember;
@@ -50,9 +51,29 @@
   $: amt = Math.max(1, Math.floor(Number(customAmount) || 1));
   $: addable = COMMON_CONDITIONS.filter((c) => !v?.conditions.includes(c));
 
-  function hpOp(kind: 'damage' | 'heal') {
-    send({ op: kind, amount: amt });
+  async function hpOp(kind: 'damage' | 'heal') {
+    const amount = amt;
     customAmount = undefined;
+    // A hit that drops them to 0 offers Relentless Endurance / Relentless
+    // Rage first, as the sheet does; otherwise the damage op knocks them
+    // out (Unconscious, Rage ends).
+    if (kind === 'damage' && v && m.limits) {
+      for (const { saver, ops } of zeroHpSaverChoices(v, m.limits, amount)) {
+        const yes = await confirmDialog({
+          title: `Use ${saver.name}?`,
+          message: saver.save
+            ? `This hit drops ${m.name} to 0 HP. Roll a ${saver.save.ability.toUpperCase()} save${saver.save.dc != null ? ` (DC ${saver.save.dc}, +5 per earlier use since the last rest)` : ''}. On a success, ${saver.name} leaves them at ${saver.setHpTo} HP.`
+            : `This hit drops ${m.name} to 0 HP. ${saver.name} leaves them at ${saver.setHpTo} HP instead.`,
+          confirmLabel: saver.save ? 'Save succeeded' : `Use ${saver.name}`,
+          cancelLabel: 'No'
+        });
+        if (yes) {
+          send(...ops);
+          return;
+        }
+      }
+    }
+    send({ op: kind, amount });
   }
 
   function setHp() {

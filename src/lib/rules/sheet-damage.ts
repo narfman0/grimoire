@@ -107,6 +107,45 @@ function readSaverSave(raw: unknown): ZeroHpSaver['save'] | undefined {
   return { ability, dc: base };
 }
 
+/** The reduce-to-zero savers a character has, whatever their state: each
+ *  `damage.reduce-to-zero` trigger with a numeric `set-hp` grant whose
+ *  scope is only `self` / `condition` predicates (anything else fails
+ *  closed). `requiresConditions` lists the scope's conditions for the
+ *  caller to check against current state — the party view's limits. */
+export function zeroHpSaverDecls(
+  triggers: readonly SheetDamageTrigger[]
+): Array<Omit<ZeroHpSaver, 'save'> & { save?: ZeroHpSaver['save']; requiresConditions?: string[] }> {
+  const out: Array<Omit<ZeroHpSaver, 'save'> & { save?: ZeroHpSaver['save']; requiresConditions?: string[] }> = [];
+  for (const t of triggers) {
+    if (!t.on.includes('damage.reduce-to-zero')) continue;
+    const grant = (t.grants ?? {}) as Record<string, unknown>;
+    if (grant.type !== 'set-hp' || typeof grant.value !== 'number') continue;
+    const preds = (t.scope as { predicates?: unknown } | null | undefined)?.predicates;
+    const requires: string[] = [];
+    let ok = preds == null || Array.isArray(preds);
+    for (const p of Array.isArray(preds) ? preds : []) {
+      if (!p || typeof p !== 'object') ok = false;
+      else
+        for (const [k, v] of Object.entries(p as Record<string, unknown>)) {
+          if (k === 'self' && v === true) continue;
+          if (k === 'condition' && typeof v === 'string') requires.push(v);
+          else ok = false;
+        }
+    }
+    if (!ok) continue;
+    const save = readSaverSave(grant.save);
+    out.push({
+      triggerId: t.id,
+      name: t.name,
+      resourceId: t.limit ? triggerResourceId(t) : null,
+      setHpTo: grant.value,
+      ...(save ? { save } : {}),
+      ...(requires.length > 0 ? { requiresConditions: requires } : {})
+    });
+  }
+  return out;
+}
+
 export function planSheetDamage(
   d: Pick<CharacterDocument, 'currentHp' | 'tempHp' | 'conditions'>,
   rawAmount: number,

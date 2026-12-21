@@ -28,6 +28,7 @@
 // so an undo sent seconds later doesn't stomp edits that landed in between.
 
 import { applyDamageDelta, applyFormDamage } from './hp';
+import { zeroHpSaverDecls } from './sheet-damage';
 import type { Derived } from './types';
 
 export interface VitalsDeathSaves {
@@ -93,6 +94,9 @@ export interface VitalsActivationLimit {
   condition?: string;
   /** Switching it on ends Concentration (Rage). */
   endsConcentration?: boolean;
+  /** It ends when the character drops to 0 HP — its `autoCancelOn`
+   *  lists Unconscious or Incapacitated (Rage). */
+  endsAtZeroHp?: boolean;
   /** Needs this activation on to start; ends when it ends (Rage of the
    *  Gods → rage). */
   requiresActivation?: string;
@@ -118,6 +122,24 @@ export interface VitalsLimits {
   /** Activation id → limits. Absent on old snapshots; activation ops then
    *  refuse. */
   activations?: Record<string, VitalsActivationLimit>;
+  /** Reduce-to-zero triggers that can keep the character up (Relentless
+   *  Endurance, Relentless Rage) — offered by the party view before a hit
+   *  that would drop them to 0. See zeroHpSaverChoices. */
+  zeroHpSavers?: VitalsZeroHpSaver[];
+}
+
+/** A reduce-to-zero saver as the party view needs it. */
+export interface VitalsZeroHpSaver {
+  triggerId: string;
+  name: string;
+  /** resourcesSpent key of its use pool, when limited. */
+  resourceId: string | null;
+  setHpTo: number;
+  /** A save the player rolls first (Relentless Rage's CON save). */
+  save?: { ability: string; dc: number | null };
+  /** Conditions its scope needs (Relentless Rage: rage). An active
+   *  activation's condition counts. */
+  requiresConditions?: string[];
 }
 
 export type EconomyField = 'action' | 'bonusAction' | 'reaction';
@@ -478,7 +500,9 @@ function applyOne(
         undo.push({ op: 'adjustFormHp', delta: beforeForm - s.form.currentHp });
       if (beforeHp !== s.currentHp) undo.push({ op: 'adjustHp', delta: beforeHp - s.currentHp });
       if (undo.length === 0) return null;
-      return { undo, text: `−${amount} HP` };
+      const out = knockOut(s, limits, beforeHp);
+      undo.push(...out);
+      return { undo, text: out.length > 0 ? `−${amount} HP, down to 0` : `−${amount} HP` };
     }
     case 'heal': {
       const amount = Math.max(0, int(op.amount));
@@ -532,6 +556,7 @@ function applyOne(
       if (s.currentHp !== before.currentHp) undo.push({ op: 'adjustHp', delta: before.currentHp - s.currentHp });
       undo.push(...savesUndo(before.deathSaves, s.deathSaves));
       if (undo.length === 0) return null;
+      undo.push(...knockOut(s, limits, before.currentHp));
       return { undo, text: `HP set to ${s.currentHp}` };
     }
     case 'setTempHp': {
@@ -780,6 +805,72 @@ function applyOne(
   }
 }
 
+/** Dropping from above 0 to 0 HP knocks the character out, as the sheet
+ *  does: Unconscious, and every activation that ends on it (Rage) ends,
+ *  taking its condition along. Returns the undo ops; mutates `s`. */
+function knockOut(s: VitalsState, limits: VitalsLimits, beforeHp: number): VitalsOp[] {
+  if (!(beforeHp > 0) || s.currentHp !== 0) return [];
+  const undo: VitalsOp[] = [];
+  if (!s.conditions.includes('unconscious')) {
+    setLevel(s, 'unconscious', 1);
+    undo.push({ op: 'removeCondition', condition: 'unconscious' });
+  }
+  for (const [id, lim] of Object.entries(limits.activations ?? {})) {
+    if (!lim.endsAtZeroHp || !actOf(s, id).active) continue;
+    setAct(s, id, lim, { ...actOf(s, id), active: false });
+    undo.push({ op: 'activate', id, on: true });
+    if (lim.concentration && s.concentrating?.label === lim.name) {
+      undo.push({ op: 'concentrate', ...s.concentrating });
+      s.concentrating = null;
+    }
+    if (lim.condition && levelOf(s, lim.condition) > 0) {
+      setLevel(s, lim.condition, 0);
+      undo.push({ op: 'addCondition', condition: lim.condition });
+    }
+    // Dependents (Rage of the Gods) end with it.
+    for (const [depId, dep] of Object.entries(limits.activations ?? {})) {
+      if (dep.requiresActivation !== id || !actOf(s, depId).active) continue;
+      setAct(s, depId, dep, { ...actOf(s, depId), active: false });
+      undo.push({ op: 'activate', id: depId, on: true });
+      if (dep.condition && levelOf(s, dep.condition) > 0) {
+        setLevel(s, dep.condition, 0);
+        undo.push({ op: 'addCondition', condition: dep.condition });
+      }
+    }
+  }
+  return undo;
+}
+
+/** The savers that apply to a hit of `amount` on this state: the hit must
+ *  drop the character from above 0 to 0, the saver's use pool must have a
+ *  use left, and its required conditions (hand-set or an active
+ *  activation's) must hold. With `chosen`, the ops that take it instead of
+ *  the knockout: HP set to the saver's value, temp HP gone, a use spent. */
+export function zeroHpSaverChoices(
+  s: Pick<VitalsState, 'currentHp' | 'tempHp' | 'conditions' | 'activations' | 'resourcesSpent'>,
+  limits: VitalsLimits,
+  amount: number
+): Array<{ saver: VitalsZeroHpSaver; ops: VitalsOp[] }> {
+  if (!(s.currentHp > 0) || amount < s.currentHp + s.tempHp) return [];
+  const conditions = new Set(s.conditions);
+  for (const [id, lim] of Object.entries(limits.activations ?? {})) {
+    if (lim.condition && s.activations[id]?.active) conditions.add(lim.condition);
+  }
+  const out: Array<{ saver: VitalsZeroHpSaver; ops: VitalsOp[] }> = [];
+  for (const saver of limits.zeroHpSavers ?? []) {
+    if (!(saver.requiresConditions ?? []).every((c) => conditions.has(c))) continue;
+    if (saver.resourceId) {
+      const max = limits.resources[saver.resourceId] ?? 0;
+      if ((s.resourcesSpent[saver.resourceId] ?? 0) >= max) continue;
+    }
+    const ops: VitalsOp[] = [{ op: 'setHp', value: saver.setHpTo, expected: s.currentHp }];
+    if (s.tempHp > 0) ops.push({ op: 'setTempHp', value: 0, expected: s.tempHp });
+    if (saver.resourceId) ops.push({ op: 'spend', key: saver.resourceId });
+    out.push({ saver, ops });
+  }
+  return out;
+}
+
 /**
  * Apply a batch of ops, all-or-nothing: a conflict or invalid op throws and
  * the input is untouched (it is never mutated anyway). Returns the new
@@ -950,7 +1041,7 @@ export function vitalsLimitsFrom(
   doc: { classes?: Array<{ slug: string; level: number }> } | null | undefined,
   derived:
     | (Pick<Derived, 'stats' | 'resources' | 'classResources'> &
-        Partial<Pick<Derived, 'availableActivations'>>)
+        Partial<Pick<Derived, 'availableActivations' | 'triggers'>>)
     | null
     | undefined
 ): VitalsLimits {
@@ -985,9 +1076,20 @@ export function vitalsLimitsFrom(
       ...(a.resetsResources?.length ? { resetsResources: a.resetsResources } : {}),
       ...(a.condition ? { condition: a.condition } : {}),
       ...(a.endsConcentration ? { endsConcentration: true } : {}),
+      ...((a.autoCancelOn ?? []).some((e) => e === 'unconscious' || e === 'incapacitated')
+        ? { endsAtZeroHp: true }
+        : {}),
       ...(a.requiresActivation ? { requiresActivation: a.requiresActivation } : {}),
       ...(a.blocked ? { blocked: a.blocked } : {})
     };
   }
-  return { maxHp: derived?.stats.hp.max ?? null, resources, hitDice, names, activations };
+  const zeroHpSavers = zeroHpSaverDecls(derived?.triggers ?? []);
+  return {
+    maxHp: derived?.stats.hp.max ?? null,
+    resources,
+    hitDice,
+    names,
+    activations,
+    ...(zeroHpSavers.length > 0 ? { zeroHpSavers } : {})
+  };
 }

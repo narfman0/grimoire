@@ -636,7 +636,20 @@ export const VitalsLimitsSchema = z
           condition: z.string().optional(),
           endsConcentration: z.boolean().optional(),
           requiresActivation: z.string().optional(),
-          blocked: z.string().optional()
+          blocked: z.string().optional(),
+          endsAtZeroHp: z.boolean().optional()
+        })
+      )
+      .optional(),
+    zeroHpSavers: z
+      .array(
+        z.object({
+          triggerId: z.string(),
+          name: z.string(),
+          resourceId: z.string().nullable(),
+          setHpTo: z.number().int(),
+          save: z.object({ ability: z.string(), dc: z.number().int().nullable() }).optional(),
+          requiresConditions: z.array(z.string()).optional()
         })
       )
       .optional()
