@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { derive } from '../derive';
-import { featuresAndTraits } from '$lib/components/sheet/sheet-model';
+import { claimedFeatCount, featuresAndTraits } from '$lib/components/sheet/sheet-model';
 import type { CharacterDocument, ContentLookup, ContentRow } from '../types';
 
 const TOUGH: ContentRow = {
@@ -79,5 +79,13 @@ describe('background origin feat', () => {
       const feats = featuresAndTraits(character, d, lookup).find((s) => s.key === 'feats')!;
       expect(feats.entries.map((e) => e.name)).toEqual(['Tough']);
     }
+  });
+
+  it('counts the origin feat against the feat budget once', () => {
+    // The sheet's "N / M expected" counter used doc.feats.length, so a
+    // background-granted Tough left a phantom free slot.
+    expect(claimedFeatCount(doc(), lookup)).toBe(1);
+    expect(claimedFeatCount(doc({ feats: [{ kind: 'feat', slug: 'tough' }] }), lookup)).toBe(1);
+    expect(claimedFeatCount(doc({ background: { kind: 'background', slug: 'test-orphan' } }), lookup)).toBe(0);
   });
 });

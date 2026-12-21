@@ -17,6 +17,7 @@
   import IdentityLine, { type IdentityEntry } from '$lib/components/IdentityLine.svelte';
   import {
     carryingCapacity,
+    claimedFeatCount,
     featuresAndTraits,
     fmtWeight,
     headerInfo,
@@ -1399,6 +1400,7 @@
    *  ASI levels were taken as ability bumps vs feats, so this is the *max*
    *  feats the player could plausibly have — they override how many to
    *  actually claim. */
+  $: featsClaimed = charDoc ? claimedFeatCount(charDoc, contentLookup) : 0;
   $: maxFeats = (() => {
     if (!charDoc) return 0;
     let count = 1; // origin feat from background
@@ -3547,11 +3549,11 @@
       <h2 class="text-sm font-semibold text-slate-200">
         Feats
         <span class="ml-1 text-xs text-slate-500">
-          {charDoc.feats.length} / {maxFeats} expected
-          {#if charDoc.feats.length > maxFeats}
+          {featsClaimed} / {maxFeats} expected
+          {#if featsClaimed > maxFeats}
             <span class="text-amber-300">· over budget — DM check</span>
-          {:else if charDoc.feats.length < maxFeats}
-            <span class="text-slate-600">· {maxFeats - charDoc.feats.length} slot(s) free</span>
+          {:else if featsClaimed < maxFeats}
+            <span class="text-slate-600">· {maxFeats - featsClaimed} slot(s) free</span>
           {/if}
         </span>
       </h2>

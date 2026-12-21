@@ -1209,3 +1209,10 @@ export function spellTable(
   }
   return groups;
 }
+
+/** Feats the character has claimed against the feat budget: the document's
+ *  `feats` plus the background's origin feat when it applies without a
+ *  `feats` entry. */
+export function claimedFeatCount(doc: CharacterDocument, lookup: ContentLookup): number {
+  return doc.feats.length + (originFeatSlug(doc, lookup) ? 1 : 0);
+}
