@@ -315,6 +315,40 @@ describe.skipIf(!PACKS_DIR)('grimoire-packs QC harness (GRIMOIRE_PACKS_DIR)', ()
     TEST_TIMEOUT
   );
 
+  // Rows whose book text was removed (verbatim PHB-2024 / Spelljammer
+  // prose) keep only paraphrased `note`s; the subclass row's feature
+  // summaries are paraphrases too, so they stay short.
+  it(
+    'de-prosed rows carry no book description',
+    () => {
+      const NO_DESCRIPTION: Array<[pack: string, kind: string, slug: string, version: number]> = [
+        ['players-handbook-2024', 'feature', 'path-of-the-zealot', 2],
+        ['players-handbook-2024', 'feature', 'fanatical-focus', 2],
+        ['players-handbook-2024', 'feature', 'zealous-presence', 2],
+        ['players-handbook-2024', 'feature', 'rage-of-the-gods', 2],
+        ['spelljammer-adventures-in-space', 'background', 'wildspacer', 1]
+      ];
+      const failures: string[] = [];
+      for (const [packSlug, kind, slug, version] of NO_DESCRIPTION) {
+        const row = packs
+          .find((p) => p.slug === packSlug)
+          ?.rows.find((r) => r.row.kind === kind && r.row.slug === slug && (r.row.version ?? 1) === version)?.row;
+        if (!row) failures.push(`${packSlug}/${kind}/${slug} v${version}: missing`);
+        else if ((row.data as { description?: unknown }).description != null)
+          failures.push(`${packSlug}/${kind}/${slug} v${version}: has data.description`);
+      }
+      const sub = packs
+        .find((p) => p.slug === 'players-handbook-2024')
+        ?.rows.find((r) => r.row.kind === 'subclass' && r.row.slug === 'path-of-the-zealot')?.row;
+      const features = ((sub?.data as { subclassFeatures?: Array<{ name: string; description?: string }> })
+        ?.subclassFeatures ?? []);
+      for (const f of features)
+        if ((f.description ?? '').length > 400) failures.push(`path-of-the-zealot subclass: ${f.name} summary too long`);
+      expect(failures, formatFailures('de-prosed rows', failures)).toEqual([]);
+    },
+    TEST_TIMEOUT
+  );
+
   it(
     'every row validates against its kind schema',
     () => {
