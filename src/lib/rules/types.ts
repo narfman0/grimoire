@@ -1398,6 +1398,10 @@ export interface TriggerDeclaration {
   scope?: unknown;
   grants?: TriggerGrant;
   limit?: { per: string; uses: number };
+  /** Action economy of answering the trigger, when authored — the
+   *  trigger's own `cost`, else its grant's (`grants.cost`: Hew's bonus
+   *  action, Relentless Rage's free save). Absent = a Reaction. */
+  cost?: 'action' | 'bonus' | 'reaction' | 'free';
   /** Class-resource id whose pool funds invocation of this trigger
    *  (e.g. `'superiority'` for Battle Master Riposte / Parry). The
    *  planner reads this to decide whether the player has budget left;

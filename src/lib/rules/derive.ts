@@ -3170,6 +3170,13 @@ function registerTriggers(s: DerivePhaseState): void {
     }
     const triggerTable = coerceRandomTable(m.raw.randomTable);
     const triggerSpend = readResourceSpend(m.raw);
+    const rawCost = normalizeCost(
+      m.raw.cost ?? (m.raw.grants as { cost?: unknown } | undefined)?.cost
+    );
+    const triggerCost =
+      rawCost === 'action' || rawCost === 'bonus' || rawCost === 'reaction' || rawCost === 'free'
+        ? rawCost
+        : undefined;
     triggers.push({
       id: m.id,
       sourceContent: { kind: m.source.row.kind, slug: m.source.row.slug },
@@ -3178,6 +3185,7 @@ function registerTriggers(s: DerivePhaseState): void {
       scope: m.raw.scope,
       grants: coerceTriggerGrant(m.raw.grants, ctx),
       limit: m.raw.limit as { per: string; uses: number } | undefined,
+      ...(triggerCost ? { cost: triggerCost } : {}),
       ...(typeof m.raw.description === 'string' ? { description: m.raw.description } : {}),
       ...(triggerSpend
         ? { spendsResource: triggerSpend.resource, resourceCost: triggerSpend.cost }
