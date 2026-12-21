@@ -157,11 +157,21 @@ export function toggleActivation(
     }
     nextActivations[id] = newState;
 
+    // "Once per active Rage" pools come back each time it starts.
+    let nextSpent = character.resourcesSpent;
+    for (const key of a.resetsResources ?? []) {
+      if (!nextSpent?.[key]) continue;
+      const { [key]: _drop, ...rest } = nextSpent;
+      void _drop;
+      nextSpent = rest;
+    }
+
     return {
       character: {
         ...character,
         activations: nextActivations,
-        concentrating: nextConcentrating
+        concentrating: nextConcentrating,
+        ...(nextSpent !== character.resourcesSpent ? { resourcesSpent: nextSpent } : {})
       },
       outcome: 'activated',
       cancelledIds

@@ -631,7 +631,8 @@ export const VitalsLimitsSchema = z
           name: z.string(),
           usesMax: z.number().int().nullable(),
           concentration: z.boolean().optional(),
-          group: z.string().optional()
+          group: z.string().optional(),
+          resetsResources: z.array(z.string()).optional()
         })
       )
       .optional()

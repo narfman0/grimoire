@@ -85,6 +85,9 @@ export interface VitalsActivationLimit {
   concentration?: boolean;
   /** Mutually exclusive group: switching one on switches the others off. */
   group?: string;
+  /** resourcesSpent keys that reset when it is switched on ("once per
+   *  active Rage" pools). */
+  resetsResources?: string[];
 }
 
 /** Bounds an op is clamped to — computed from derive() by whoever applies
@@ -720,6 +723,12 @@ function applyOne(
         }
         setAct(s, op.id, lim, { active: true, usesRemaining });
         if (lim.concentration) s.concentrating = { label: lim.name };
+        for (const key of lim.resetsResources ?? []) {
+          const spent = s.resourcesSpent[key] ?? 0;
+          if (spent <= 0) continue;
+          delete s.resourcesSpent[key];
+          undo.push({ op: 'spend', key, n: spent });
+        }
       } else {
         setAct(s, op.id, lim, { ...st, active: false });
         if (lim.concentration && s.concentrating?.label === lim.name) s.concentrating = null;
@@ -937,7 +946,8 @@ export function vitalsLimitsFrom(
       name: a.name,
       usesMax: a.usesMax,
       ...(a.concentration ? { concentration: true } : {}),
-      ...(a.group ? { group: a.group } : {})
+      ...(a.group ? { group: a.group } : {}),
+      ...(a.resetsResources?.length ? { resetsResources: a.resetsResources } : {})
     };
   }
   return { maxHp: derived?.stats.hp.max ?? null, resources, hitDice, names, activations };

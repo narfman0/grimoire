@@ -1331,7 +1331,10 @@ export type TriggerEvent = (typeof KNOWN_TRIGGER_EVENTS)[number];
  *  stays DM-adjudicated — these are structured display contracts so the
  *  planner / sheet can render the rider without parsing prose. */
 export type TriggerGrant =
-  | { type: 'force-reroll' }
+  /** Reroll a failed roll; `bonus` is added to the new roll (2024
+   *  Fanatical Focus: + your Rage Damage bonus). Authored as a number or
+   *  an evaluateValue token ('rageDamage'); derive() resolves it. */
+  | { type: 'force-reroll'; bonus?: number }
   | { type: 'damage.reduce'; amount: number | string }
   | { type: 'damage.reflect'; amount: number | string }
   | { type: 'impose-disadvantage'; on: 'attack' | 'save' | 'check' }

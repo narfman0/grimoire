@@ -293,6 +293,10 @@ const PER_LABEL: Record<string, string> = {
 
 export function perLabel(per: string | null | undefined): string {
   if (!per) return '';
+  // Once-per-activation pools ("1 / Rage"): 'activation:<id>', and the
+  // older 'rage-instance' spelling.
+  if (per === 'rage-instance') return 'Rage';
+  if (per.startsWith('activation:')) return titleCase(per.slice('activation:'.length));
   return PER_LABEL[per] ?? titleCase(per);
 }
 

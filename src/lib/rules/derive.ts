@@ -183,6 +183,10 @@ function coerceTriggerGrant(raw: unknown, ctx: EvalContext): TriggerGrant | unde
     const value = evaluateValue((raw as { value?: unknown }).value, ctx);
     return { ...(raw as Record<string, unknown>), type, value } as TriggerGrant;
   }
+  if (type === 'force-reroll' && (raw as { bonus?: unknown }).bonus != null) {
+    const bonus = evaluateValue((raw as { bonus?: unknown }).bonus, ctx);
+    return { ...(raw as Record<string, unknown>), type, bonus } as TriggerGrant;
+  }
   return raw as TriggerGrant;
 }
 
@@ -2776,6 +2780,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // finished weapon attacks, so they run after modifiers + mastery tags.
   applyWeaponCantrips(actions, phase.content, stats);
   const resources = collectResources(phase, freeCastEntries);
+  linkActivationScopedResources(availableActivations, resources);
   const toggles = collectToggles(phase);
   const outboundEffects = collectOutboundEffects(phase);
   synthesizePickedManeuvers(phase, outboundEffects);
@@ -2808,6 +2813,22 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     ...(companions !== undefined ? { companions } : {}),
     ...(classResources !== undefined ? { classResources } : {})
   };
+}
+
+/** Pools that last one activation ("once per active Rage": Fanatical
+ *  Focus) are authored with `per: 'activation:<id>'`; older pack rows say
+ *  `per: 'rage-instance'`, which means the `rage` activation. Record each
+ *  such pool on its activation so switching it on resets the pool. */
+function linkActivationScopedResources(
+  activations: AvailableActivation[],
+  resources: Resource[]
+): void {
+  for (const a of activations) {
+    const keys = resources
+      .filter((r) => r.per === `activation:${a.id}` || (a.id === 'rage' && r.per === 'rage-instance'))
+      .map((r) => r.id);
+    if (keys.length > 0) a.resetsResources = keys;
+  }
 }
 
 /** PHASE 2.5 — cross-row upgrades (`upgrade.<rowSlug>.<path>`).
