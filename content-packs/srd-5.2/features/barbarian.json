@@ -392,7 +392,7 @@
       "ownerKind": "class",
       "ownerSlug": "barbarian",
       "minLevel": 9,
-      "note": "Toggle Brutal Strike on the attack you trade Reckless Attack's Advantage for: it adds 1d10 of the weapon's damage type. Pick Forceful Blow or Hamstring Blow at the table. Improved Brutal Strike (L13: Staggering Blow, Sundering Blow; L17: 2d10 and two effects) is not modelled.",
+      "note": "Toggle Brutal Strike on the attack you trade Reckless Attack's Advantage for: it needs the Reckless Attack toggle on (appliesWhen.toggle), forgoes that Advantage, and adds 1d10 of the weapon's damage type (2d10 from Barbarian 17, Improved Brutal Strike). Pick the effect(s) at the table: Forceful Blow or Hamstring Blow, plus Staggering Blow and Sundering Blow from level 13 (see improved-brutal-strike).",
       "modifiers": [
         {
           "kind": "stat-modifier",
@@ -405,6 +405,9 @@
           "id": "brutal-strike",
           "name": "Brutal Strike (forgo Reckless Attack's Advantage)",
           "defaultEnabled": false,
+          "appliesWhen": {
+            "toggle": "reckless-attack-toggle"
+          },
           "appliesTo": {
             "activityType": "attack",
             "predicates": [
@@ -419,9 +422,54 @@
           "effects": [
             {
               "target": "damage.dice",
-              "value": "1d10"
+              "value": {
+                "perClass": "barbarian",
+                "table": ["1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "1d10", "2d10", "2d10", "2d10", "2d10"]
+              }
             }
           ]
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "improved-brutal-strike",
+    "version": 1,
+    "name": "Improved Brutal Strike",
+    "data": {
+      "description": "You have honed new ways to attack furiously. The following effects are now among your Brutal Strike options. Staggering Blow: the target has Disadvantage on the next saving throw it makes, and it can't make Opportunity Attacks until the start of your next turn. Sundering Blow: before the start of your next turn, the next attack roll made by another creature against the target gains a +5 bonus to the roll. An attack roll can gain only one Sundering Blow bonus.",
+      "ownerKind": "class",
+      "ownerSlug": "barbarian",
+      "minLevel": 13,
+      "note": "Two more Brutal Strike effects to pick at the table (Staggering Blow, Sundering Blow). Surfaced as a trait; the riders land on the target and are the DM's to apply.",
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "trait.improved-brutal-strike",
+          "mode": "OVERRIDE",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "improved-brutal-strike-l17",
+    "version": 1,
+    "name": "Improved Brutal Strike (L17)",
+    "data": {
+      "description": "The extra damage of your Brutal Strike increases to 2d10. In addition, you can use two different Brutal Strike effects whenever you use your Brutal Strike feature.",
+      "ownerKind": "class",
+      "ownerSlug": "barbarian",
+      "minLevel": 17,
+      "note": "The 2d10 rides on the Brutal Strike toggle (its damage.dice scales by Barbarian level). Two different effects per Brutal Strike are picked at the table.",
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "trait.improved-brutal-strike-two-effects",
+          "mode": "OVERRIDE",
+          "value": true
         }
       ]
     }

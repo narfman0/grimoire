@@ -29,7 +29,9 @@
       { "level": 7, "slug": "feral-instinct" },
       { "level": 7, "slug": "instinctive-pounce" },
       { "level": 9, "slug": "brutal-strike" },
-      { "level": 11, "slug": "relentless-rage" }
+      { "level": 11, "slug": "relentless-rage" },
+      { "level": 13, "slug": "improved-brutal-strike" },
+      { "level": 17, "slug": "improved-brutal-strike-l17" }
     ]
   }
 }

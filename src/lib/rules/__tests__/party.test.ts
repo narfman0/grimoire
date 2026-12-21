@@ -681,7 +681,10 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
   });
 
   it('while raging: Rage Damage, Divine Fury, Brutal Strike, Strength-based Primal Knowledge', () => {
-    const r = derive(raging({ modifierToggles: { 'brutal-strike': true } }), lookup);
+    const r = derive(
+      raging({ modifierToggles: { 'reckless-attack-toggle': true, 'brutal-strike': true } }),
+      lookup
+    );
     const dmg = (slug: string) => r.actions.find((a) => a.sourceContent.slug === slug)!.damageRolls;
     expect(dmg('elven-scorn')).toEqual([
       { formula: '1d10+13', type: 'slashing' }, // +5 STR, +1, +4 GWM, +3 Rage

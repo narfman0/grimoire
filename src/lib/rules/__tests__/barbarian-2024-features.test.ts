@@ -60,7 +60,15 @@ describe('2024 barbarian features', () => {
     // The 2014-shaped standalone "Brutal Strike" attack with no attack data is gone.
     expect(off.actions.some((a) => a.id === 'feature/brutal-strike/brutal-strike')).toBe(false);
 
-    const on = derive(barbarian(9, { modifierToggles: { 'brutal-strike': true } }), lookup);
+    // Brutal Strike exists only on a Reckless Attack turn: on its own the
+    // toggle adds nothing (it used to add the 1d10 regardless).
+    const alone = derive(barbarian(9, { modifierToggles: { 'brutal-strike': true } }), lookup);
+    expect(alone.actions.find((a) => a.sourceContent.slug === 'greataxe')!.damageRolls).toHaveLength(1);
+
+    const on = derive(
+      barbarian(9, { modifierToggles: { 'reckless-attack-toggle': true, 'brutal-strike': true } }),
+      lookup
+    );
     expect(on.actions.find((a) => a.sourceContent.slug === 'greataxe')!.damageRolls).toEqual([
       { formula: '1d12+4', type: 'slashing' },
       { formula: '1d10', type: 'slashing' }
@@ -70,5 +78,19 @@ describe('2024 barbarian features', () => {
     expect(text).toContain('pushed 15 feet');
     expect(text).toContain('reduced by 15 feet');
     expect(text).not.toMatch(/Prone|halved/);
+  });
+
+  it('Improved Brutal Strike: Staggering / Sundering Blow at L13, 2d10 at L17', () => {
+    const toggles = { 'reckless-attack-toggle': true, 'brutal-strike': true };
+    const extra = (level: number) =>
+      derive(barbarian(level, { modifierToggles: toggles }), lookup).actions.find(
+        (a) => a.sourceContent.slug === 'greataxe'
+      )!.damageRolls![1];
+    expect(derive(barbarian(12), lookup).stats.traits).not.toContain('improved-brutal-strike');
+    expect(derive(barbarian(13), lookup).stats.traits).toContain('improved-brutal-strike');
+    expect(extra(13)).toEqual({ formula: '1d10', type: 'slashing' });
+    expect(derive(barbarian(16), lookup).stats.traits).not.toContain('improved-brutal-strike-two-effects');
+    expect(derive(barbarian(17), lookup).stats.traits).toContain('improved-brutal-strike-two-effects');
+    expect(extra(17)).toEqual({ formula: '2d10', type: 'slashing' });
   });
 });

@@ -4510,6 +4510,10 @@ function modifierIsEligible(
 ): boolean {
   const enabled = character.modifierToggles[m.id] ?? modifierDefaultEnabled(m.raw);
   if (!enabled) return false;
+  // `appliesWhen.toggle`: another modifier's toggle must be switched on —
+  // Brutal Strike exists only on a turn you attack recklessly.
+  const needs = (m.raw.appliesWhen as { toggle?: unknown } | undefined)?.toggle;
+  if (typeof needs === 'string' && character.modifierToggles[needs] !== true) return false;
   return appliesWhenSatisfied(m.raw, ctx);
 }
 
