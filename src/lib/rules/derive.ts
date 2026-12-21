@@ -3332,10 +3332,14 @@ function registerTriggers(s: DerivePhaseState): void {
     const rawCost = normalizeCost(
       m.raw.cost ?? (m.raw.grants as { cost?: unknown } | undefined)?.cost
     );
+    // 'special' (a rider on something you already did: Shield Bash, Mage
+    // Slayer's concentration breaker) costs no action of its own.
     const triggerCost =
       rawCost === 'action' || rawCost === 'bonus' || rawCost === 'reaction' || rawCost === 'free'
         ? rawCost
-        : undefined;
+        : rawCost === 'special'
+          ? 'free'
+          : undefined;
     triggers.push({
       id: m.id,
       sourceContent: { kind: m.source.row.kind, slug: m.source.row.slug },

@@ -107,6 +107,7 @@
         {
           "kind": "trigger",
           "id": "eldritch-strike",
+          "cost": "free",
           "name": "Eldritch Strike",
           "on": [
             "attack.hit"

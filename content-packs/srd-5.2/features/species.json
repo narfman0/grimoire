@@ -85,6 +85,7 @@
           "kind": "trigger",
           "id": "resourceful-inspiration",
           "name": "Resourceful",
+          "cost": "free",
           "on": [
             "rest.long-rest.end"
           ],
@@ -980,6 +981,7 @@
         {
           "id": "giant-ancestry-hill",
           "name": "Hill's Tumble (Knock Prone on Hit)",
+          "cost": "free",
           "on": [
             "attack.hit"
           ],
