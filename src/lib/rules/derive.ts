@@ -143,6 +143,32 @@ function itemRequirementMet(source: ActiveContent, appliesWhen: unknown): boolea
   return true;
 }
 
+/** A magic weapon that needs attunement but isn't attuned is still a
+ *  weapon: it attacks as its `baseWeapon` (Elven Scorn → a plain halberd).
+ *  Its own activities, modifiers and riders stay gated by the
+ *  requiresAttunement rule; the base weapon's activities stand in, marked
+ *  `requires: 'equipped'` so that rule lets them through. Other rows pass
+ *  through untouched. */
+function unattunedWeaponData(
+  row: ContentRow,
+  slot: { attuned: boolean },
+  content: ContentLookup
+): Record<string, unknown> {
+  const data = row.data;
+  if (row.kind !== 'item' || data.requiresAttunement !== true || slot.attuned) return data;
+  if (data.category !== 'weapon' || typeof data.baseWeapon !== 'string') return data;
+  const base = content({ kind: 'item', slug: data.baseWeapon });
+  const acts = Array.isArray(base?.data.activities) ? (base!.data.activities as Array<Record<string, unknown>>) : [];
+  if (acts.length === 0) return data;
+  return {
+    ...data,
+    activities: acts.map((act) => ({
+      ...act,
+      appliesWhen: { ...((act.appliesWhen as Record<string, unknown> | undefined) ?? {}), requires: 'equipped' }
+    }))
+  };
+}
+
 /** An active row's `activities[]` minus entries whose
  *  appliesWhen.requires gate is unmet (see itemRequirementMet). Rows
  *  without an inventory slot pass through untouched. */
@@ -1018,7 +1044,12 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       });
       continue;
     }
-    active.push({ ref, row, data: row.data, ...(slot ? { inventorySlot: slot } : {}) });
+    active.push({
+      ref,
+      row,
+      data: slot ? unattunedWeaponData(row, slot, content) : row.data,
+      ...(slot ? { inventorySlot: slot } : {})
+    });
   }
 
   // Walk active content and pull in any feature slugs they reference.

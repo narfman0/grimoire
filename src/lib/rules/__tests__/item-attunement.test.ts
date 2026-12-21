@@ -65,15 +65,18 @@ describe('requiresAttunement wholesale inertness', () => {
     expect(unattuned.actions.some((a) => a.id.endsWith('/ldr-cast-ray-of-frost'))).toBe(false);
   });
 
-  it('Elven Scorn: +1 enhancement and authored attack are inert when unattuned', () => {
+  it('Elven Scorn: +1 enhancement and authored attack are inert when unattuned; it attacks as a halberd', () => {
     const lookup = chronurgy.makeLookup(PACKS);
     const attuned = derive(withInventory([slot('elven-scorn', true)]), lookup);
     const unattuned = derive(withInventory([slot('elven-scorn', false)]), lookup);
 
-    const attunedAttack = attuned.actions.find((a) => a.sourceContent.slug === 'elven-scorn');
-    expect(attunedAttack).toBeDefined();
-    // No damage string on the row → no synthesized fallback either.
-    expect(unattuned.actions.some((a) => a.sourceContent.slug === 'elven-scorn')).toBe(false);
+    const attunedAttack = attuned.actions.find((a) => a.sourceContent.slug === 'elven-scorn')!;
+    expect(attunedAttack.damageRolls?.some((r) => r.type === 'piercing')).toBe(true);
+    // Unattuned, the base weapon's attack stands in: no +1, no 2d6.
+    const plain = unattuned.actions.filter((a) => a.sourceContent.slug === 'elven-scorn');
+    expect(plain).toHaveLength(1);
+    expect(plain[0].attackBonus).toBe(attunedAttack.attackBonus! - 1);
+    expect(plain[0].damageRolls?.map((r) => r.type)).toEqual(['slashing']);
   });
 
   it('unattuned attunement item emits no charge pool; attuned does', () => {
