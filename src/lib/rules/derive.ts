@@ -3078,11 +3078,16 @@ function tagWeaponMasteries(s: DerivePhaseState): void {
   }
 }
 
+/** Actions an `attack.advantage: false` effect forwent Advantage on during
+ *  the current applyActionModifiers pass. */
+const forgoneAdvantage = new Set<Action>();
+
 /** PHASE 4 — run every enabled action-modifier whose appliesTo block
  *  matches against each assembled Action, mutating the Action in place. */
 function applyActionModifiers(s: DerivePhaseState): void {
   const { character, content, allMods, ctx, actions } = s;
 
+  forgoneAdvantage.clear();
   for (const action of actions) {
     const sourceRow = content(action.sourceContent);
     // Bound base weapons: predicate matching sees the merged (base +
@@ -3110,6 +3115,8 @@ function applyActionModifiers(s: DerivePhaseState): void {
       });
     }
   }
+  for (const action of forgoneAdvantage) delete action.advantage;
+  forgoneAdvantage.clear();
 }
 
 /** PHASE 4.5 — spell-parameter modifiers.
@@ -5752,8 +5759,10 @@ function applyActionEffect(
       break;
     }
     case 'attack.advantage':
-      // Surface as a tag on the action; v0 doesn't formally model advantage.
-      // (Tag persists via appliedModifiers entry the caller adds.)
+      // true grants Advantage; false forgoes it (Brutal Strike) and wins
+      // over any grant, whatever order the modifiers run in.
+      if (eff.value === false) forgoneAdvantage.add(action);
+      else if (eff.value === true) action.advantage = true;
       break;
     case 'damage.dice':
       // Append an extra damage roll. `value` is the dice formula string

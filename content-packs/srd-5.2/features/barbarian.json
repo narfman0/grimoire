@@ -426,6 +426,11 @@
           },
           "effects": [
             {
+              "target": "attack.advantage",
+              "mode": "OVERRIDE",
+              "value": false
+            },
+            {
               "target": "damage.dice",
               "value": {
                 "perClass": "barbarian",

@@ -34,8 +34,8 @@
   import {
     d20OptionsForAttack,
     d20OptionsForDeathSave,
-    poolOptionsForDamage,
     poolOptionsForHitDice,
+    rollActionDamage,
     rollD20,
     rollPool
   } from '$lib/dice';
@@ -645,12 +645,9 @@
    *  which had a consumer before. Crit doubling keys off the outcome the
    *  player has selected. */
   function rollPlannedDamage() {
-    const formula = pickedAction?.damageRolls?.[0]?.formula;
-    if (!pickedAction || !formula) return;
-    const result = rollPool(
-      formula,
-      poolOptionsForDamage(pickedAction, { crit: resolveHit === 'crit' })
-    );
+    if (!pickedAction?.damageRolls?.length) return;
+    // Every part: Elven Scorn's 2d6 piercing, Brutal Strike, Divine Fury.
+    const result = rollActionDamage(pickedAction, { crit: resolveHit === 'crit' });
     if (!result) return;
     resolveRolls = { ...resolveRolls, damage: result };
     resolveDamage = result.total;
@@ -2799,7 +2796,7 @@
                     />
                     <button
                       class="rounded border border-slate-600 px-1.5 py-0.5 hover:border-emerald-600 hover:text-emerald-200"
-                      title="Roll {pickedAction.damageRolls[0].formula}"
+                      title="Roll {pickedAction.damageRolls.map((r) => `${r.formula} ${r.type}`).join(' + ')}"
                       on:click={rollPlannedDamage}
                     >🎲</button>
                   </span>

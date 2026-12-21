@@ -700,6 +700,11 @@ export interface Action {
   name: string;
   type: string;
   cost: ActionCost;
+  /** Attack rolls with this action have Advantage from an enabled
+   *  action-modifier (`attack.advantage`: Reckless Attack). An
+   *  `attack.advantage: false` effect (Brutal Strike forgoing it) wins.
+   *  Absent when nothing grants it. */
+  advantage?: boolean;
   /** Why the action can't be taken right now, when an active state
    *  forbids it (a spell while raging: "can't cast spells while raging").
    *  Display contract — the sheet greys the row; the engine still lists

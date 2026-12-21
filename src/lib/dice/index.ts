@@ -26,6 +26,7 @@ export {
   d20OptionsForDeathSave,
   d20OptionsForAttack,
   poolOptionsForDamage,
+  rollActionDamage,
   poolOptionsForHealing,
   poolOptionsForHitDice,
   skillAutoFails,

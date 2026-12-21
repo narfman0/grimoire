@@ -335,6 +335,7 @@ interface ActionLike {
   spendsResource?: string;
   /** Why it can't be used now (a spell while raging). */
   unavailable?: string;
+  advantage?: boolean;
   /** Weapon-cantrip riders on a weapon attack (Booming Blade). */
   cantripRiders?: Array<{ name: string; damage: Array<{ formula: string; type: string }> }>;
   /** Set on a weapon-cantrip attack variant (Shillelagh Using Colossus). */
@@ -496,6 +497,8 @@ export interface AttackRow {
   notes: string;
   /** Why it can't be used right now (a cantrip while raging). */
   unavailable?: string;
+  /** The attack roll has Advantage (Reckless Attack on). */
+  advantage?: boolean;
 }
 
 function componentsShort(components: unknown): string {
@@ -617,7 +620,8 @@ export function weaponAttackRows(
       name: kind === 'item' ? (row?.name ?? stripCast(a.name)) : stripCast(a.name),
       hit: fmtMod(a.attackBonus),
       damage,
-      notes: notes.join(', ')
+      notes: notes.join(', '),
+      ...(a.advantage ? { advantage: true } : {})
     });
   }
   // Weapons first (PDF order: equipped weapons, cantrips, natural weapons

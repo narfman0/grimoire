@@ -1,5 +1,6 @@
 import type { AbilityKey, Action, StatBlock } from '$lib/rules/types';
-import type { D20Options, PoolOptions } from './types';
+import { rollPool } from './roll';
+import type { D20Options, PoolOptions, RollResult, Rng } from './types';
 
 // Inputs are structural rather than the engine's exact cell interfaces, and
 // stat blocks come in as Partial. Components that hand-narrow the serialized
@@ -145,8 +146,9 @@ export function d20OptionsForDeathSave(stats: Stats): D20Options {
 
 /** Attack roll. Carries the crit threshold so the result classifies itself
  *  (Champion's Improved Critical at 19, Superior Critical at 18). */
-export function d20OptionsForAttack(action: Pick<Action, 'critThreshold'>): D20Options {
+export function d20OptionsForAttack(action: Pick<Action, 'critThreshold' | 'advantage'>): D20Options {
   return {
+    ...(action.advantage ? { advantage: true } : {}),
     ...(action.critThreshold != null ? { critThreshold: action.critThreshold } : {})
   };
 }
@@ -191,6 +193,34 @@ export function poolOptionsForDamage(
     // Savage Attacks adds its die *on a crit only*, and rollPool appends it
     // after doubling so the crit doesn't double it as well.
     ...(ctx.crit === true && action.critExtraDie ? { extraDice: action.critExtraDie } : {})
+  };
+}
+
+/** Roll every damage part of an action (weapon die, Elven Scorn's 2d6
+ *  piercing, Brutal Strike, Divine Fury…), each with the action's damage
+ *  options; a crit's extra die (Savage Attacks) rides the first part only.
+ *  Null when the action has no rollable damage. */
+export function rollActionDamage(
+  action: Parameters<typeof poolOptionsForDamage>[0] & Pick<Action, 'damageRolls'>,
+  ctx: DamageContext = {},
+  rng?: Rng
+): RollResult | null {
+  const parts: Array<{ result: RollResult; type: string }> = [];
+  const opts = poolOptionsForDamage(action, ctx);
+  const { extraDice: _extra, ...rest } = opts;
+  void _extra;
+  for (const [i, part] of (action.damageRolls ?? []).entries()) {
+    const result = rollPool(part.formula, i === 0 ? opts : rest, rng);
+    if (result) parts.push({ result, type: part.type });
+  }
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0].result;
+  return {
+    total: parts.reduce((n, p) => n + p.result.total, 0),
+    flat: parts.reduce((n, p) => n + p.result.flat, 0),
+    formula: parts.map((p) => p.result.formula).join(' + '),
+    dice: parts.flatMap((p) => p.result.dice),
+    detail: parts.map((p) => `${p.result.detail} ${p.type}`).join(' + ')
   };
 }
 

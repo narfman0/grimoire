@@ -22,7 +22,13 @@
         {#each rows as r (r.id)}
           <tr class={r.unavailable ? 'opacity-40' : ''} title={r.unavailable ?? ''}>
             <td class="py-1 pr-2 text-slate-200">{r.name}</td>
-            <td class="py-1 pr-2 font-mono">{r.hit}</td>
+            <td class="py-1 pr-2 font-mono">
+              {r.hit}
+              {#if r.advantage}<span
+                  class="ml-1 rounded border border-emerald-700 px-1 text-[9px] uppercase tracking-wide text-emerald-300"
+                  title="Advantage on this attack roll">ADV</span
+                >{/if}
+            </td>
             <td class="py-1 pr-2 font-mono">{r.damage}</td>
             <td class="py-1 text-xs text-slate-400">{r.notes}</td>
           </tr>
