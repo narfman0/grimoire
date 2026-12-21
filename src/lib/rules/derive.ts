@@ -251,6 +251,10 @@ function coerceAlternativeCosts(raw: unknown): AlternativeCost[] {
     } else if (o.kind === 'hit-dice') {
       const amount = typeof o.amount === 'number' && o.amount > 0 ? Math.floor(o.amount) : 1;
       out.push({ kind: 'hit-dice', amount });
+    } else if (o.kind === 'activation-uses') {
+      if (typeof o.activation !== 'string' || o.activation.length === 0) continue;
+      const amount = typeof o.amount === 'number' && o.amount > 0 ? Math.floor(o.amount) : 1;
+      out.push({ kind: 'activation-uses', activation: o.activation, amount });
     }
   }
   return out;

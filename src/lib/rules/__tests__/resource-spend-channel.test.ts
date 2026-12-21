@@ -250,3 +250,27 @@ describe('alternativeCosts on activities', () => {
     expect(d.validations.filter((v) => v.code.startsWith('unknown-'))).toEqual([]);
   });
 });
+
+describe('alternativeCosts paid with activation uses', () => {
+  it('carries "expend a use of your Rage" (2024 Zealous Presence)', () => {
+    const feat = featRow('test-zealous-presence', {
+      activities: [
+        {
+          id: 'zealous-presence',
+          name: 'Zealous Presence',
+          type: 'utility',
+          cost: 'bonus',
+          uses: { max: 1, per: 'long-rest' },
+          alternativeCosts: [
+            { kind: 'activation-uses', activation: 'rage', amount: 1 },
+            { kind: 'activation-uses', activation: '' }
+          ]
+        }
+      ]
+    });
+    const d = derive(char([feat.slug]), lookupFor([feat]));
+    expect(d.actions.find((a) => a.name === 'Zealous Presence')!.alternativeCosts).toEqual([
+      { kind: 'activation-uses', activation: 'rage', amount: 1 }
+    ]);
+  });
+});

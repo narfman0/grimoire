@@ -879,7 +879,10 @@ export type AlternativeCost =
    *  the Wyrm's 3, Lunar Phenomenon's 5 Sorcery Points). */
   | { kind: 'class-resource'; resource: string; amount: number }
   /** "Spend N Hit Dice". */
-  | { kind: 'hit-dice'; amount: number };
+  | { kind: 'hit-dice'; amount: number }
+  /** "Expend a use of your Rage" — uses of an activation (its id in
+   *  `character.activations`) pay instead (2024 Zealous Presence). */
+  | { kind: 'activation-uses'; activation: string; amount: number };
 
 /** One line of an open CR budget — "one Beast of CR 2 or lower", "eight of
  *  CR 1/4 or lower", "a Celestial of CR 4 or lower". Every number is
