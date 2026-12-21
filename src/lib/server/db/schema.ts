@@ -858,8 +858,11 @@ export type NewNotification = typeof notifications.$inferInsert;
 //
 // Author grants: all characters in the campaign see that author's published
 // homebrew in pickers, regardless of whether the character owner subscribed.
-// Pack grants: recorded for UI bookkeeping; the lookup layer may use them for
-// restriction in a future pass (currently all pack content is globally visible).
+// Pack grants: the DM shares a pack they imported with every character in the
+// campaign — sheets (derive), pickers, party view, encounters, vitals. They
+// resolve to the DM's own rows with that pack_slug, drafts and private rows
+// included; global (SRD) rows need no grant. See campaignPackGrantScope in
+// $lib/server/content/lookup.
 // ---------------------------------------------------------------------------
 
 export const campaignContentGrants = sqliteTable(
