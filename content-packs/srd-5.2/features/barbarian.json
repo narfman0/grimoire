@@ -346,21 +346,36 @@
     "version": 1,
     "name": "Feral Instinct",
     "data": {
-      "description": "You have advantage on Initiative rolls. Additionally, if you are Surprised at the start of combat, you can act normally on your first turn as long as you enter your Rage before doing anything else.",
+      "description": "Your instincts are so honed that you have Advantage on Initiative rolls.",
       "ownerKind": "class",
       "ownerSlug": "barbarian",
       "minLevel": 7,
-      "note": "Advantage on Initiative rolls. Additionally, if you are Surprised at the start of combat and aren't Incapacitated, you can act normally on your first turn — but only if you enter your Rage before doing anything else. The initiative.advantage and 'act-despite-surprise' mechanics are not representable as stat-modifier targets in the current DSL; both are surfaced as trait tags for the UI to communicate to the player.",
+      "note": "Advantage on Initiative rolls (initiative.advantage).",
       "modifiers": [
         {
           "kind": "stat-modifier",
           "target": "initiative.advantage",
           "mode": "OVERRIDE",
           "value": true
-        },
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "instinctive-pounce",
+    "version": 1,
+    "name": "Instinctive Pounce",
+    "data": {
+      "description": "As part of the Bonus Action you take to enter your Rage, you can move up to half your Speed.",
+      "ownerKind": "class",
+      "ownerSlug": "barbarian",
+      "minLevel": 7,
+      "note": "Movement rider on the Rage activation's Bonus Action; surfaced as a trait.",
+      "modifiers": [
         {
           "kind": "stat-modifier",
-          "target": "trait.feral-instinct-act-when-surprised",
+          "target": "trait.instinctive-pounce",
           "mode": "OVERRIDE",
           "value": true
         }
@@ -373,26 +388,40 @@
     "version": 1,
     "name": "Brutal Strike",
     "data": {
-      "description": "When you use Reckless Attack, you can forgo the advantage on one melee attack. If that attack hits, it deals an extra 1d10 damage and you apply one Brutal Strike effect: Forceful Blow (push the target 15 feet; it must succeed on a Constitution save or fall Prone) or Hamstring Blow (the target's speed is halved until the start of your next turn). The extra damage and number of effects you can apply increase at higher levels.",
+      "description": "If you use Reckless Attack, you can forgo any Advantage on one Strength-based attack roll of your choice on your turn. The chosen attack roll mustn't have Disadvantage. If it hits, the target takes an extra 1d10 damage of the same type dealt by the weapon or Unarmed Strike, and you can cause one Brutal Strike effect of your choice: Forceful Blow (the target is pushed 15 feet straight away from you; you can then move up to half your Speed straight toward it without provoking Opportunity Attacks) or Hamstring Blow (the target's Speed is reduced by 15 feet until the start of your next turn; a target can be affected by only one Hamstring Blow at a time, the most recent one).",
       "ownerKind": "class",
       "ownerSlug": "barbarian",
       "minLevel": 9,
-      "note": "When you use Reckless Attack you can forgo the advantage on one attack to instead make that attack a Brutal Strike. On a hit, the attack deals an extra 1d10 damage of the weapon's type, and you can apply one Brutal Strike effect: Forceful Blow (push the target 15 ft and possibly knock Prone — CON save DC 8+STR+PB) or Hamstring Blow (target's speed is halved until the start of your next turn). At L13 the extra damage increases to 2d10 and you can apply two effects; at L17 three effects. The forced-movement, prone condition, and speed-reduction effects are not directly representable as stat-modifier targets; the extra damage die and the 'forgo reckless advantage' mechanic are also out-of-scope for the current action-modifier DSL. Surfaced as a trait tag with an annotated activity.",
+      "note": "Toggle Brutal Strike on the attack you trade Reckless Attack's Advantage for: it adds 1d10 of the weapon's damage type. Pick Forceful Blow or Hamstring Blow at the table. Improved Brutal Strike (L13: Staggering Blow, Sundering Blow; L17: 2d10 and two effects) is not modelled.",
       "modifiers": [
         {
           "kind": "stat-modifier",
           "target": "trait.brutal-strike",
           "mode": "OVERRIDE",
           "value": true
-        }
-      ],
-      "activities": [
+        },
         {
+          "kind": "action-modifier",
           "id": "brutal-strike",
-          "type": "attack",
-          "name": "Brutal Strike",
-          "cost": "free",
-          "note": "Forgo Reckless Attack advantage on one attack. On hit: +1d10 weapon damage (L9), +2d10 (L13), +3d10 (L17), plus one Brutal Strike effect (Forceful Blow or Hamstring Blow). Forceful Blow: CON save (DC 8+STR mod+PB) or pushed 15 ft and knocked Prone. Hamstring Blow: target speed halved until start of your next turn. Engine cannot fully simulate; track manually."
+          "name": "Brutal Strike (forgo Reckless Attack's Advantage)",
+          "defaultEnabled": false,
+          "appliesTo": {
+            "activityType": "attack",
+            "predicates": [
+              {
+                "attack.ability": "str"
+              },
+              {
+                "attack.classification": "weapon"
+              }
+            ]
+          },
+          "effects": [
+            {
+              "target": "damage.dice",
+              "value": "1d10"
+            }
+          ]
         }
       ]
     }
