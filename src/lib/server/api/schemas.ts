@@ -966,3 +966,40 @@ export const ApiTokenList = z.object({ tokens: z.array(ApiTokenSchema) }).openap
 export const ApiTokenCreated = ApiTokenSchema.extend({ token: z.string() }).openapi(
   'ApiTokenCreated'
 );
+
+// ---------------------------------------------------------------------------
+// Character content closure (GET /api/characters/{id}/content)
+// ---------------------------------------------------------------------------
+
+export const CharacterContentQuery = z.object({
+  /** Comma-separated content groups to fetch, each `kind/slug` (every
+   *  author's row for that kind+slug); at most 200. */
+  groups: z
+    .string()
+    .max(8000)
+    .regex(/^[a-z0-9-]+\/[^/,\s]+(?:,[a-z0-9-]+\/[^/,\s]+){0,199}$/i)
+    .openapi({ example: 'feat/great-weapon-master,item/javelin' }),
+  /** Campaign whose content grants scope the lookup (the sheet's campaign).
+   *  Omit for owner scope only. */
+  campaignId: Uuid.optional()
+});
+
+export const ContentRowSchema = z
+  .object({
+    kind: z.string(),
+    slug: z.string(),
+    version: z.number().int(),
+    source: z.string(),
+    name: z.string(),
+    data: z.record(z.string(), z.unknown())
+  })
+  .openapi('ContentRow');
+
+export const CharacterContentResponse = z
+  .object({
+    /** Rows keyed `kind/slug/author` (`_` = global), in resolution order. */
+    contentMap: z.record(z.string(), ContentRowSchema),
+    /** The groups this response holds completely, empty ones included. */
+    contentGroups: z.array(z.string())
+  })
+  .openapi('CharacterContent');

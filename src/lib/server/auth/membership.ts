@@ -203,7 +203,18 @@ export async function requireCharacterWriteAccess(
   user: { id: string; isAdmin: boolean },
   character: { id: string; ownerUserId: string | null }
 ): Promise<void> {
-  if (character.ownerUserId === user.id || user.isAdmin) return;
+  if (!(await canWriteCharacter(user, character))) {
+    throw error(403, 'only the owner or the DM can modify this character');
+  }
+}
+
+/** Non-throwing form of requireCharacterWriteAccess: owner, admin, or the
+ *  DM of a campaign the character is linked to. */
+export async function canWriteCharacter(
+  user: { id: string; isAdmin: boolean },
+  character: { id: string; ownerUserId: string | null }
+): Promise<boolean> {
+  if (character.ownerUserId === user.id || user.isAdmin) return true;
   const dmRows = await db
     .select({ campaignId: schema.campaignCharacters.campaignId })
     .from(schema.campaignCharacters)
@@ -218,9 +229,7 @@ export async function requireCharacterWriteAccess(
     )
     .where(eq(schema.campaignCharacters.characterId, character.id))
     .limit(1);
-  if (dmRows.length === 0) {
-    throw error(403, 'only the owner or the DM can modify this character');
-  }
+  return dmRows.length > 0;
 }
 
 export async function getMembershipByCampaignId(

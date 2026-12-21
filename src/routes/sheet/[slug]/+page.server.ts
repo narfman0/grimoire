@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { derive } from '$lib/rules';
 import { PARTY } from '$lib/fixtures/party';
 import { buildContentLookup, serializeDerived } from '$lib/server/content/lookup';
+import { deriveWithClosure } from '$lib/server/content/closure';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -9,14 +9,15 @@ export const load: PageServerLoad = async ({ params }) => {
   if (!entry) throw error(404, 'no fixture with that slug');
 
   const { lookup, map } = await buildContentLookup();
-  const derived = derive(entry.character, lookup);
+  // Read-only preview: the closure is everything the sheet will ever read.
+  const { derived, closure } = deriveWithClosure(entry.character, lookup, map);
 
   return {
     slug: entry.slug,
     label: entry.label,
     character: entry.character,
     derived: serializeDerived(derived),
-    contentMap: map,
+    contentMap: closure.contentMap,
     allSlugs: Object.keys(PARTY)
   };
 };
