@@ -272,6 +272,49 @@ describe.skipIf(!PACKS_DIR)('grimoire-packs QC harness (GRIMOIRE_PACKS_DIR)', ()
     loadTierMap(packsDir);
   }, HOOK_TIMEOUT);
 
+  // /api/homebrew/import upserts on (kind, slug, version, owner) — not pack —
+  // and the owner's lookup takes the highest version of a (kind, slug). A
+  // row that replaces another edition's same-slug row must therefore carry
+  // a higher version, or re-importing the older pack silently swaps it back
+  // (Ogila's 2024 Zealot reverting to Xanathar's 2014 rows).
+  it(
+    'rows that supersede another pack’s same-slug row outrank it by version',
+    () => {
+      const SUPERSEDING: Array<[pack: string, kind: string, slug: string]> = [
+        ['players-handbook-2024', 'subclass', 'path-of-the-zealot'],
+        ['players-handbook-2024', 'feature', 'path-of-the-zealot'],
+        ['players-handbook-2024', 'feature', 'divine-fury'],
+        ['players-handbook-2024', 'feature', 'warrior-of-the-gods'],
+        ['players-handbook-2024', 'feature', 'fanatical-focus'],
+        ['players-handbook-2024', 'feature', 'zealous-presence'],
+        ['players-handbook-2024', 'feature', 'rage-of-the-gods'],
+        ['spelljammer-adventures-in-space', 'background', 'wildspacer']
+      ];
+      const failures: string[] = [];
+      for (const [packSlug, kind, slug] of SUPERSEDING) {
+        const same = (p: LoadedPack) =>
+          p.rows.filter((r) => r.row.kind === kind && r.row.slug === slug).map((r) => r.row.version ?? 1);
+        const pack = packs.find((p) => p.slug === packSlug);
+        const mine = pack ? Math.max(0, ...same(pack)) : 0;
+        if (!mine) {
+          failures.push(`${packSlug}/${kind}/${slug}: missing`);
+          continue;
+        }
+        for (const other of packs) {
+          if (other === pack) continue;
+          for (const v of same(other)) {
+            if (v >= mine) failures.push(`${packSlug}/${kind}/${slug} v${mine} does not outrank ${other.slug} v${v}`);
+          }
+        }
+        // Within the pack too: the superseding row is the pack's highest.
+        if (same(pack!).filter((v) => v === mine).length !== 1)
+          failures.push(`${packSlug}/${kind}/${slug}: v${mine} is not unique`);
+      }
+      expect(failures, formatFailures('superseding-row version failures', failures)).toEqual([]);
+    },
+    TEST_TIMEOUT
+  );
+
   it(
     'every row validates against its kind schema',
     () => {

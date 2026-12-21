@@ -1,7 +1,7 @@
 {
   "kind": "subclass",
   "slug": "path-of-the-zealot",
-  "version": 1,
+  "version": 2,
   "name": "Path of the Zealot",
   "data": {
     "parentClass": "barbarian",

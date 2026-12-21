@@ -2,7 +2,7 @@
   {
     "kind": "feature",
     "slug": "divine-fury",
-    "version": 1,
+    "version": 2,
     "name": "Divine Fury",
     "data": {
       "ownerKind": "subclass",
@@ -101,7 +101,7 @@
   {
     "kind": "feature",
     "slug": "warrior-of-the-gods",
-    "version": 1,
+    "version": 2,
     "name": "Warrior of the Gods",
     "data": {
       "ownerKind": "subclass",
@@ -159,7 +159,7 @@
   {
     "kind": "feature",
     "slug": "fanatical-focus",
-    "version": 1,
+    "version": 2,
     "name": "Fanatical Focus",
     "data": {
       "ownerKind": "subclass",
@@ -202,7 +202,7 @@
   {
     "kind": "feature",
     "slug": "zealous-presence",
-    "version": 1,
+    "version": 2,
     "name": "Zealous Presence",
     "data": {
       "ownerKind": "subclass",
