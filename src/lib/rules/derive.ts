@@ -27,6 +27,7 @@ import { applyNumericMode, defaultPriority, type Mode } from './modes';
 import { monsterDerive } from './monster-derive';
 import { predicateMatches, validatePredicateBlock, type PredicateContext } from './predicates';
 import { markActivationStartBlocks } from './activations';
+import { rulesEdition } from './edition';
 import { SKILLS, SKILL_ABILITY } from './skills';
 import { slugify } from './slug';
 import { applyUpcast } from './upcast';
@@ -2941,7 +2942,8 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     ...(downtimeEffects.length > 0 ? { downtimeEffects } : {}),
     ...(activeForm !== undefined ? { activeForm } : {}),
     ...(companions !== undefined ? { companions } : {}),
-    ...(classResources !== undefined ? { classResources } : {})
+    ...(classResources !== undefined ? { classResources } : {}),
+    rulesEdition: rulesEdition(character, content)
   };
 }
 

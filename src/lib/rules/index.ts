@@ -35,3 +35,4 @@ export {
   type RestKind
 } from './rest';
 export type * from './types';
+export { rulesEdition, longRestHitDiceRecovery, type RulesEdition } from './edition';

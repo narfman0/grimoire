@@ -1587,6 +1587,10 @@ export interface OutboundEffect {
 }
 
 export interface Derived {
+  /** The rules edition the character plays by (see edition.ts): '2024'
+   *  when its background is 2024-shaped, else '2014'. Drives the Long
+   *  Rest's Hit Dice recovery. */
+  rulesEdition: '2014' | '2024';
   stats: StatBlock;
   actions: Action[];
   triggers: TriggerDeclaration[];

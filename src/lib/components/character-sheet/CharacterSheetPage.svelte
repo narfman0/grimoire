@@ -55,6 +55,7 @@
     type RestKind
   } from '$lib/rules';
   import { originFeatSlug } from '$lib/rules/derive';
+  import { longRestHitDiceRecovery } from '$lib/rules/edition';
   import { dropEndedActivationConditions, startBlockReason } from '$lib/rules/activations';
   import { SKILLS } from '$lib/rules/skills';
   import { costLabel, slotForCost } from '$lib/rules/action-cost';
@@ -2490,9 +2491,12 @@
   }
 
   async function longRest() {
+    // 2024 rules give back every spent Hit Die; 2014 half the total
+    // (edition from the background — see $lib/rules/edition).
+    const edition = derived?.rulesEdition ?? '2014';
     const ok = await confirmDialog({
       title: 'Take a long rest?',
-      message: 'Restores HP, half of total hit dice, and per-long-rest abilities.',
+      message: `Restores HP, ${edition === '2024' ? 'all spent hit dice' : 'half of total hit dice'}, and per-long-rest abilities.`,
       confirmLabel: 'Long rest'
     });
     if (!ok) return;
@@ -2500,11 +2504,9 @@
     await patchDocument((d) => {
       d.currentHp = derived!.stats.hp.max;
       d.tempHp = 0;
-      // Recover floor(total/2) hit dice per class, min 1.
       for (const c of d.classes) {
         const spent = d.hitDiceSpent[c.slug] ?? 0;
-        const recovered = Math.max(1, Math.floor(c.level / 2));
-        d.hitDiceSpent[c.slug] = Math.max(0, spent - recovered);
+        d.hitDiceSpent[c.slug] = Math.max(0, spent - longRestHitDiceRecovery(c.level, edition));
       }
       // Reset per-long-rest resources (covers short-rest / day / dawn
       // cadences too — see restRefreshPeriods) AND spell slots. Drop
