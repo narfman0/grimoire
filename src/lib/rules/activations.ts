@@ -227,6 +227,22 @@ export function refreshActivations(
         next[a.id] = { ...(cur ?? { active: false }), usesRemaining: a.usesMax };
         mutated = true;
       }
+    } else if (
+      restType === 'short-rest' &&
+      a.usesMax !== null &&
+      a.shortRestRecovery &&
+      a.shortRestRecovery > 0
+    ) {
+      // Partial recovery on a longer-cadence pool (2024 Rage: one use
+      // back per Short Rest). Absent usesRemaining means full already.
+      const cur = next[a.id];
+      if (cur && typeof cur.usesRemaining === 'number' && cur.usesRemaining < a.usesMax) {
+        next[a.id] = {
+          ...cur,
+          usesRemaining: Math.min(a.usesMax, cur.usesRemaining + a.shortRestRecovery)
+        };
+        mutated = true;
+      }
     }
     // Rest-pick clear path — wipe the variant on a matching rest so
     // the derived `active` state flips off. Subsequent player input

@@ -1844,6 +1844,9 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
         usesMax,
         usesRemaining,
         refreshOn: decl.uses?.per ?? null,
+        ...(typeof decl.uses?.shortRestRecovery === 'number' && decl.uses.shortRestRecovery > 0
+          ? { shortRestRecovery: Math.floor(decl.uses.shortRestRecovery) }
+          : {}),
         ...(decl.concentration ? { concentration: true } : {}),
         ...(decl.group ? { group: decl.group } : {}),
         condition: decl.condition,

@@ -5,7 +5,7 @@
     "version": 1,
     "name": "Rage",
     "data": {
-      "description": "Bonus Action to enter a Rage that lasts 1 minute. While raging you have advantage on Strength checks and saves, resistance to Bludgeoning, Piercing, and Slashing damage, and a bonus to melee damage rolls using Strength. You can rage a limited number of times per Long Rest.",
+      "description": "Bonus Action to enter a Rage while not wearing Heavy armor. While raging you have Advantage on Strength checks and Strength saving throws, Resistance to Bludgeoning, Piercing, and Slashing damage, and a bonus to the damage of attacks you make using Strength (weapon or Unarmed Strike). You can't cast spells or maintain Concentration. The Rage lasts until the end of your next turn; it continues each turn you attack an enemy, force an enemy to make a saving throw, or take a Bonus Action to extend it, up to 10 minutes. It ends early if you don Heavy armor or have the Incapacitated condition. You regain one expended use on a Short Rest and all of them on a Long Rest.",
       "ownerKind": "class",
       "ownerSlug": "barbarian",
       "minLevel": 1,
@@ -39,6 +39,24 @@
           }
         },
         {
+          "kind": "stat-modifier",
+          "target": "save.advantage.str",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "rage"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "check.advantage.str",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "rage"
+          }
+        },
+        {
           "kind": "action-modifier",
           "id": "rage-melee-damage",
           "name": "Rage Damage",
@@ -46,10 +64,10 @@
             "activityType": "attack",
             "predicates": [
               {
-                "attack.range": "melee"
+                "attack.ability": "str"
               },
               {
-                "attack.ability": "str"
+                "attack.classification": "weapon"
               }
             ]
           },
@@ -69,18 +87,19 @@
         {
           "id": "rage",
           "name": "Rage",
-          "description": "Bonus action. Lasts 1 minute. Ends early if you're unconscious; while raging you have advantage on Str checks/saves, resistance to bludgeoning/piercing/slashing, and bonus melee damage with Str-based attacks.",
+          "description": "Bonus Action. Lasts until the end of your next turn; extend it each turn by attacking an enemy, forcing an enemy to make a saving throw, or taking a Bonus Action, up to 10 minutes. Ends early in Heavy armor or when Incapacitated. Advantage on Strength checks and saves, Resistance to Bludgeoning/Piercing/Slashing, Rage Damage on Strength attacks; no spellcasting or Concentration. One use returns on a Short Rest, all on a Long Rest.",
           "cost": "bonus",
-          "duration": { "value": 1, "units": "minute" },
+          "duration": { "value": 10, "units": "minute" },
           "uses": {
             "max": {
               "perClass": "barbarian",
-              "table": [2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 99]
+              "table": [2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6]
             },
-            "per": "long-rest"
+            "per": "long-rest",
+            "shortRestRecovery": 1
           },
           "condition": "rage",
-          "autoCancelOn": ["unconscious"]
+          "autoCancelOn": ["incapacitated", "unconscious", "paralyzed", "petrified", "stunned", { "wearing": "armor.heavy" }]
         }
       ],
       "activities": []
@@ -183,7 +202,7 @@
     "version": 1,
     "name": "Reckless Attack",
     "data": {
-      "description": "When you make your first attack on your turn, you can choose to attack recklessly. Doing so gives you advantage on melee attack rolls using Strength during this turn, but attack rolls against you have advantage until the start of your next turn.",
+      "description": "When you make your first attack roll on your turn, you can decide to attack recklessly. Doing so gives you Advantage on attack rolls using Strength until the start of your next turn, but attack rolls against you have Advantage during that time.",
       "ownerKind": "class",
       "ownerSlug": "barbarian",
       "minLevel": 2,
@@ -196,9 +215,6 @@
           "appliesTo": {
             "activityType": "attack",
             "predicates": [
-              {
-                "attack.range": "melee"
-              },
               {
                 "attack.ability": "str"
               }

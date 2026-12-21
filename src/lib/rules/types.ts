@@ -1801,6 +1801,10 @@ export interface ActivationDeclaration {
   uses?: {
     max: number | string | { perClass: string; table: Array<number | string> };
     per: 'short-rest' | 'long-rest' | 'day' | 'week';
+    /** Expended uses a Short Rest gives back when `per` is a longer
+     *  cadence (2024 Rage: "regain one expended use when you finish a
+     *  Short Rest"). */
+    shortRestRecovery?: number;
   };
   /** True if this activation requires concentration. Toggling on cancels
    *  any other concentration the character is currently maintaining. */
@@ -1919,6 +1923,13 @@ export interface AvailableActivation {
   /** Refresh policy from the declaration's `uses.per`, null when
    *  unlimited. `'week'` never refreshes on rest — manual restore only. */
   refreshOn: 'short-rest' | 'long-rest' | 'day' | 'week' | null;
+  /** Uses a Short Rest restores when `refreshOn` is longer (2024 Rage:
+   *  one). Mirrored from the declaration's `uses.shortRestRecovery`. */
+  shortRestRecovery?: number;
+  /** resourcesSpent keys that reset each time this activation is switched
+   *  on — "once per Rage" pools (Fanatical Focus), authored with
+   *  `per: 'activation:<id>'` (or the legacy `per: 'rage-instance'`). */
+  resetsResources?: string[];
   concentration?: boolean;
   group?: string;
   condition: string;
