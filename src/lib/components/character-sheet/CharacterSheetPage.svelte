@@ -54,6 +54,7 @@
     type RestKind
   } from '$lib/rules';
   import { originFeatSlug } from '$lib/rules/derive';
+  import { startBlockReason } from '$lib/rules/activations';
   import { SKILLS } from '$lib/rules/skills';
   import { costLabel, slotForCost } from '$lib/rules/action-cost';
   import { COMMON_CONDITIONS, impliedBy } from '$lib/rules/conditions';
@@ -418,6 +419,7 @@
             (slot === 'action' && charDoc?.actionUsedThisRound) ||
             (slot === 'bonus' && charDoc?.bonusActionUsedThisRound) ||
             (slot === 'reaction' && charDoc?.reactionUsedThisRound) ||
+            !!a.unavailable ||
             !hasResourceBudget(a, derived.resources);
           return {
             id: a.id,
@@ -1279,6 +1281,11 @@
     // sheet PATCH (mutateSheet only sends it when they changed).
     const current = available.find((a) => a.id === id);
     if (on && current && current.usesRemaining === 0) return;
+    const blockedBy = on && current ? startBlockReason(current, available, charDoc?.activations) : undefined;
+    if (blockedBy) {
+      toasts.add({ type: 'info', message: `Can't start ${current!.name}: ${blockedBy}` });
+      return;
+    }
     await mutateSheet(
       (d) => {
         const result = toggleActivation(d, available, id, on, opts);

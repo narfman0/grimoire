@@ -20,7 +20,7 @@
       </thead>
       <tbody class="divide-y divide-slate-800">
         {#each rows as r (r.id)}
-          <tr>
+          <tr class={r.unavailable ? 'opacity-40' : ''} title={r.unavailable ?? ''}>
             <td class="py-1 pr-2 text-slate-200">{r.name}</td>
             <td class="py-1 pr-2 font-mono">{r.hit}</td>
             <td class="py-1 pr-2 font-mono">{r.damage}</td>

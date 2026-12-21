@@ -333,6 +333,8 @@ interface ActionLike {
   saveDC?: { ability: string; value: number };
   damageRolls?: Array<{ formula: string; type: string }>;
   spendsResource?: string;
+  /** Why it can't be used now (a spell while raging). */
+  unavailable?: string;
   /** Weapon-cantrip riders on a weapon attack (Booming Blade). */
   cantripRiders?: Array<{ name: string; damage: Array<{ formula: string; type: string }> }>;
   /** Set on a weapon-cantrip attack variant (Shillelagh Using Colossus). */
@@ -492,6 +494,8 @@ export interface AttackRow {
   hit: string;
   damage: string;
   notes: string;
+  /** Why it can't be used right now (a cantrip while raging). */
+  unavailable?: string;
 }
 
 function componentsShort(components: unknown): string {
@@ -566,7 +570,8 @@ export function weaponAttackRows(
         damage,
         notes: a.viaWeapon
           ? [dur.short ? `D: ${dur.short}` : null, componentsShort(data.components) || null].filter(Boolean).join(', ')
-          : componentsShort(data.components)
+          : componentsShort(data.components),
+        ...(a.unavailable ? { unavailable: a.unavailable } : {})
       });
       continue;
     }
@@ -584,7 +589,8 @@ export function weaponAttackRows(
         name: spell.name,
         hit: a.attackBonus != null ? fmtMod(a.attackBonus) : `${abilityAbbr(a.saveDC!.ability)} ${a.saveDC!.value}`,
         damage,
-        notes: componentsShort(spell.data.components)
+        notes: componentsShort(spell.data.components),
+        ...(a.unavailable ? { unavailable: a.unavailable } : {})
       });
       continue;
     }

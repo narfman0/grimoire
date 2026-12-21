@@ -48,7 +48,8 @@ export const COMPUTED_CIRCUMSTANCES = [
   'armor.light',
   'armor.medium',
   'armor.heavy',
-  'armor.light-or-none'
+  'armor.light-or-none',
+  'armor.not-heavy' // Fast Movement
 ] as const;
 
 const COMPUTED_SET: ReadonlySet<string> = new Set(COMPUTED_CIRCUMSTANCES);
@@ -107,6 +108,7 @@ export function equipmentCircumstances(
   if (weaponRanges.has('ranged')) out.add('wielding.ranged-weapon');
   if (equipped.shield) out.add('wielding.shield');
   else out.add('wielding.no-shield');
+  if (equipped.armorType !== 'heavy') out.add('armor.not-heavy');
   if (equipped.armorType === null) {
     out.add('armor.none');
     out.add('armor.light-or-none');

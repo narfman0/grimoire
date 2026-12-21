@@ -106,6 +106,7 @@
       };
       appliedModifiers: Array<{ modifierId: string; name: string }>;
       description?: string;
+      unavailable?: string;
     }>;
     triggers: Array<{
       id: string;
@@ -214,7 +215,7 @@
   );
   $: usableActionIds = new Set(actions.filter((a) => a.grants || a.spendsResource).map((a) => a.id));
   $: exhaustedActionIds = new Set(
-    actions.filter((a) => !hasResourceBudget(a, resources)).map((a) => a.id)
+    actions.filter((a) => a.unavailable || !hasResourceBudget(a, resources)).map((a) => a.id)
   );
   /** "Saving Throw Modifiers": per-save advantage/disadvantage plus
    *  condition-qualified advantage ("advantage vs frightened"). */

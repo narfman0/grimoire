@@ -700,6 +700,11 @@ export interface Action {
   name: string;
   type: string;
   cost: ActionCost;
+  /** Why the action can't be taken right now, when an active state
+   *  forbids it (a spell while raging: "can't cast spells while raging").
+   *  Display contract — the sheet greys the row; the engine still lists
+   *  it. Absent when nothing forbids it. */
+  unavailable?: string;
   range?: { value: number; units: string };
   attackBonus?: number;
   damageRolls?: Array<{ formula: string; type: string }>;
@@ -1843,6 +1848,16 @@ export interface ActivationDeclaration {
    *  appliesWhen.condition modifiers gated on this slug fire on the
    *  next derive() pass. */
   condition: string;
+  /** Switching it on ends Concentration — the character's
+   *  `concentrating` label and every concentration activation (Rage: "you
+   *  can't maintain Concentration"). */
+  endsConcentration?: boolean;
+  /** Another activation (its id) that must be on to start this one, and
+   *  whose end ends this one too (Rage of the Gods needs Rage). */
+  requiresActivation?: string;
+  /** While it is on, spell actions are flagged unavailable (Rage: "you
+   *  can't cast spells"). */
+  blocksSpellcasting?: boolean;
   /** Conditions and inventory states whose presence auto-cancels this
    *  activation. String entries match the character's conditions[] list
    *  (e.g. "incapacitated"). Object entries match equipped inventory:
@@ -1959,6 +1974,17 @@ export interface AvailableActivation {
   group?: string;
   condition: string;
   autoCancelOn?: AutoCancelEntry[];
+  /** Mirrored from the declaration — see ActivationDeclaration. */
+  endsConcentration?: boolean;
+  requiresActivation?: string;
+  blocksSpellcasting?: boolean;
+  /** Why it can't be switched on right now, when one of its own
+   *  `autoCancelOn` entries already holds ("wearing heavy armor",
+   *  "incapacitated") — it would end at once. Absent while it is on or
+   *  free to start. toggleActivation and the `activate` vitals op refuse a
+   *  blocked start; a missing `requiresActivation` is checked live
+   *  (startBlockReason). */
+  blocked?: string;
   variants?: Array<{ id: string; label: string }>;
   /** Currently-picked variant id, when the activation has variants. */
   activeVariant?: string;

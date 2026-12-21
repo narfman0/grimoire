@@ -59,6 +59,11 @@
   function disabledReason(a: AvailableActivation): string | null {
     if (a.active) return null;
     if (a.usesRemaining === 0) return 'No uses remaining — rest to refresh';
+    if (a.blocked) return `Can't start while ${a.blocked}`;
+    if (a.requiresActivation && !activations.find((x) => x.id === a.requiresActivation)?.active) {
+      const req = activations.find((x) => x.id === a.requiresActivation)?.name ?? a.requiresActivation;
+      return `Needs ${req} active`;
+    }
     return null;
   }
 </script>
@@ -73,7 +78,7 @@
         {@const reason = disabledReason(a)}
         {@const wouldBreakConcentration =
           !a.active &&
-          a.concentration &&
+          (a.concentration || a.endsConcentration) &&
           concentratingLabel &&
           concentratingLabel !== a.name}
         <li

@@ -212,7 +212,7 @@ async function applyNow(
         return null;
       }
       if (err instanceof VitalsOpError) {
-        throw error(err.code === 'no-max-hp' || err.code === 'no-uses' ? 409 : 400, err.message);
+        throw error(err.code === 'no-max-hp' || err.code === 'no-uses' || err.code === 'blocked' ? 409 : 400, err.message);
       }
       throw err;
     }

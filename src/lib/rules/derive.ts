@@ -26,6 +26,7 @@ import { applyFormModifiers, isFormScoped } from './form-modifiers';
 import { applyNumericMode, defaultPriority, type Mode } from './modes';
 import { monsterDerive } from './monster-derive';
 import { predicateMatches, validatePredicateBlock, type PredicateContext } from './predicates';
+import { markActivationStartBlocks } from './activations';
 import { SKILLS, SKILL_ABILITY } from './skills';
 import { slugify } from './slug';
 import { applyUpcast } from './upcast';
@@ -1884,6 +1885,11 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
         ...(decl.group ? { group: decl.group } : {}),
         condition: decl.condition,
         ...(decl.autoCancelOn ? { autoCancelOn: decl.autoCancelOn } : {}),
+        ...(decl.endsConcentration === true ? { endsConcentration: true } : {}),
+        ...(typeof decl.requiresActivation === 'string' && decl.requiresActivation
+          ? { requiresActivation: decl.requiresActivation }
+          : {}),
+        ...(decl.blocksSpellcasting === true ? { blocksSpellcasting: true } : {}),
         ...(decl.variants
           ? { variants: decl.variants.map((v) => ({ id: v.id, label: v.label })) }
           : dynamicVariants
@@ -2822,6 +2828,8 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   applyWeaponCantrips(actions, phase.content, stats);
   const resources = collectResources(phase, freeCastEntries);
   linkActivationScopedResources(availableActivations, resources);
+  markActivationStartBlocks(availableActivations, resolvedConditions, equipped);
+  markSpellsBlockedByActivations(availableActivations, actions);
   const toggles = collectToggles(phase);
   const outboundEffects = collectOutboundEffects(phase);
   synthesizePickedManeuvers(phase, outboundEffects);
@@ -2869,6 +2877,19 @@ function linkActivationScopedResources(
       .filter((r) => r.per === `activation:${a.id}` || (a.id === 'rage' && r.per === 'rage-instance'))
       .map((r) => r.id);
     if (keys.length > 0) a.resetsResources = keys;
+  }
+}
+
+/** Spell actions while an activation that forbids spellcasting is on
+ *  (Rage) carry `unavailable`. Item-granted cantrips count: the raiment's
+ *  Ray of Frost is still a spell. */
+function markSpellsBlockedByActivations(activations: AvailableActivation[], actions: Action[]): void {
+  const blocker = activations.find((a) => a.active && a.blocksSpellcasting);
+  if (!blocker) return;
+  for (const action of actions) {
+    if (action.sourceContent.kind === 'spell' || action.type === 'cast-spell') {
+      action.unavailable = `can't cast spells during ${blocker.name}`;
+    }
   }
 }
 

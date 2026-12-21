@@ -39,7 +39,10 @@ export type ToggleOutcome =
   /** Couldn't activate because usesRemaining is 0. */
   | 'no-uses'
   /** Activation id wasn't found in the supplied declarations. */
-  | 'unknown';
+  | 'unknown'
+  /** Couldn't activate: derive() marked it `blocked` (heavy armor,
+   *  Incapacitated, its required activation is off). */
+  | 'blocked';
 
 export interface ToggleActivationResult {
   character: CharacterDocument;
@@ -98,6 +101,9 @@ export function toggleActivation(
     if (current?.usesRemaining !== undefined && current.usesRemaining <= 0) {
       return { character, outcome: 'no-uses', cancelledIds: [] };
     }
+    if (startBlockReason(a, available, activations)) {
+      return { character, outcome: 'blocked', cancelledIds: [] };
+    }
 
     const nextActivations: Record<string, ActivationState> = { ...activations };
     const cancelledIds: string[] = [];
@@ -117,8 +123,20 @@ export function toggleActivation(
     }
 
     // Concentration: cancel prior concentration activations and clear the
-    // existing concentrating label.
+    // existing concentrating label. An activation that ends Concentration
+    // (Rage) does the same without concentrating on itself.
     let nextConcentrating = character.concentrating ?? null;
+    if (a.endsConcentration) {
+      for (const other of available) {
+        if (other.id === id || !other.concentration) continue;
+        const otherState = nextActivations[other.id];
+        if (otherState?.active) {
+          nextActivations[other.id] = { ...otherState, active: false };
+          if (!cancelledIds.includes(other.id)) cancelledIds.push(other.id);
+        }
+      }
+      nextConcentrating = null;
+    }
     if (a.concentration) {
       for (const other of available) {
         if (other.id === id) continue;
@@ -178,18 +196,22 @@ export function toggleActivation(
     };
   }
 
-  // Deactivate
+  // Deactivate — along with anything that needs it on (Rage of the Gods
+  // ends with Rage).
   const nextActivations: Record<string, ActivationState> = { ...activations };
-  const prev = nextActivations[id];
-  nextActivations[id] = {
-    ...(prev ?? {}),
-    active: false
-  };
-
-  // Clear concentration if this activation was the concentration source.
   let nextConcentrating = character.concentrating ?? null;
-  if (a.concentration && nextConcentrating?.label === a.name) {
-    nextConcentrating = null;
+  const cancelledIds: string[] = [];
+  const ending = [a];
+  while (ending.length > 0) {
+    const cur = ending.shift()!;
+    nextActivations[cur.id] = { ...(nextActivations[cur.id] ?? {}), active: false };
+    // Clear concentration if this activation was the concentration source.
+    if (cur.concentration && nextConcentrating?.label === cur.name) nextConcentrating = null;
+    for (const dep of available) {
+      if (dep.requiresActivation !== cur.id || !nextActivations[dep.id]?.active) continue;
+      cancelledIds.push(dep.id);
+      ending.push(dep);
+    }
   }
 
   return {
@@ -199,7 +221,7 @@ export function toggleActivation(
       concentrating: nextConcentrating
     },
     outcome: 'deactivated',
-    cancelledIds: []
+    cancelledIds
   };
 }
 
@@ -359,6 +381,40 @@ export function effectiveConditions(
   const out = new Set(conditions ?? []);
   for (const a of available ?? []) if (a.active && a.condition) out.add(a.condition);
   return out;
+}
+
+/** Set `blocked` on every activation that can't be switched on right now
+ *  because one of its own `autoCancelOn` entries already holds (Rage in
+ *  heavy armor, or while Incapacitated) — it would end at once.
+ *  `conditions` is derive()'s resolved set. Mutates the list. A missing
+ *  `requiresActivation` is checked live instead (startBlockReason). */
+export function markActivationStartBlocks(
+  available: AvailableActivation[],
+  conditions: ReadonlySet<string>,
+  equipped: EquippedInventory
+): void {
+  for (const a of available) {
+    delete a.blocked;
+    if (a.active) continue;
+    const hit = (a.autoCancelOn ?? []).find((e) => matchAutoCancel(e, conditions as Set<string>, equipped));
+    if (hit !== undefined) a.blocked = autoCancelLabel(hit);
+  }
+}
+
+/** Why `a` can't be switched on given the document's current activation
+ *  state: derive()'s state-based `blocked`, else its `requiresActivation`
+ *  being off ("needs Rage" — checked live, so a batch that starts Rage
+ *  first isn't refused on a stale flag). Undefined when it can start. */
+export function startBlockReason(
+  a: Pick<AvailableActivation, 'blocked' | 'requiresActivation'>,
+  available: ReadonlyArray<Pick<AvailableActivation, 'id' | 'name'>>,
+  activations: CharacterDocument['activations']
+): string | undefined {
+  if (a.blocked) return a.blocked;
+  if (a.requiresActivation && !activations?.[a.requiresActivation]?.active) {
+    return `needs ${available.find((x) => x.id === a.requiresActivation)?.name ?? a.requiresActivation}`;
+  }
+  return undefined;
 }
 
 /** Human label for an `autoCancelOn` entry: condition slugs as-is,

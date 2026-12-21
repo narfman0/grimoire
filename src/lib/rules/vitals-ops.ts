@@ -88,6 +88,14 @@ export interface VitalsActivationLimit {
   /** resourcesSpent keys that reset when it is switched on ("once per
    *  active Rage" pools). */
   resetsResources?: string[];
+  /** Switching it on ends Concentration (Rage). */
+  endsConcentration?: boolean;
+  /** Needs this activation on to start; ends when it ends (Rage of the
+   *  Gods → rage). */
+  requiresActivation?: string;
+  /** Why it can't be started now (derive()'s `blocked`): heavy armor,
+   *  Incapacitated, its required activation off. Starting it is refused. */
+  blocked?: string;
 }
 
 /** Bounds an op is clamped to — computed from derive() by whoever applies
@@ -188,7 +196,7 @@ export class VitalsOpError extends Error {
     message: string,
     /** 'no-max-hp' is a state problem (derive() failed), the rest are bad
      *  requests. */
-    readonly code: 'no-max-hp' | 'no-uses' | 'unknown-resource' | 'unknown-op' = 'unknown-op'
+    readonly code: 'no-max-hp' | 'no-uses' | 'blocked' | 'unknown-resource' | 'unknown-op' = 'unknown-op'
   ) {
     super(message);
     this.name = 'VitalsOpError';
@@ -705,6 +713,11 @@ function applyOne(
       const beforeConc = s.concentrating;
       const undo: VitalsOp[] = [{ op: 'activate', id: op.id, on: !op.on }];
       if (op.on) {
+        if (lim.blocked) throw new VitalsOpError(`can't start ${lim.name}: ${lim.blocked}`, 'blocked');
+        if (lim.requiresActivation && !actOf(s, lim.requiresActivation).active) {
+          const req = limits.activations?.[lim.requiresActivation]?.name ?? lim.requiresActivation;
+          throw new VitalsOpError(`can't start ${lim.name}: needs ${req}`, 'blocked');
+        }
         let usesRemaining = st.usesRemaining;
         if (op.spendUse && lim.usesMax != null) {
           const left = st.usesRemaining ?? lim.usesMax;
@@ -716,12 +729,13 @@ function applyOne(
         for (const [otherId, other] of Object.entries(limits.activations ?? {})) {
           if (otherId === op.id || !actOf(s, otherId).active) continue;
           const sameGroup = !!lim.group && other.group === lim.group;
-          const bothConc = !!lim.concentration && !!other.concentration;
+          const bothConc = (!!lim.concentration || !!lim.endsConcentration) && !!other.concentration;
           if (!sameGroup && !bothConc) continue;
           setAct(s, otherId, other, { ...actOf(s, otherId), active: false });
           undo.push({ op: 'activate', id: otherId, on: true });
         }
         setAct(s, op.id, lim, { active: true, usesRemaining });
+        if (lim.endsConcentration) s.concentrating = null;
         if (lim.concentration) s.concentrating = { label: lim.name };
         for (const key of lim.resetsResources ?? []) {
           const spent = s.resourcesSpent[key] ?? 0;
@@ -730,8 +744,19 @@ function applyOne(
           undo.push({ op: 'spend', key, n: spent });
         }
       } else {
-        setAct(s, op.id, lim, { ...st, active: false });
-        if (lim.concentration && s.concentrating?.label === lim.name) s.concentrating = null;
+        // Its dependents end with it (Rage of the Gods with Rage).
+        const ending = [op.id];
+        while (ending.length > 0) {
+          const id = ending.shift()!;
+          const l = id === op.id ? lim : limits.activations?.[id];
+          if (!l) continue;
+          if (id !== op.id) undo.push({ op: 'activate', id, on: true });
+          setAct(s, id, l, { ...actOf(s, id), active: false });
+          if (l.concentration && s.concentrating?.label === l.name) s.concentrating = null;
+          for (const [depId, dep] of Object.entries(limits.activations ?? {})) {
+            if (dep.requiresActivation === id && actOf(s, depId).active) ending.push(depId);
+          }
+        }
       }
       if (JSON.stringify(beforeConc) !== JSON.stringify(s.concentrating)) {
         undo.push(beforeConc ? { op: 'concentrate', ...beforeConc } : { op: 'dropConcentration' });
@@ -947,7 +972,10 @@ export function vitalsLimitsFrom(
       usesMax: a.usesMax,
       ...(a.concentration ? { concentration: true } : {}),
       ...(a.group ? { group: a.group } : {}),
-      ...(a.resetsResources?.length ? { resetsResources: a.resetsResources } : {})
+      ...(a.resetsResources?.length ? { resetsResources: a.resetsResources } : {}),
+      ...(a.endsConcentration ? { endsConcentration: true } : {}),
+      ...(a.requiresActivation ? { requiresActivation: a.requiresActivation } : {}),
+      ...(a.blocked ? { blocked: a.blocked } : {})
     };
   }
   return { maxHp: derived?.stats.hp.max ?? null, resources, hitDice, names, activations };

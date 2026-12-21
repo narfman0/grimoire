@@ -334,11 +334,20 @@
                   {#if st?.active}
                     <button type="button" class={btn} on:click={() => send({ op: 'activate', id: p.key, on: false })}>End {p.name}</button>
                   {:else}
+                    {@const lim = m.limits?.activations?.[p.key]}
+                    {@const needs =
+                      lim?.requiresActivation && !v.activations?.[lim.requiresActivation]?.active
+                        ? (m.limits?.activations?.[lim.requiresActivation]?.name ?? lim.requiresActivation)
+                        : null}
                     <button
                       type="button"
                       class={btn}
-                      disabled={left <= 0}
-                      title="Starts {p.name} and spends a use"
+                      disabled={left <= 0 || !!lim?.blocked || !!needs}
+                      title={lim?.blocked
+                        ? `Can't start while ${lim.blocked}`
+                        : needs
+                          ? `Needs ${needs} active`
+                          : `Starts ${p.name} and spends a use`}
                       on:click={() => send({ op: 'activate', id: p.key, on: true, spendUse: true })}>Start {p.name}</button
                     >
                   {/if}

@@ -99,6 +99,8 @@
             "shortRestRecovery": 1
           },
           "condition": "rage",
+          "endsConcentration": true,
+          "blocksSpellcasting": true,
           "autoCancelOn": ["incapacitated", "unconscious", "paralyzed", "petrified", "stunned", { "wearing": "armor.heavy" }]
         }
       ],
@@ -334,10 +336,13 @@
           "kind": "stat-modifier",
           "target": "speed.walk",
           "mode": "ADD",
-          "value": 10
+          "value": 10,
+          "appliesWhen": {
+            "circumstances": ["armor.not-heavy"]
+          }
         }
       ],
-      "note": "Walk speed +10 ft. SRD: only when not wearing heavy armor — engine cannot detect armor state, applies unconditionally."
+      "note": "Walk speed +10 ft while not wearing heavy armor (computed circumstance armor.not-heavy)."
     }
   },
   {
