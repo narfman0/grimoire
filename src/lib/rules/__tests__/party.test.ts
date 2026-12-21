@@ -14,8 +14,11 @@ import { loadAllPacks } from './setup/load-packs';
 import * as zealot from './fixtures/half-orc-zealot-barbarian';
 import * as chronurgy from './fixtures/tortle-chronurgy-wizard';
 import * as eldritch from './fixtures/goliath-eldritch-knight-fighter';
+import * as ogila from './fixtures/orc-zealot-barbarian';
 import {
+  actionsByEconomy,
   carryingCapacity,
+  featuresAndTraits,
   fmtWeight,
   headerInfo,
   inventoryRows,
@@ -24,7 +27,7 @@ import {
   totalCarriedWeight,
   weaponAttackRows
 } from '$lib/components/sheet/sheet-model';
-import type { ContentLookup, ContentRow, Derived } from '../types';
+import type { CharacterDocument, ContentLookup, ContentRow, Derived } from '../types';
 
 let PACKS: Map<string, ContentRow>;
 
@@ -541,5 +544,320 @@ describe('Dratheous — Goliath Eldritch Knight Fighter 12 (D&D Beyond PDF parit
       pushDragLift: 1200
     });
     expect(eldritch.CHARACTER.currency).toEqual({ cp: 0, sp: 0, ep: 0, gp: 1, pp: 0 }); // PDF p2 CP/SP/EP/GP/PP
+  });
+});
+
+// Ogila's D&D Beyond export (Barbarian 12) is built on the 2014 rules; the
+// owner converted her to 2024 (Orc, Wildspacer 2024, 2024 feats, 2024
+// Zealot). The PDF is the source for who she is; every number below is the
+// 2024 value, with the PDF's 2014 value noted where they differ.
+// Resolution is production's — SRD rows win (loadAllPacks({ srdWins: true })).
+describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond PDF)', () => {
+  let lookup: ContentLookup;
+  let d: Derived;
+  const raging = (patch: Partial<CharacterDocument> = {}): CharacterDocument => ({
+    ...ogila.CHARACTER,
+    activations: { rage: { active: true, usesRemaining: 4 } },
+    ...patch
+  });
+  beforeAll(() => {
+    lookup = ogila.makeLookup(loadAllPacks({ srdWins: true }));
+    d = derive(ogila.CHARACTER, lookup);
+  });
+
+  it('header, abilities, saves', () => {
+    const h = headerInfo(ogila.CHARACTER, lookup);
+    expect(h.classLevel).toBe('Barbarian 12'); // PDF p1 CLASS & LEVEL
+    expect(h.classes[0].subclassName).toBe('Path of the Zealot');
+    expect(h.species).toBe('Orc'); // PDF: Custom Lineage
+    expect(h.background).toBe('Wildspacer');
+    expect(h.experience).toBe('(Milestone)');
+
+    const ab = d.stats.abilities;
+    expect([ab.str.score, ab.str.mod]).toEqual([20, 5]); // PDF 18: +2 Wildspacer, +1 GWM, +1 PAM
+    expect([ab.dex.score, ab.dex.mod]).toEqual([18, 4]); // PDF 18: +1 Wildspacer, +1 Sentinel
+    expect([ab.con.score, ab.con.mod]).toEqual([14, 2]);
+    expect([ab.int.score, ab.int.mod]).toEqual([12, 1]);
+    expect([ab.wis.score, ab.wis.mod]).toEqual([13, 1]);
+    expect([ab.cha.score, ab.cha.mod]).toEqual([13, 1]);
+
+    const sv = d.stats.saves;
+    expect([sv.str.bonus, sv.str.proficient, sv.str.advantage]).toEqual([9, true, false]); // PDF +8
+    expect([sv.dex.bonus, sv.dex.proficient, sv.dex.advantage]).toEqual([4, false, true]); // Danger Sense
+    expect([sv.con.bonus, sv.con.proficient]).toEqual([6, true]);
+    expect([sv.int.bonus, sv.wis.bonus, sv.cha.bonus]).toEqual([1, 1, 1]);
+  });
+
+  it('skills and passives', () => {
+    const sk = d.stats.skills;
+    const row = (s: string) => [sk[s].bonus, sk[s].proficient];
+    expect(row('acrobatics')).toEqual([4, false]);
+    expect(row('animal-handling')).toEqual([1, false]);
+    expect(row('arcana')).toEqual([1, false]);
+    expect(row('athletics')).toEqual([9, true]); // Wildspacer; PDF +8
+    expect(row('deception')).toEqual([1, false]);
+    expect(row('history')).toEqual([1, false]);
+    expect(row('insight')).toEqual([1, false]);
+    expect(row('intimidation')).toEqual([5, true]); // class pick
+    expect(row('investigation')).toEqual([1, false]);
+    expect(row('medicine')).toEqual([1, false]);
+    expect(row('nature')).toEqual([5, true]); // Primal Knowledge (L3)
+    expect(row('perception')).toEqual([5, true]); // class pick
+    expect(row('performance')).toEqual([1, false]);
+    expect(row('persuasion')).toEqual([1, false]);
+    expect(row('religion')).toEqual([1, false]);
+    expect(row('sleight-of-hand')).toEqual([4, false]);
+    expect(row('stealth')).toEqual([4, false]); // PDF P +8 — Custom Lineage's pick is gone
+    expect(row('survival')).toEqual([5, true]); // Wildspacer
+    expect(passiveScores(d.stats)).toEqual({ perception: 15, insight: 11, investigation: 11 }); // PDF 15 / 11 / 11
+  });
+
+  it('combat block: initiative, AC, PB, speed, HP, hit dice, senses, defenses', () => {
+    expect(d.stats.initiative).toBe(4); // PDF +4
+    expect(d.stats.initiativeAdvantage).toBe(true); // Feral Instinct
+    expect(d.stats.ac).toBe(19); // Unarmored Defense 16 + Shield 2 + Lunar Dragon Raiment 1 (PDF 19)
+    const noRaiment = ogila.CHARACTER.inventory.filter((s) => s.contentSlug !== 'lunar-dragon-raiment');
+    expect(derive({ ...ogila.CHARACTER, inventory: noRaiment }, lookup).stats.ac).toBe(18);
+    expect(d.stats.proficiencyBonus).toBe(4);
+    expect(d.stats.speeds.walk).toBe(40); // Fast Movement
+    expect(d.stats.hp.max).toBe(137); // 12 + 11 × 7 + 12 × 2 + Tough 24 (PDF 137)
+    expect(d.stats.hp.current).toBe(137);
+    expect(d.stats.hp.temp).toBe(0);
+    const hitDie = (lookup({ kind: 'class', slug: 'barbarian' })!.data as { hitDie: number }).hitDie;
+    expect(`${ogila.CHARACTER.classes[0].level}d${hitDie}`).toBe('12d12');
+    expect(ogila.CHARACTER.heroicInspiration).toBe(false);
+    expect(d.stats.senses.darkvision).toBe(120); // PDF 60 (Custom Lineage)
+    expect([...d.stats.resistances].sort()).toEqual(['cold', 'fire']); // PDF Defenses
+    expect(d.stats.traits).not.toContain('powerful-build'); // 2024 Orc
+  });
+
+  it('proficiencies & training, languages', () => {
+    expect([...d.stats.armorProficiencies].sort()).toEqual(['light', 'medium', 'shield']);
+    expect([...d.stats.weaponProficiencies].sort()).toEqual(['martial', 'simple']);
+    expect([...d.stats.tools].sort()).toEqual(['navigators-tools', 'vehicles-space']);
+    expect([...d.stats.languages].sort()).toEqual(['common', 'undercommon']);
+  });
+
+  it('weapon attacks & cantrips', () => {
+    const rows = weaponAttackRows(d, lookup);
+    expect(rows.map((r) => [r.name, r.hit, r.damage, r.notes])).toEqual([
+      // PDF "Bonus Action Attack" +8 / 1d4+4 Bludgeoning
+      ['Pole Strike (Bonus-Action Butt-End)', '+9', '1d4+5 Bludgeoning', ''],
+      // PDF +4: grimoire falls back to INT for a character with no
+      // spellcasting ability (INT +1 + PB 4).
+      ['Ray of Frost', '+5', '3d8 Cold', 'V/S'],
+      // PDF +9 / 1d10+5 Slashing (+2d6 Piercing); Great Weapon Master's
+      // +PB on a Heavy weapon replaces the PDF's "GWM Elven Scorn" −5/+10 row.
+      ['Elven Scorn', '+10', '1d10+10 Slashing + 2d6 Piercing', 'Martial, Heavy, Reach, Two-Handed, Cleave'],
+      ['Javelin', '+9', '1d6+5 Piercing', 'Simple, Thrown, Slow, Range (30/120)'] // PDF +8 / 1d6+4
+    ]);
+    const scorn = (doc: CharacterDocument) =>
+      derive(doc, lookup).actions.find((a) => a.sourceContent.slug === 'elven-scorn')!;
+    // Heavy Weapon Mastery is a default-on toggle; off, the +4 goes.
+    expect(scorn({ ...ogila.CHARACTER, modifierToggles: { 'gwm-heavy-weapon-mastery': false } }).damageRolls).toEqual([
+      { formula: '1d10+6', type: 'slashing' },
+      { formula: '2d6', type: 'piercing' }
+    ]);
+    const es = d.actions.find((a) => a.sourceContent.slug === 'elven-scorn')!;
+    expect(es.attackCount).toBe(2); // Extra Attack
+    expect(es.weaponMastery).toBe('cleave');
+    expect(d.actions.find((a) => a.sourceContent.slug === 'javelin')?.weaponMastery).toBeUndefined();
+    // The four mastery picks, on the weapons themselves.
+    const armed = derive(
+      {
+        ...ogila.CHARACTER,
+        inventory: ['halberd', 'pike', 'maul', 'spear'].map((slug) => ({
+          contentKind: 'item',
+          contentSlug: slug,
+          version: 1,
+          equipped: true,
+          attuned: false
+        }))
+      },
+      lookup
+    );
+    const mastery = (slug: string) => armed.actions.find((a) => a.sourceContent.slug === slug)?.weaponMastery;
+    expect(['halberd', 'pike', 'maul', 'spear'].map(mastery)).toEqual(['cleave', 'push', 'topple', 'sap']);
+  });
+
+  it('while raging: Rage Damage, Divine Fury, Brutal Strike, Strength-based Primal Knowledge', () => {
+    const r = derive(raging({ modifierToggles: { 'brutal-strike': true } }), lookup);
+    const dmg = (slug: string) => r.actions.find((a) => a.sourceContent.slug === slug)!.damageRolls;
+    expect(dmg('elven-scorn')).toEqual([
+      { formula: '1d10+13', type: 'slashing' }, // +5 STR, +1, +4 GWM, +3 Rage
+      { formula: '2d6', type: 'piercing' },
+      { formula: '1d10', type: 'slashing' }, // Brutal Strike
+      { formula: '1d6+6', type: 'radiant' } // Divine Fury: 1d6 + half barbarian level
+    ]);
+    // 2024 Rage Damage and Divine Fury reach Strength-based thrown weapons.
+    expect(dmg('javelin')).toEqual([
+      { formula: '1d6+8', type: 'piercing' },
+      { formula: '1d10', type: 'piercing' },
+      { formula: '1d6+6', type: 'radiant' }
+    ]);
+    expect(dmg('polearm-master')).toEqual([
+      { formula: '1d4+8', type: 'bludgeoning' },
+      { formula: '1d10', type: 'bludgeoning' },
+      { formula: '1d6+6', type: 'radiant' }
+    ]);
+    const necrotic = derive(
+      raging({ featureChoices: { ...ogila.CHARACTER.featureChoices, 'divine-fury': { modifierFromChoice: { option: 'necrotic' } } } }),
+      lookup
+    );
+    expect(necrotic.actions.find((a) => a.sourceContent.slug === 'elven-scorn')!.damageRolls).toContainEqual({
+      formula: '1d6+6',
+      type: 'necrotic'
+    });
+    expect([...r.stats.resistances].sort()).toEqual(['bludgeoning', 'cold', 'fire', 'piercing', 'slashing']);
+    expect(r.stats.saves.str.advantage).toBe(true);
+    const sk = r.stats.skills;
+    for (const [skill, bonus] of [
+      ['acrobatics', 5],
+      ['intimidation', 9],
+      ['perception', 9],
+      ['stealth', 5],
+      ['survival', 9]
+    ] as const) {
+      expect([sk[skill].ability, sk[skill].bonus, sk[skill].advantage]).toEqual(['str', bonus, true]);
+    }
+    expect([sk.athletics.bonus, sk.athletics.advantage]).toEqual([9, true]);
+    expect(sk.nature.ability).toBe('int');
+    expect(r.triggers.find((t) => t.id === 'fanatical-focus')?.grants).toEqual({ type: 'force-reroll', bonus: 3 });
+  });
+
+  it('actions, bonus actions, reactions and their resources', () => {
+    const rage = d.availableActivations.find((a) => a.id === 'rage')!;
+    expect(rage).toMatchObject({
+      usesMax: 5, // PDF 5 / Long Rest
+      refreshOn: 'long-rest',
+      shortRestRecovery: 1,
+      cost: 'bonus',
+      duration: '10 minutes',
+      condition: 'rage'
+    });
+    const pool = (id: string) => d.resources.find((r) => r.id === id);
+    expect(pool('feature/warrior-of-the-gods/warrior-of-the-gods')).toMatchObject({ max: 6, per: 'long-rest' });
+    expect(d.actions.find((a) => a.id === 'feature/warrior-of-the-gods/warrior-of-the-gods')).toMatchObject({
+      cost: 'bonus',
+      damageRolls: [{ formula: '1d12', type: 'healing' }]
+    });
+    expect(pool('feature/zealous-presence/zealous-presence')).toMatchObject({ max: 1, per: 'long-rest' });
+    expect(d.actions.find((a) => a.id === 'feature/zealous-presence/zealous-presence')).toMatchObject({
+      cost: 'bonus',
+      alternativeCosts: [{ kind: 'activation-uses', activation: 'rage', amount: 1 }]
+    });
+    expect(pool('trigger/fanatical-focus/fanatical-focus')).toMatchObject({ max: 1, per: 'activation:rage' });
+    expect(rage.resetsResources).toEqual(['trigger/fanatical-focus/fanatical-focus']);
+    expect(pool('feature/adrenaline-rush/adrenaline-rush-dash')).toMatchObject({ max: 4, per: 'short-rest' });
+    expect(d.actions.find((a) => a.id === 'feature/adrenaline-rush/adrenaline-rush-dash')?.grants).toEqual({ tempHp: 4 });
+    expect(pool('trigger/relentless-endurance/relentless-endurance')).toMatchObject({ max: 1, per: 'long-rest' });
+    const rr = d.triggers.find((t) => t.id === 'relentless-rage-save')!;
+    expect(rr.grants).toMatchObject({ type: 'set-hp', value: 24, save: { ability: 'con', dc: { base: 10 } } });
+
+    const econ = actionsByEconomy(d);
+    const list = (g: keyof typeof econ) => econ[g].map((e) => [e.name, e.uses]);
+    expect(list('bonus')).toEqual([
+      ['Adrenaline Rush', '4 / Short Rest'],
+      ['Warrior of the Gods', '6 / Long Rest'],
+      ['Zealous Presence', '1 / Long Rest'],
+      ['Rage', '5 / Long Rest'],
+      ['Hew', null] // GWM: Bonus Action attack after a crit or a kill
+    ]);
+    expect(list('reaction')).toEqual([
+      ['Reactive Strike', null], // PAM (PDF "Polearm Master - Opportunity Attack")
+      ['Guardian', null] // Sentinel 2024
+    ]);
+    expect(list('other')).toEqual([
+      ['Relentless Endurance', '1 / Long Rest'],
+      ['Relentless Rage', null],
+      ['Fanatical Focus', '1 / Rage']
+    ]);
+    expect(d.toggles.map((t) => [t.id, t.currentlyEnabled])).toEqual([
+      ['gwm-heavy-weapon-mastery', true],
+      ['reckless-attack-toggle', false],
+      ['brutal-strike', false]
+    ]);
+    expect(d.stats.traits).toEqual(expect.arrayContaining(['brutal-strike', 'instinctive-pounce']));
+    expect(d.validations.filter((v) => v.severity === 'error')).toEqual([]);
+    expect(d.validations.filter((v) => v.code === 'content-missing')).toEqual([]);
+    expect(d.pendingFeatureChoices.filter((p) => p.unresolved)).toEqual([]);
+    expect(d.pendingFeatureChoices.map((p) => p.featureSlug)).not.toContain('primal-knowledge-l10');
+  });
+
+  it('features & traits: 2024 rows only, Tough from the background', () => {
+    const sections = featuresAndTraits(ogila.CHARACTER, d, lookup);
+    const names = (key: string) => sections.find((s) => s.key === key)!.entries.map((e) => e.name);
+    expect(names('feats')).toEqual(['Tough', 'Great Weapon Master', 'Polearm Master', 'Sentinel']);
+    expect(sections.find((s) => s.key === 'feats')!.entries.map((e) => e.source)).toEqual([
+      'SRD 5.2',
+      'SRD 5.2',
+      'SRD 5.2',
+      'SRD 5.2'
+    ]);
+    expect(names('species')).toEqual(['Adrenaline Rush', 'Relentless Endurance']);
+    const barbarian = sections.find((s) => s.title === 'Barbarian Features')!.entries.map((e) => e.name);
+    expect(barbarian).toEqual(
+      expect.arrayContaining([
+        'Rage',
+        'Unarmored Defense (Barbarian)',
+        'Weapon Mastery',
+        'Danger Sense',
+        'Reckless Attack',
+        'Primal Knowledge',
+        'Extra Attack',
+        'Fast Movement',
+        'Feral Instinct',
+        'Instinctive Pounce',
+        'Brutal Strike',
+        'Relentless Rage',
+        'Divine Fury',
+        'Warrior of the Gods',
+        'Fanatical Focus',
+        'Zealous Presence'
+      ])
+    );
+    expect(sections.flatMap((s) => s.entries).filter((e) => e.source === 'PHB')).toEqual([]);
+  });
+
+  it('equipment, weight carried, capacity, currency', () => {
+    const rows = inventoryRows(ogila.CHARACTER, lookup);
+    expect(rows.filter((r) => r.missing)).toEqual([]);
+    // PDF p2 Eq 0–22, less the weightless "GWM Elven Scorn" custom row.
+    expect(rows.map((r) => [r.name, r.quantity, fmtWeight(r.totalWeight)])).toEqual([
+      ['Bag of Holding', 1, '15 lb.'],
+      ['Lunar Dragon Raiment', 1, '--'],
+      ['Elven Scorn', 1, '6 lb.'],
+      ['Shield', 1, '6 lb.'],
+      ['Javelin', 4, '8 lb.'],
+      ['Spear', 1, '3 lb.'],
+      ['Halberd', 1, '6 lb.'],
+      ['Maul', 1, '10 lb.'],
+      ['GWM Maul', 1, '10 lb.'],
+      ['Pike', 1, '18 lb.'],
+      ['Backpack', 1, '5 lb.'],
+      ["Clothes, Traveler's", 1, '4 lb.'],
+      ['Grappling Hook', 1, '4 lb.'],
+      ['Pouch', 1, '1 lb.'],
+      ['Rope, Hempen (50 feet)', 1, '10 lb.'],
+      ['Bedroll', 1, '7 lb.'],
+      ['Mess Kit', 1, '1 lb.'],
+      ['Rations (1 day)', 10, '20 lb.'],
+      ['Rope, Hempen (50 feet)', 1, '10 lb.'],
+      ['Tinderbox', 1, '1 lb.'],
+      ['Torch', 8, '8 lb.'],
+      ['Waterskin', 1, '5 lb.']
+    ]);
+    expect(rows.filter((r) => r.attuned).map((r) => r.name)).toEqual(['Lunar Dragon Raiment', 'Elven Scorn']);
+    expect(totalCarriedWeight(rows)).toBe(158); // PDF 158 lb.
+    // PDF 270 / 540 (STR 18); 2024 Orc has no Powerful Build.
+    expect(carryingCapacity(d.stats.abilities.str.score, d.stats.size, d.stats.traits)).toEqual({
+      encumbered: 300,
+      pushDragLift: 600
+    });
+    expect(ogila.CHARACTER.currency).toEqual({ cp: 0, sp: 0, ep: 0, gp: 80, pp: 0 });
+    const spells = spellTable(ogila.CHARACTER, d, lookup).flatMap((g) => g.rows);
+    expect(spells.map((r) => [r.name, r.source, r.saveAtk, r.time, r.range, r.components, r.duration])).toEqual([
+      ['Ray of Frost', 'Lunar Dragon Raiment', '+5', '1A', '60 ft.', 'V,S', 'Instantaneous'] // PDF p5
+    ]);
   });
 });

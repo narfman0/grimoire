@@ -5,6 +5,7 @@
 import type { CharacterDocument } from '$lib/rules/types';
 import { CHARACTER as GOLIATH } from './goliath-eldritch-knight-fighter';
 import { CHARACTER as HALF_ORC } from './half-orc-zealot-barbarian';
+import { CHARACTER as ORC } from './orc-zealot-barbarian';
 import { CHARACTER as TORTLE } from './tortle-chronurgy-wizard';
 
 export const PARTY: Record<string, { slug: string; character: CharacterDocument; label: string }> = {
@@ -22,6 +23,11 @@ export const PARTY: Record<string, { slug: string; character: CharacterDocument;
     slug: 'goliath-eldritch-knight-fighter',
     character: GOLIATH,
     label: 'Dratheous — Goliath Eldritch Knight Fighter 12'
+  },
+  'orc-zealot-barbarian': {
+    slug: 'orc-zealot-barbarian',
+    character: ORC,
+    label: 'Ogila — Orc Path of the Zealot Barbarian 12'
   }
 };
 
