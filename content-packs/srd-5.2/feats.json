@@ -395,7 +395,10 @@
           "cost": "bonus",
           "note": "Immediately after taking the Attack action and attacking with a quarterstaff, spear, or heavy+reach weapon, you can make a bonus-action melee attack with the opposite end. d4 bludgeoning + STR; same proficiency as the parent weapon. v0 models this as a standalone activity; tie-in to the parent Attack action is enforced narratively, not by the engine.",
           "attack": {
-            "ability": "best-of:str,dex",
+            "ability": "str",
+            "wieldedWeapon": {
+              "anyOf": [{ "slug": "quarterstaff" }, { "slug": "spear" }, { "properties": ["heavy", "reach"] }]
+            },
             "classification": "weapon",
             "range": "melee",
             "damage": [
@@ -448,7 +451,8 @@
         {
           "kind": "action-modifier",
           "id": "sentinel-halt",
-          "name": "Halt",
+          "name": "Halt (Opportunity Attack)",
+          "defaultEnabled": false,
           "appliesTo": {
             "activityType": "attack",
             "predicates": [
@@ -489,7 +493,7 @@
           }
         }
       ],
-      "note": "2024 SRD 5.2 Sentinel. Guardian: when a creature within 5 ft of you takes the Disengage action OR hits a target other than you, take a reaction to make an Opportunity Attack against that creature. Halt: on a hit with an Opportunity Attack, target's Speed becomes 0 for the rest of the current turn. v0 evaluator does not implement on-hit.target.speed; surfaces as tagged modifier only."
+      "note": "2024 SRD 5.2 Sentinel. Guardian: when a creature within 5 ft of you takes the Disengage action OR hits a target other than you, take a reaction to make an Opportunity Attack against that creature. Halt: on a hit with an Opportunity Attack, target's Speed becomes 0 for the rest of the current turn. The engine has no attack kind, so Halt is an off-by-default toggle to switch on for the Opportunity Attack; on-hit.target.speed is a display tag the DM applies."
     }
   },
   {

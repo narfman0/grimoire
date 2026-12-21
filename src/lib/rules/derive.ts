@@ -1687,6 +1687,44 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       }
     });
   }
+  // An attack made with "the weapon you're wielding" (Polearm Master's
+  // Pole Strike: the other end of your glaive) declares which weapons
+  // qualify in `attack.wieldedWeapon.anyOf` — `{ slug }` (the item's slug
+  // or its baseWeapon) or `{ properties: [...] }` (all present). The first
+  // equipped qualifying weapon lends that action its item attack / damage
+  // bonuses (Elven Scorn's +1).
+  for (const src of active) {
+    if (src.row.kind === 'item') continue;
+    const acts = Array.isArray(src.data.activities) ? (src.data.activities as Array<Record<string, unknown>>) : [];
+    for (const act of acts) {
+      const rule = (act?.attack as { wieldedWeapon?: { anyOf?: unknown } } | undefined)?.wieldedWeapon;
+      const anyOf = Array.isArray(rule?.anyOf) ? (rule!.anyOf as Array<Record<string, unknown>>) : [];
+      if (anyOf.length === 0 || typeof act.id !== 'string') continue;
+      const wielded = active.find((it) => {
+        if (it.row.kind !== 'item' || !it.inventorySlot?.equipped) return false;
+        if ((it.data.category as string | undefined) !== 'weapon') return false;
+        if (it.data.requiresAttunement === true && !it.inventorySlot.attuned) return false;
+        const props = Array.isArray(it.data.properties) ? (it.data.properties as string[]) : [];
+        return anyOf.some((q) =>
+          typeof q.slug === 'string'
+            ? q.slug === it.row.slug || q.slug === it.data.baseWeapon
+            : Array.isArray(q.properties) && (q.properties as string[]).every((p) => props.includes(p))
+        );
+      });
+      if (!wielded) continue;
+      const actionId = `${src.row.kind}/${src.row.slug}/${act.id}`;
+      for (const synth of itemBonusSynthesized) {
+        if (synth.source.row.slug !== wielded.row.slug) continue;
+        const preds = (synth.raw.appliesTo as { predicates: Array<Record<string, unknown>> }).predicates;
+        if (!preds.some((p) => 'weapon.slug' in p)) continue; // not a spell-focus bonus
+        allMods.push({
+          ...synth,
+          id: `${synth.id}/wielded/${actionId}`,
+          raw: { ...synth.raw, appliesTo: { activityType: 'attack', predicates: [{ 'action.id': actionId }] } }
+        });
+      }
+    }
+  }
   for (const synth of itemBonusSynthesized) allMods.push(synth);
 
   // Form-scoped modifiers (`appliesToForm: true`) are pulled OUT of the
@@ -5682,6 +5720,7 @@ function buildActionContext(
   const isSpell = action.sourceContent.kind === 'spell';
   return {
     activityType: action.type,
+    action: { id: action.id },
     attack: {
       range: action.attackRange,
       ability: action.attackAbility,

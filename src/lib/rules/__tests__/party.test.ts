@@ -641,10 +641,13 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
   it('weapon attacks & cantrips', () => {
     const rows = weaponAttackRows(d, lookup);
     expect(rows.map((r) => [r.name, r.hit, r.damage, r.notes])).toEqual([
-      // PDF "Bonus Action Attack" +8 / 1d4+4 Bludgeoning
-      ['Pole Strike (Bonus-Action Butt-End)', '+9', '1d4+5 Bludgeoning', ''],
-      // PDF +4: grimoire falls back to INT for a character with no
-      // spellcasting ability (INT +1 + PB 4).
+      // PDF "Bonus Action Attack" +8 / 1d4+4 Bludgeoning. 2024 Pole Strike
+      // uses the wielded weapon's ability (STR) and its magic bonus
+      // (Elven Scorn +1): +5 STR +4 PB +1, 1d4 +5 +1.
+      ['Pole Strike (Bonus-Action Butt-End)', '+10', '1d4+6 Bludgeoning', ''],
+      // PDF +4; grimoire falls back to INT for a character with no
+      // spellcasting ability (INT +1 + PB 4). Owner's decision: keep
+      // grimoire's calculated +5.
       ['Ray of Frost', '+5', '3d8 Cold', 'V/S'],
       // PDF +9 / 1d10+5 Slashing (+2d6 Piercing); Great Weapon Master's
       // +PB on a Heavy weapon replaces the PDF's "GWM Elven Scorn" −5/+10 row.
@@ -699,7 +702,7 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
       { formula: '1d6+6', type: 'radiant' }
     ]);
     expect(dmg('polearm-master')).toEqual([
-      { formula: '1d4+8', type: 'bludgeoning' },
+      { formula: '1d4+9', type: 'bludgeoning' }, // +5 STR, +1 Elven Scorn, +3 Rage
       { formula: '1d10', type: 'bludgeoning' },
       { formula: '1d6+6', type: 'radiant' }
     ]);
@@ -782,6 +785,8 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
     ]);
     expect(d.toggles.map((t) => [t.id, t.currentlyEnabled])).toEqual([
       ['gwm-heavy-weapon-mastery', true],
+      // Sentinel's Halt only rides an Opportunity Attack: off by default.
+      ['sentinel-halt', false],
       ['reckless-attack-toggle', false],
       ['brutal-strike', false]
     ]);
