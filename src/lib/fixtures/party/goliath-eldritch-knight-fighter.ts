@@ -480,6 +480,9 @@ export const CHARACTER: CharacterDocument = {
     }
   },
   heroicInspiration: false,
+  // His D&D Beyond export is all PHB-2024 rules on a 2014-shape custom
+  // background, so the background alone would read as 2014.
+  rulesEdition: '2024',
   advancement: {
     mode: 'milestone'
   },

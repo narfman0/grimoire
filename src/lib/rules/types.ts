@@ -202,6 +202,10 @@ export interface CharacterDocument {
   advancement?: { mode: 'milestone' | 'xp'; xp?: number };
   /** Heroic Inspiration (2024 rules) — a player toggle. */
   heroicInspiration?: boolean;
+  /** Rules edition the character plays by, when the background can't tell
+   *  (a 2014-shape "custom background" on a 2024 build). Absent: inferred
+   *  from the background (see rules/edition.ts). */
+  rulesEdition?: '2014' | '2024';
   /** Coin purse. */
   currency?: { cp?: number; sp?: number; ep?: number; gp?: number; pp?: number };
   details?: CharacterDetails;

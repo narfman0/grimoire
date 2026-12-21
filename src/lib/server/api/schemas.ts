@@ -314,6 +314,7 @@ export const CharacterDocument = z
       })
       .optional(),
     heroicInspiration: z.boolean().optional(),
+    rulesEdition: z.enum(['2014', '2024']).optional(),
     currency: z
       .object({
         cp: z.number().int().nonnegative().optional(),

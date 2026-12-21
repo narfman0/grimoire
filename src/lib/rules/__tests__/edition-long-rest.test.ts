@@ -14,11 +14,11 @@ const PACKS = loadAllPacks({ srdWins: true });
 const lookup: ContentLookup = (ref) => PACKS.get(`${ref.kind}/${ref.slug}`);
 
 describe('rules edition and Long Rest Hit Dice', () => {
-  it('party fixtures: only Ogila (Wildspacer v2) plays 2024', () => {
+  it('party fixtures: Ogila (Wildspacer v2) and Dratheous (recorded rulesEdition) play 2024', () => {
     const editions = Object.fromEntries(
       Object.values(PARTY).map((p) => [p.character.name.split(' ')[0], rulesEdition(p.character, lookup)])
     );
-    expect(editions).toEqual({ Vorm: '2014', "Ray'Quasar": '2014', Dratheous: '2014', Ogila: '2024' });
+    expect(editions).toEqual({ Vorm: '2014', "Ray'Quasar": '2014', Dratheous: '2024', Ogila: '2024' });
     expect(derive(PARTY['orc-zealot-barbarian'].character, lookup).rulesEdition).toBe('2024');
   });
 
@@ -27,6 +27,14 @@ describe('rules edition and Long Rest Hit Dice', () => {
     expect(rulesEdition({ ...ogila, background: { kind: 'background', slug: 'charlatan' } }, lookup)).toBe('2024');
     expect(rulesEdition({ ...ogila, background: undefined }, lookup)).toBe('2014');
     expect(rulesEdition({ ...ogila, background: { kind: 'background', slug: 'custom-background' } }, lookup)).toBe('2014');
+  });
+
+  it('a recorded rulesEdition overrides the background', () => {
+    // D&D Beyond's custom background is 2014-shaped even on an all-2024 build.
+    const ogila = PARTY['orc-zealot-barbarian'].character;
+    const custom = { ...ogila, background: { kind: 'background' as const, slug: 'custom-background' } };
+    expect(rulesEdition({ ...custom, rulesEdition: '2024' }, lookup)).toBe('2024');
+    expect(rulesEdition({ ...ogila, rulesEdition: '2014' }, lookup)).toBe('2014');
   });
 
   it('2024 gets every Hit Die back; 2014 half, at least one', () => {
