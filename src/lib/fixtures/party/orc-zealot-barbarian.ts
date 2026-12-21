@@ -11,8 +11,9 @@
 // is not listed in `feats`.
 //
 // HP: average per level 12 + 11 × 7 = 89, + CON 2 × 12 = 113, + Tough 24 = 137.
-// AC: Unarmored Defense 10 + DEX 4 + CON 2 = 16, + Shield 2, + Lunar Dragon
-// Raiment 1 = 19.
+// AC: Unarmored Defense 10 + DEX 4 + CON 2 = 16, + Lunar Dragon Raiment 1
+// = 17. The PDF's 19 counts a Shield; owner's decision: she doesn't use it
+// (it stays in her pack, unequipped).
 // Carried weight: 158 lb. ("GWM Elven Scorn" was a weightless D&D Beyond
 // custom row and is dropped; "GWM Maul" weighs 10 lb. and stays as a custom
 // slot for the weight.)
@@ -58,7 +59,8 @@ export const CHARACTER: CharacterDocument = {
     { contentKind: 'item', contentSlug: 'bag-of-holding', version: 1, equipped: false, attuned: false },
     { contentKind: 'item', contentSlug: 'lunar-dragon-raiment', version: 1, equipped: true, attuned: true },
     { contentKind: 'item', contentSlug: 'elven-scorn', version: 1, equipped: true, attuned: true },
-    { contentKind: 'item', contentSlug: 'shield', version: 1, equipped: true, attuned: false },
+    // Owner: Ogila doesn't use the shield (two-handed halberd); carried.
+    { contentKind: 'item', contentSlug: 'shield', version: 1, equipped: false, attuned: false },
     { contentKind: 'item', contentSlug: 'javelin', version: 1, equipped: true, attuned: false, quantity: 4 },
     { contentKind: 'item', contentSlug: 'spear', version: 1, equipped: false, attuned: false },
     { contentKind: 'item', contentSlug: 'halberd', version: 1, equipped: false, attuned: false },

@@ -615,9 +615,12 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
   it('combat block: initiative, AC, PB, speed, HP, hit dice, senses, defenses', () => {
     expect(d.stats.initiative).toBe(4); // PDF +4
     expect(d.stats.initiativeAdvantage).toBe(true); // Feral Instinct
-    expect(d.stats.ac).toBe(19); // Unarmored Defense 16 + Shield 2 + Lunar Dragon Raiment 1 (PDF 19)
+    // Unarmored Defense 16 + Lunar Dragon Raiment 1. PDF 19 adds a Shield;
+    // owner: no shield (it stays in her inventory, unequipped).
+    expect(d.stats.ac).toBe(17);
+    expect(ogila.CHARACTER.inventory.find((s) => s.contentSlug === 'shield')).toMatchObject({ equipped: false });
     const noRaiment = ogila.CHARACTER.inventory.filter((s) => s.contentSlug !== 'lunar-dragon-raiment');
-    expect(derive({ ...ogila.CHARACTER, inventory: noRaiment }, lookup).stats.ac).toBe(18);
+    expect(derive({ ...ogila.CHARACTER, inventory: noRaiment }, lookup).stats.ac).toBe(16);
     expect(d.stats.proficiencyBonus).toBe(4);
     expect(d.stats.speeds.walk).toBe(40); // Fast Movement
     expect(d.stats.hp.max).toBe(137); // 12 + 11 × 7 + 12 × 2 + Tough 24 (PDF 137)
