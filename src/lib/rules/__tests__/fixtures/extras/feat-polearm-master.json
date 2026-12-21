@@ -4,7 +4,6 @@
   "version": 1,
   "name": "Polearm Master",
   "data": {
-    "description": "You can keep your enemies at bay with reach weapons.",
     "modifiers": [
       {
         "kind": "action-modifier",
@@ -13,8 +12,12 @@
         "appliesTo": {
           "activityType": "attack",
           "predicates": [
-            { "attack.range": "melee" },
-            { "weapon.property": "reach" }
+            {
+              "attack.range": "melee"
+            },
+            {
+              "weapon.property": "reach"
+            }
           ]
         },
         "effects": [
@@ -31,8 +34,12 @@
         "kind": "trigger",
         "id": "polearm-master-reaction",
         "name": "Polearm Master — opportunity attack on entry",
-        "on": ["creature.enters.reach"],
-        "grants": { "type": "opportunity-attack" }
+        "on": [
+          "creature.enters.reach"
+        ],
+        "grants": {
+          "type": "opportunity-attack"
+        }
       }
     ],
     "category": "General"

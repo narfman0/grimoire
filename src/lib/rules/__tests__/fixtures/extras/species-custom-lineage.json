@@ -4,7 +4,6 @@
   "version": 2,
   "name": "Custom Lineage",
   "data": {
-    "description": "Fully customizable lineage — a feat, one +2 ASI, and a variable trait: darkvision 60 ft or one skill proficiency.",
     "speed": 30,
     "choices": {
       "asi": {
