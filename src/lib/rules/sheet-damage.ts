@@ -15,7 +15,7 @@
 
 import { applyDamageDelta } from './hp';
 import { computeIncomingDamage, type DamageResolutionStats } from './incoming-damage';
-import { applyAutoCancelOnStateChange } from './activations';
+import { applyAutoCancelOnStateChange, effectiveConditions } from './activations';
 import type { AvailableActivation, CharacterDocument, EquippedInventory } from './types';
 
 /** Trigger fields read here — structural so serialized Derived rows fit. */
@@ -111,7 +111,8 @@ export function planSheetDamage(
   d: Pick<CharacterDocument, 'currentHp' | 'tempHp' | 'conditions'>,
   rawAmount: number,
   damageType: string | null,
-  ctx: Pick<SheetDamageContext, 'stats' | 'triggers' | 'resources'>
+  ctx: Pick<SheetDamageContext, 'stats' | 'triggers' | 'resources'> &
+    Partial<Pick<SheetDamageContext, 'availableActivations'>>
 ): SheetDamagePlan {
   const raw = Math.max(0, Math.floor(rawAmount));
   const amount = computeIncomingDamage(raw, damageType ?? undefined, {}, ctx.stats);
@@ -122,7 +123,9 @@ export function planSheetDamage(
   const savers: ZeroHpSaver[] = [];
   const manual: string[] = [];
   if (dropsToZero) {
-    const conditions = new Set(d.conditions ?? []);
+    // Hand-set conditions plus active activations' (Rage started from the
+    // activation never writes `rage` into the document).
+    const conditions = effectiveConditions(d.conditions, ctx.availableActivations);
     for (const t of ctx.triggers) {
       if (!t.on.includes('damage.reduce-to-zero')) continue;
       if (!scopeHolds(t.scope, conditions)) continue;

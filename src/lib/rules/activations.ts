@@ -347,6 +347,20 @@ export function applyAutoCancelOnStateChange(
   return result;
 }
 
+/** The conditions a character is under: the document's hand-set
+ *  `conditions` plus the condition of every active activation (the Rage
+ *  activation puts `rage` only into derive()'s resolved conditions, never
+ *  into the document). `active` comes from derive(), so rest-pick
+ *  activations count while a variant is recorded. */
+export function effectiveConditions(
+  conditions: readonly string[] | undefined,
+  available: ReadonlyArray<Pick<AvailableActivation, 'active' | 'condition'>> | undefined
+): Set<string> {
+  const out = new Set(conditions ?? []);
+  for (const a of available ?? []) if (a.active && a.condition) out.add(a.condition);
+  return out;
+}
+
 /** Human label for an `autoCancelOn` entry: condition slugs as-is,
  *  `{wearing: 'armor.heavy'}` as "wearing heavy armor". */
 export function autoCancelLabel(entry: AutoCancelEntry): string {

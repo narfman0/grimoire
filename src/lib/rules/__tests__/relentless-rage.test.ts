@@ -64,3 +64,30 @@ describe('Relentless Rage (SRD 5.2)', () => {
     expect(calm.savers.find((s) => s.triggerId === 'relentless-rage-save')).toBeUndefined();
   });
 });
+
+describe('Relentless Rage — rage started from the Rage activation', () => {
+  // Ogila rages with the activation, which never writes `rage` into
+  // doc.conditions (only derive()'s resolved conditions). The sheet's
+  // saver plan used to read doc.conditions alone, so it never offered
+  // Relentless Rage.
+  function planFor(c: CharacterDocument) {
+    const d = derive(c, lookup);
+    return planSheetDamage({ ...c, currentHp: 5, tempHp: 0 }, 50, null, {
+      stats: d.stats,
+      triggers: d.triggers,
+      resources: d.resources,
+      availableActivations: d.availableActivations
+    });
+  }
+
+  it('is offered while the Rage activation is on and the condition list is empty', () => {
+    const c = barbarian(11);
+    c.conditions = [];
+    c.activations = { rage: { active: true, usesRemaining: 3 } };
+    expect(derive(c, lookup).availableActivations.find((a) => a.id === 'rage')?.active).toBe(true);
+    expect(planFor(c).savers.find((s) => s.triggerId === 'relentless-rage-save')).toMatchObject({ setHpTo: 22 });
+
+    c.activations = { rage: { active: false, usesRemaining: 3 } };
+    expect(planFor(c).savers.find((s) => s.triggerId === 'relentless-rage-save')).toBeUndefined();
+  });
+});
