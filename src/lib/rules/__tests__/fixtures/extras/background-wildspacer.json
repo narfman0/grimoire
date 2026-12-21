@@ -1,0 +1,51 @@
+{
+  "kind": "background",
+  "slug": "wildspacer",
+  "version": 2,
+  "name": "Wildspacer",
+  "data": {
+    "note": "Converted to 2024 shape by narfman0. Vehicles (space) proficiency carries over from v1.",
+    "abilityChoices": [
+      "str",
+      "dex",
+      "con"
+    ],
+    "skillProficiencies": [
+      "athletics",
+      "survival"
+    ],
+    "toolProficiencies": [
+      "navigators-tools",
+      "vehicles-space"
+    ],
+    "originFeat": "tough",
+    "languages": 0,
+    "equipment": [],
+    "modifiers": [
+      {
+        "target": "proficiency.skill.athletics",
+        "mode": "OVERRIDE",
+        "value": true,
+        "kind": "stat-modifier"
+      },
+      {
+        "target": "proficiency.skill.survival",
+        "mode": "OVERRIDE",
+        "value": true,
+        "kind": "stat-modifier"
+      },
+      {
+        "target": "proficiency.tool.navigators-tools",
+        "mode": "OVERRIDE",
+        "value": true,
+        "kind": "stat-modifier"
+      },
+      {
+        "target": "proficiency.tool.vehicles-space",
+        "mode": "OVERRIDE",
+        "value": true,
+        "kind": "stat-modifier"
+      }
+    ]
+  }
+}

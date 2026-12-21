@@ -105,9 +105,12 @@ describe('Half-Orc Zealot Barbarian L3', () => {
     const ids = greatsword!.appliedModifiers.map((m) => m.modifierId);
     expect(ids).toContain('rage-melee-damage');
     expect(ids).toContain('divine-fury-bonus');
-    // Damage bonus accumulated: prof bonus (2, rage) + 1 (divine fury) = +3 over base +3 STR = +6
-    // formula: 2d6+3 base, then +2 rage = 2d6+5, then +1 divine fury = 2d6+6
-    expect(greatsword!.damageRolls?.[0].formula).toBe('2d6+6');
+    // 2d6 + 3 STR + 2 Rage on the greatsword row; Divine Fury is its own
+    // row of the picked type: 1d6 + half barbarian level (1).
+    expect(greatsword!.damageRolls).toEqual([
+      { formula: '2d6+5', type: 'slashing' },
+      { formula: '1d6+1', type: 'radiant' }
+    ]);
   });
 
   it('declares the Relentless Endurance trigger', () => {
@@ -178,24 +181,16 @@ describe('Zealot Barbarian — Divine Fury + Warrior of the Gods feature authori
     expect(slashing).toBeDefined();
   });
 
-  it('warrior-of-the-gods feature row carries the no-material-component-on-revive flag modifier', () => {
+  it('warrior-of-the-gods is the 2024 d12 healing pool: 4 dice at L3, bonus action, long rest', () => {
     const lookup = zealot.makeLookup(PACKS);
-    // Verify the feature row itself is present and has the expected flag modifier.
-    const featureRow = lookup({ kind: 'feature', slug: 'warrior-of-the-gods' });
-    expect(featureRow).toBeDefined();
-    const mods = (featureRow!.data.modifiers as Array<Record<string, unknown>> | undefined) ?? [];
-    const flagMod = mods.find(
-      (m) => m.kind === 'stat-modifier' && m.target === 'flag.no-material-component-on-revive'
-    );
-    expect(flagMod).toBeDefined();
-    expect(flagMod!.value).toBe(true);
-    expect(flagMod!.mode).toBe('OVERRIDE');
-
-    // Also verify derive() does not error when warrior-of-the-gods is active
-    // (the flag modifier does not produce validation warnings).
     const d = derive(zealot.CHARACTER, lookup);
-    const errors = d.validations.filter((v) => v.severity === 'error');
-    expect(errors).toHaveLength(0);
+    expect(d.resources.find((r) => r.id === 'feature/warrior-of-the-gods/warrior-of-the-gods')).toMatchObject({
+      max: 4,
+      per: 'long-rest'
+    });
+    const heal = d.actions.find((a) => a.id === 'feature/warrior-of-the-gods/warrior-of-the-gods');
+    expect(heal).toMatchObject({ cost: 'bonus', damageRolls: [{ formula: '1d12', type: 'healing' }] });
+    expect(d.validations.filter((v) => v.severity === 'error')).toHaveLength(0);
   });
 });
 

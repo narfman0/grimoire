@@ -47,5 +47,9 @@ export const CHARACTER: CharacterDocument = {
     'savage-attacks-extra-die': true,
     'divine-fury-bonus': true,
     'reckless-attack-toggle': false
+  },
+  // 2024 Divine Fury: the player names Radiant or Necrotic.
+  featureChoices: {
+    'divine-fury': { modifierFromChoice: { option: 'radiant' } }
   }
 };

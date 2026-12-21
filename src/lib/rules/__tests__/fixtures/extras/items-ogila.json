@@ -1,0 +1,47 @@
+[
+  {
+    "kind": "item",
+    "slug": "grappling-hook",
+    "version": 1,
+    "name": "Grappling Hook",
+    "data": {
+      "itemType": "adventuring gear",
+      "rarity": "common",
+      "requiresAttunement": false,
+      "weight": 4,
+      "value": 200,
+      "weapon": false,
+      "armor": false,
+      "wondrous": false,
+      "properties": [],
+      "modifiers": [],
+      "tier_override": "OUT-FLUFF"
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "clothes-travelers",
+    "version": 1,
+    "name": "Clothes, Traveler's",
+    "data": {
+      "category": "adventuring-gear",
+      "weight": 4,
+      "cost": {
+        "gp": 2
+      }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "pouch",
+    "version": 1,
+    "name": "Pouch",
+    "data": {
+      "category": "adventuring-gear",
+      "weight": 1,
+      "cost": {
+        "sp": 5
+      }
+    }
+  }
+]

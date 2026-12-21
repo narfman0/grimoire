@@ -8,19 +8,94 @@
       "ownerKind": "subclass",
       "ownerSlug": "path-of-the-zealot",
       "minLevel": 3,
-      "modifiers": [
-        {
-          "kind": "action-modifier",
-          "id": "divine-fury-bonus",
-          "name": "Divine Fury (first hit/turn while raging)",
-          "appliesWhen": { "condition": "rage" },
-          "appliesTo": {
-            "activityType": "attack",
-            "predicates": [{ "attack.range": "melee" }]
-          },
-          "effects": [{ "target": "damage.bonus", "mode": "ADD", "value": 1 }]
+      "modifiers": [],
+      "choices": {
+        "modifierFromChoice": {
+          "key": "divineFuryDamageType",
+          "description": "Damage type for Divine Fury. The rule lets you choose each time; record the one you use and switch it when you change.",
+          "options": [
+            {
+              "id": "radiant",
+              "name": "Radiant",
+              "modifiers": [
+                {
+                  "kind": "action-modifier",
+                  "id": "divine-fury-bonus",
+                  "name": "Divine Fury (first hit each turn while raging)",
+                  "appliesWhen": {
+                    "condition": "rage"
+                  },
+                  "appliesTo": {
+                    "activityType": "attack",
+                    "predicates": [
+                      {
+                        "attack.classification": "weapon"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "target": "damage.dice",
+                      "value": "1d6",
+                      "damageType": "radiant"
+                    },
+                    {
+                      "target": "damage.bonus",
+                      "mode": "ADD",
+                      "value": "floor(barbarianLevel/2)",
+                      "damageType": "radiant"
+                    }
+                  ],
+                  "limit": {
+                    "per": "turn",
+                    "uses": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "necrotic",
+              "name": "Necrotic",
+              "modifiers": [
+                {
+                  "kind": "action-modifier",
+                  "id": "divine-fury-bonus",
+                  "name": "Divine Fury (first hit each turn while raging)",
+                  "appliesWhen": {
+                    "condition": "rage"
+                  },
+                  "appliesTo": {
+                    "activityType": "attack",
+                    "predicates": [
+                      {
+                        "attack.classification": "weapon"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "target": "damage.dice",
+                      "value": "1d6",
+                      "damageType": "necrotic"
+                    },
+                    {
+                      "target": "damage.bonus",
+                      "mode": "ADD",
+                      "value": "floor(barbarianLevel/2)",
+                      "damageType": "necrotic"
+                    }
+                  ],
+                  "limit": {
+                    "per": "turn",
+                    "uses": 1
+                  }
+                }
+              ]
+            }
+          ]
         }
-      ]
+      },
+      "note": "2024: while raging, the first creature you hit on each of your turns with a weapon or an Unarmed Strike takes 1d6 + half your Barbarian level (round down) extra Necrotic or Radiant damage. Rides on every weapon attack while the rage condition is on, as its own damage row of the picked type; the once-per-turn limit is the player's to track."
     }
   },
   {
@@ -32,9 +107,129 @@
       "ownerKind": "subclass",
       "ownerSlug": "path-of-the-zealot",
       "minLevel": 3,
-      "modifiers": [
-        { "kind": "stat-modifier", "target": "flag.no-material-component-on-revive", "mode": "OVERRIDE", "value": true }
-      ]
+      "modifiers": [],
+      "triggers": [],
+      "activities": [
+        {
+          "id": "warrior-of-the-gods",
+          "name": "Warrior of the Gods",
+          "type": "heal",
+          "cost": "bonus",
+          "damage": {
+            "parts": [
+              {
+                "dice": "1d12",
+                "type": "healing"
+              }
+            ]
+          },
+          "uses": {
+            "max": {
+              "perClass": "barbarian",
+              "table": [
+                0,
+                0,
+                4,
+                4,
+                4,
+                5,
+                5,
+                5,
+                5,
+                5,
+                5,
+                6,
+                6,
+                6,
+                6,
+                6,
+                7,
+                7,
+                7,
+                7
+              ]
+            },
+            "per": "long-rest"
+          }
+        }
+      ],
+      "note": "The pool is the activity's uses: one use is one d12 (the action shows 1d12 healing; spend several uses for more dice)."
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "fanatical-focus",
+    "version": 1,
+    "name": "Fanatical Focus",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "path-of-the-zealot",
+      "minLevel": 6,
+      "modifiers": [],
+      "triggers": [
+        {
+          "kind": "trigger",
+          "id": "fanatical-focus",
+          "name": "Fanatical Focus",
+          "on": [
+            "save.fail"
+          ],
+          "cost": "free",
+          "scope": {
+            "predicates": [
+              {
+                "self": true
+              },
+              {
+                "condition": "rage"
+              }
+            ]
+          },
+          "grants": {
+            "type": "force-reroll",
+            "bonus": "rageDamage"
+          },
+          "limit": {
+            "per": "activation:rage",
+            "uses": 1
+          }
+        }
+      ],
+      "activities": [],
+      "note": "Once per active Rage: reroll a failed save adding your Rage Damage bonus. The pool resets each time Rage is switched on (per 'activation:rage')."
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "zealous-presence",
+    "version": 1,
+    "name": "Zealous Presence",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "path-of-the-zealot",
+      "minLevel": 10,
+      "modifiers": [],
+      "triggers": [],
+      "activities": [
+        {
+          "id": "zealous-presence",
+          "name": "Zealous Presence",
+          "type": "utility",
+          "cost": "bonus",
+          "uses": {
+            "max": 1,
+            "per": "long-rest"
+          },
+          "alternativeCosts": [
+            {
+              "kind": "activation-uses",
+              "activation": "rage",
+              "amount": 1
+            }
+          ]
+        }
+      ],
+      "note": "Ally-broadcast advantage is the DM's to apply. 1 / Long Rest; alternativeCosts records the 2024 refresh by expending one Rage use."
     }
   }
 ]

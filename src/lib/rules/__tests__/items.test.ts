@@ -331,8 +331,8 @@ describe('Lunar Dragon Raiment (Spelljammer) — Ray of Frost at will + resistan
   });
 });
 
-describe('Elven Scorn (Spelljammer) — two damage rolls (1d10 + 2d6 piercing)', () => {
-  it('attack action has both 1d10 and 2d6 piercing damage rolls', () => {
+describe('Elven Scorn (Spelljammer) — +1 halberd, 1d10 slashing + 2d6 piercing', () => {
+  it('attack action has the 1d10 slashing halberd roll and the extra 2d6 piercing', () => {
     const character = withInventory([
       { contentKind: 'item', contentSlug: 'elven-scorn', version: 1, equipped: true, attuned: true }
     ]);
@@ -340,16 +340,9 @@ describe('Elven Scorn (Spelljammer) — two damage rolls (1d10 + 2d6 piercing)',
 
     const attack = d.actions.find((a) => a.sourceContent.slug === 'elven-scorn');
     expect(attack).toBeDefined();
-    expect(attack!.damageRolls).toBeDefined();
-    expect(attack!.damageRolls!.length).toBeGreaterThanOrEqual(2);
-
-    const allPiercing = attack!.damageRolls!.filter((r) => r.type === 'piercing');
-    expect(allPiercing.length).toBeGreaterThanOrEqual(2);
-
-    const hasPike = allPiercing.some((r) => r.formula.includes('1d10'));
-    const hasBonus = allPiercing.some((r) => r.formula.includes('2d6'));
-    expect(hasPike).toBe(true);
-    expect(hasBonus).toBe(true);
+    expect(attack!.damageRolls!.map((r) => r.type)).toEqual(['slashing', 'piercing']);
+    expect(attack!.damageRolls![0].formula.startsWith('1d10')).toBe(true);
+    expect(attack!.damageRolls![1].formula).toBe('2d6');
   });
 
   it('adds the ability modifier and +1 only to the primary row, never to the extra 2d6', () => {
@@ -362,7 +355,7 @@ describe('Elven Scorn (Spelljammer) — two damage rolls (1d10 + 2d6 piercing)',
     const attack = d.actions.find((a) => a.sourceContent.slug === 'elven-scorn')!;
     const strMod = d.stats.abilities.str.mod;
     const expectedPrimary = `1d10${strMod + 1 >= 0 ? '+' : ''}${strMod + 1}`;
-    expect(attack.damageRolls![0]).toEqual({ formula: expectedPrimary, type: 'piercing' });
+    expect(attack.damageRolls![0]).toEqual({ formula: expectedPrimary, type: 'slashing' });
     expect(attack.damageRolls![1]).toEqual({ formula: '2d6', type: 'piercing' });
   });
 });
