@@ -77,4 +77,7 @@ function primeSheetReads(doc: CharacterDocument, derived: Derived, lookup: Conte
   }
   for (const slug of COMMON_CONDITIONS) lookup({ kind: 'condition', slug });
   for (const c of doc.classes ?? []) lookup({ kind: 'class', slug: c.slug });
+  // The inventory's item-choice controls look up every slot by its own
+  // kind — 'custom' slots included, which ship as known-empty groups.
+  for (const s of doc.inventory ?? []) lookup({ kind: s.contentKind, slug: s.contentSlug });
 }
