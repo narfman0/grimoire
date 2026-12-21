@@ -101,6 +101,21 @@ dropped from rows whose description the page doesn't render. When an edit
 needs a group it wasn't shipped, the page fetches it from
 `GET /api/characters/{id}/content` (same scope as the page) and re-derives.
 
+Picker option lists (feats, items, spells, subclasses, backgrounds) work
+the same way. Page data carries only the entries the sheet names (with
+their description prose, for hovers) — for editors and read-only viewers
+alike. A picker fetches its kind's whole list from
+`GET /api/characters/{id}/options?kind=…` the first time it opens (editors
+only; no prose), and pending-choice prompts already on screen (no
+background, a missing subclass, weapon masteries) fetch theirs when they
+show. When an edit brings a slug onto the sheet, the page fetches that
+entry with its prose (`?kind=…&slugs=…`, any viewer). Lists are held for
+the sheet's life, keyed by character, campaign and the server's content
+generation (`contentGeneration` in page data), which homebrew imports and
+pack changes bump. Option rows are built in
+`src/lib/server/content/picker-options.ts`; the client store is
+`src/lib/client/picker-options.ts`.
+
 Slug rename: `PATCH /api/packs/<old>` with `{ "newSlug": "<new>" }`
 performs a transactional rename — both `packs.slug` and every
 `content.pack_slug = '<old>'` row are updated atomically (FKs deferred
