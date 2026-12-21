@@ -274,3 +274,39 @@ describe('stabilizeTarget grant', () => {
     expect(res.manual).toHaveLength(1);
   });
 });
+
+describe('per-activity uses pool', () => {
+  // Adrenaline Rush: `uses` + `grants: { tempHp }`, no spendsResource.
+  // The Use button granted temp HP but never spent a use — only
+  // spendsResource was debited. The activity's own pool (a resource whose
+  // id is the action id) is debited now, and gates the button.
+  const id = 'feature/adrenaline-rush/adrenaline-rush-dash';
+  const action = { id, grants: { tempHp: 4 } };
+
+  it('debits one use of the action’s own pool along with the grant', () => {
+    const d = doc({ resourcesSpent: { [id]: 1 } });
+    const res = applyActionUse(d, action, {
+      resources: [{ id, name: 'Adrenaline Rush', max: 4, used: 1 }],
+      spellSlots: noSlots
+    });
+    expect(d.resourcesSpent?.[id]).toBe(2);
+    expect(d.tempHp).toBe(4);
+    expect(res.applied).toEqual(['spent 1 Adrenaline Rush', '+4 temp HP']);
+  });
+
+  it('is out of budget when the own pool is spent; no pool means no gate', () => {
+    expect(hasResourceBudget(action, [{ id, max: 4, used: 4 }])).toBe(false);
+    expect(hasResourceBudget(action, [{ id, max: 4, used: 3 }])).toBe(true);
+    expect(hasResourceBudget(action, [])).toBe(true);
+  });
+
+  it('prefers spendsResource over the own pool', () => {
+    const pool = { id: 'class-resource/ki', max: 5, used: 0 };
+    const d = doc();
+    applyActionUse(d, { ...action, spendsResource: pool.id }, {
+      resources: [pool, { id, max: 4, used: 0 }],
+      spellSlots: noSlots
+    });
+    expect(d.resourcesSpent).toEqual({ [pool.id]: 1 });
+  });
+});

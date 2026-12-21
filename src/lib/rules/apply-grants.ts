@@ -1,5 +1,6 @@
 // Runtime application of an Action's side effects onto a CharacterDocument
-// draft: the spendsResource debit (honoring resourceCost) plus the
+// draft: the spendsResource debit (honoring resourceCost) — or, without
+// one, a use of the action's own per-activity `uses` pool — plus the
 // `Action.grants` payload (temp HP, condition removal, spell-slot
 // restoration). Pure: mutates only the passed draft — the sheet's
 // patchDocument updater owns persistence, so a single call site produces a
@@ -24,6 +25,10 @@ import type { ActionGrants, CharacterDocument } from './types';
 /** The Action fields this module reads — kept structural so serialized
  *  action shapes (the sheet's SerializedDerived rows) qualify too. */
 export interface UsableActionBits {
+  /** The action id. An activity with its own `uses` and no
+   *  `spendsResource` (Adrenaline Rush) debits the resource derive()
+   *  emits under this same id. */
+  id?: string;
   spendsResource?: string;
   resourceCost?: number;
   grants?: ActionGrants;
@@ -45,19 +50,38 @@ export interface ApplyActionUseContext {
   spellSlots: Record<number, { max: number; used: number }>;
 }
 
-/** True when the action's spendsResource pool (if any) still holds at
- *  least `resourceCost` uses. Actions without spendsResource always fit;
- *  an action pointing at an unknown pool doesn't (can't debit what isn't
- *  there). */
+/** The pool one use of `action` debits and how much: its spendsResource
+ *  pool (resourceCost units, default 1), else its own per-activity `uses`
+ *  pool (the resource whose id is the action id), one use. `pool` is
+ *  undefined when a named spendsResource pool doesn't exist; null when the
+ *  action draws on no pool at all. */
+function debitTarget(
+  action: UsableActionBits,
+  resources: ResourcePoolView[]
+): { pool: ResourcePoolView | undefined; cost: number } | null {
+  if (action.spendsResource) {
+    return {
+      pool: resources.find((r) => r.id === action.spendsResource),
+      cost: Math.max(1, Math.floor(action.resourceCost ?? 1))
+    };
+  }
+  const own = action.id ? resources.find((r) => r.id === action.id) : undefined;
+  return own ? { pool: own, cost: 1 } : null;
+}
+
+/** True when the pool one use of `action` debits still holds enough: the
+ *  spendsResource pool (at least `resourceCost` uses) or the action's own
+ *  per-activity `uses` pool. Actions drawing on neither always fit; an
+ *  action pointing at an unknown spendsResource pool doesn't (can't debit
+ *  what isn't there). */
 export function hasResourceBudget(
   action: UsableActionBits,
   resources: ResourcePoolView[]
 ): boolean {
-  if (!action.spendsResource) return true;
-  const pool = resources.find((r) => r.id === action.spendsResource);
-  if (!pool) return false;
-  const cost = Math.max(1, Math.floor(action.resourceCost ?? 1));
-  return pool.max - pool.used >= cost;
+  const t = debitTarget(action, resources);
+  if (!t) return true;
+  if (!t.pool) return false;
+  return t.pool.max - t.pool.used >= t.cost;
 }
 
 export interface ApplyActionUseResult {
@@ -81,18 +105,17 @@ export function applyActionUse(
   const applied: string[] = [];
   const manual: string[] = [];
 
-  // ---- spendsResource debit (resourceCost, default 1) ----
-  if (action.spendsResource) {
-    const pool = ctx.resources.find((r) => r.id === action.spendsResource);
-    if (pool) {
-      const cost = Math.max(1, Math.floor(action.resourceCost ?? 1));
-      d.resourcesSpent ??= {};
-      const current = Math.max(0, d.resourcesSpent[pool.id] ?? 0);
-      const next = Math.min(pool.max, current + cost);
-      if (next !== current) {
-        d.resourcesSpent[pool.id] = next;
-        applied.push(`spent ${next - current} ${pool.name ?? pool.id}`);
-      }
+  // ---- pool debit: spendsResource (resourceCost, default 1), else the
+  // action's own per-activity uses pool ----
+  const target = debitTarget(action, ctx.resources);
+  if (target?.pool) {
+    const { pool, cost } = target;
+    d.resourcesSpent ??= {};
+    const current = Math.max(0, d.resourcesSpent[pool.id] ?? 0);
+    const next = Math.min(pool.max, current + cost);
+    if (next !== current) {
+      d.resourcesSpent[pool.id] = next;
+      applied.push(`spent ${next - current} ${pool.name ?? pool.id}`);
     }
   }
 
