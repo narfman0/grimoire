@@ -339,10 +339,12 @@
   // ---- Content grants (DM only) ----
   let grants = data.grants;
   let grantModalOpen = false;
-  $: grantedPackCount = grants.filter((g) => g.grantType === 'pack').length;
+  // Only packs the DM can share count (a legacy grant of SRD, always
+  // visible anyway, isn't one of them).
+  $: grantedPackCount = data.availablePacks.filter((p) => isPackGranted(p.slug, grants)).length;
 
-  function isPackGranted(slug: string): boolean {
-    return grants.some((g) => g.grantType === 'pack' && g.grantKey === slug);
+  function isPackGranted(slug: string, list = grants): boolean {
+    return list.some((g) => g.grantType === 'pack' && g.grantKey === slug);
   }
 
   async function togglePackGrant(slug: string) {
@@ -1088,8 +1090,13 @@
       <h2 class="text-sm font-semibold text-slate-200">Content grants</h2>
       <button class="text-slate-500 hover:text-slate-300" on:click={() => grantModalOpen = false}>✕</button>
     </div>
+    <p class="mb-3 text-xs text-slate-400">
+      Every player in this campaign can use the packs you check — on their sheets, in the
+      pickers, the party view and encounters — even packs you keep private. SRD content is
+      always available.
+    </p>
     {#if data.availablePacks.length === 0}
-      <p class="text-xs text-slate-500">No packs loaded.</p>
+      <p class="text-xs text-slate-500">You haven't imported any packs.</p>
     {:else}
       <ul class="space-y-2">
         {#each data.availablePacks as pack}

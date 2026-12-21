@@ -1,9 +1,10 @@
 ﻿import { describe, it, expect, beforeEach } from 'vitest';
-import { setupTestDb } from '$lib/server/__tests__/test-db';
+import { setupTestDb, schema } from '$lib/server/__tests__/test-db';
 import {
   seedUser,
   seedCampaign,
-  seedCharacter
+  seedCharacter,
+  seedContentGrant
 } from '$lib/server/__tests__/fixtures';
 import { makeLoadEvent, runLoad, expectHttpError } from '$lib/server/__tests__/test-event';
 import { load } from '../+page.server';
@@ -47,6 +48,57 @@ describe('/c/[code] +page.server load', () => {
     expect(data.role).toBe('dm');
     expect(data.user.id).toBe(dmId);
     expect(data.campaign?.code).toBe(code);
+  });
+
+  // Creation pickers show what a new character would resolve in this
+  // campaign: global rows, the viewer's own, and the DM's granted packs —
+  // never another user's private rows. Only the DM sees grantable packs,
+  // and only ones they imported rows into.
+  it('creation pickers and grantable packs follow the campaign content scope', async () => {
+    const dmId = await seedUser(db, { username: 'dm' });
+    const player = await seedUser(db, { username: 'player' });
+    const stranger = await seedUser(db, { username: 'stranger' });
+    const { campaignId, code } = await seedCampaign(db, { dmId, playerIds: [player] });
+    const pack = async (slug: string, ownerUserId: string | null) =>
+      db.insert(schema.packs).values({ slug, name: slug, version: '1', defaultSource: slug, ownerUserId });
+    const species = async (slug: string, ownerUserId: string | null, packSlug: string) =>
+      db.insert(schema.content).values({
+        id: crypto.randomUUID(),
+        kind: 'species',
+        slug,
+        version: 1,
+        source: packSlug,
+        ownerUserId,
+        packSlug,
+        name: slug,
+        data: '{}',
+        publishedAt: ownerUserId ? null : new Date()
+      });
+    await pack('srd', null);
+    await pack('dm-book', dmId);
+    await pack('dm-other', dmId);
+    await pack('stranger-book', stranger);
+    await species('human', null, 'srd');
+    await species('dm-elf', dmId, 'dm-book');
+    await species('dm-orc', dmId, 'dm-other');
+    await species('player-gnome', player, 'srd');
+    await species('stranger-dwarf', stranger, 'stranger-book');
+    await seedContentGrant(db, { campaignId, grantType: 'pack', grantKey: 'dm-book' });
+
+    const as = (id: string, username: string) =>
+      runLoad(load, loadEvent({
+        user: { id, username, isAdmin: false, email: null, emailVerified: false },
+        params: { code }
+      }));
+    const slugs = (o: Array<{ slug: string }>) => o.map((x) => x.slug).sort();
+
+    const p = await as(player, 'player');
+    expect(slugs(p.speciesOptions)).toEqual(['dm-elf', 'human', 'player-gnome']);
+    expect(p.availablePacks).toEqual([]);
+
+    const dm = await as(dmId, 'dm');
+    expect(slugs(dm.speciesOptions)).toEqual(['dm-elf', 'dm-orc', 'human']);
+    expect(slugs(dm.availablePacks)).toEqual(['dm-book', 'dm-other']);
   });
 
   it('redirects to /login when not signed in', async () => {

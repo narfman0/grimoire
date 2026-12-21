@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { setupTestDb } from '$lib/server/__tests__/test-db';
+import { setupTestDb, schema } from '$lib/server/__tests__/test-db';
 import { seedUser, seedCampaign, seedTestPack, seedContentGrant } from '$lib/server/__tests__/fixtures';
 import { makeEvent, expectHttpError } from '$lib/server/__tests__/test-event';
 import { GET, POST } from '../+server';
@@ -87,6 +87,36 @@ describe('POST /api/campaigns/[code]/grants', () => {
       POST(makeEvent({ user: asUser(dmId, 'dm'), params: { code: CODE }, body: { grantType: 'pack', grantKey: 'no-such-pack' } })),
       404
     );
+  });
+
+  it('refuses to grant another user’s pack the DM has no rows in (404, not revealed)', async () => {
+    const { dmId } = await fixture(db);
+    const other = await seedUser(db, { username: 'other' });
+    await db.insert(schema.packs).values({
+      slug: 'others-book',
+      name: 'Others Book',
+      version: '1',
+      defaultSource: 'others-book',
+      ownerUserId: other
+    });
+    await expectHttpError(
+      POST(makeEvent({ user: asUser(dmId, 'dm'), params: { code: CODE }, body: { grantType: 'pack', grantKey: 'others-book' } })),
+      404
+    );
+    // Once the DM has imported rows under that slug, it's theirs to share.
+    await db.insert(schema.content).values({
+      id: crypto.randomUUID(),
+      kind: 'feat',
+      slug: 'x',
+      version: 1,
+      source: 'others-book',
+      ownerUserId: dmId,
+      packSlug: 'others-book',
+      name: 'X',
+      data: '{}'
+    });
+    const res = await POST(makeEvent({ user: asUser(dmId, 'dm'), params: { code: CODE }, body: { grantType: 'pack', grantKey: 'others-book' } }));
+    expect(res.status).toBe(201);
   });
 
   it('creates a pack grant and returns 201', async () => {

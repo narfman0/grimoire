@@ -8,8 +8,9 @@
 // then delegates here for everything both pages share: the character list,
 // creation-form picker options, notes, content grants, and member rosters.
 
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
+import { campaignPackGrantScope, packGrantFilter } from '$lib/server/content/lookup';
 import { getCampaignPermissions, PERMISSIVE_DEFAULTS } from '$lib/server/auth/campaign-permissions';
 import { getSpectatorToken } from '$lib/server/spectator-token';
 
@@ -61,7 +62,12 @@ export async function buildCampaignPageData(
     .leftJoin(schema.users, eq(schema.users.id, schema.characters.ownerUserId))
     .where(eq(schema.campaignCharacters.campaignId, campaign.id));
 
-  // Pickers — same as before but auth-gated by membership above.
+  // Creation-form pickers: what a new character of this viewer's would
+  // resolve in this campaign (see buildContentLookup) — global rows, the
+  // viewer's own homebrew, authors they subscribe to, published rows of
+  // granted authors, and the packs the DM shares. Never other users'
+  // private rows.
+  const visible = await creationPickerFilter(user.id, campaign.id);
   const speciesRows = await db
     .select({
       slug: schema.content.slug,
@@ -70,7 +76,7 @@ export async function buildCampaignPageData(
       data: schema.content.data
     })
     .from(schema.content)
-    .where(eq(schema.content.kind, 'species'));
+    .where(and(eq(schema.content.kind, 'species'), visible));
 
   const classRows = await db
     .select({
@@ -80,7 +86,7 @@ export async function buildCampaignPageData(
       data: schema.content.data
     })
     .from(schema.content)
-    .where(eq(schema.content.kind, 'class'));
+    .where(and(eq(schema.content.kind, 'class'), visible));
 
   const backgroundRows = await db
     .select({
@@ -90,7 +96,7 @@ export async function buildCampaignPageData(
       data: schema.content.data
     })
     .from(schema.content)
-    .where(eq(schema.content.kind, 'background'));
+    .where(and(eq(schema.content.kind, 'background'), visible));
 
   const subclassRows = await db
     .select({
@@ -100,7 +106,7 @@ export async function buildCampaignPageData(
       data: schema.content.data
     })
     .from(schema.content)
-    .where(eq(schema.content.kind, 'subclass'));
+    .where(and(eq(schema.content.kind, 'subclass'), visible));
 
   const noteRows = await db
     .select()
@@ -113,11 +119,19 @@ export async function buildCampaignPageData(
     .from(schema.campaignContentGrants)
     .where(eq(schema.campaignContentGrants.campaignId, campaign.id));
 
-  // All real packs (exclude synthetic 'homebrew' pack).
-  const availablePackRows = await db
-    .select({ slug: schema.packs.slug, name: schema.packs.name })
-    .from(schema.packs)
-    .where(ne(schema.packs.slug, 'homebrew'));
+  // Packs the DM can share: the ones they imported rows into. A pack grant
+  // shares the DM's own rows of that pack (campaignPackGrantScope), so
+  // anyone else's pack — or the always-visible SRD — would share nothing.
+  // The synthetic 'homebrew' bucket stays out, as before.
+  const availablePackRows =
+    role === 'dm'
+      ? await db
+          .selectDistinct({ slug: schema.packs.slug, name: schema.packs.name })
+          .from(schema.packs)
+          .innerJoin(schema.content, eq(schema.content.packSlug, schema.packs.slug))
+          .where(and(ne(schema.packs.slug, 'homebrew'), eq(schema.content.ownerUserId, user.id)))
+          .orderBy(schema.packs.name)
+      : [];
 
   // All approved campaign members with usernames — feeds both the author grant
   // dropdown and the username resolution for existing grants.
@@ -321,3 +335,33 @@ export type CampaignPageData = CampaignPageCoreData & {
   pending: boolean;
   rejected: boolean;
 };
+
+/** Content visible to `userId`'s characters in `campaignId` — the picker
+ *  counterpart of buildContentLookup's scope. */
+async function creationPickerFilter(userId: string, campaignId: string): Promise<SQL> {
+  const subs = await db
+    .select({ authorUserId: schema.homebrewSubscriptions.authorUserId })
+    .from(schema.homebrewSubscriptions)
+    .where(eq(schema.homebrewSubscriptions.userId, userId));
+  const authorGrants = await db
+    .select({ grantKey: schema.campaignContentGrants.grantKey })
+    .from(schema.campaignContentGrants)
+    .where(
+      and(
+        eq(schema.campaignContentGrants.campaignId, campaignId),
+        eq(schema.campaignContentGrants.grantType, 'author')
+      )
+    );
+  const clauses: SQL[] = [isNull(schema.content.ownerUserId), eq(schema.content.ownerUserId, userId)];
+  const subscribed = [...new Set(subs.map((r) => r.authorUserId))];
+  if (subscribed.length > 0) clauses.push(inArray(schema.content.ownerUserId, subscribed));
+  const granted = [...new Set(authorGrants.map((r) => r.grantKey))];
+  if (granted.length > 0) {
+    clauses.push(
+      and(inArray(schema.content.ownerUserId, granted), isNotNull(schema.content.publishedAt)) as SQL
+    );
+  }
+  const packScope = await campaignPackGrantScope(campaignId);
+  if (packScope) clauses.push(packGrantFilter(packScope));
+  return or(...clauses) as SQL;
+}

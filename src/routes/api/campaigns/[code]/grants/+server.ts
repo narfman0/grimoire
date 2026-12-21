@@ -70,12 +70,24 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 
   // Validate the key refers to something real.
   if (grantType === 'pack') {
+    // A pack grant shares the DM's own rows of that pack with the campaign
+    // (campaignPackGrantScope), so it only means something for a system
+    // pack or one the DM imported rows into. Anyone else's pack is
+    // reported missing rather than revealed.
     const [pack] = await db
-      .select({ slug: schema.packs.slug })
+      .select({ slug: schema.packs.slug, ownerUserId: schema.packs.ownerUserId })
       .from(schema.packs)
       .where(and(eq(schema.packs.slug, grantKey)))
       .limit(1);
     if (!pack) throw error(404, 'pack not found');
+    if (pack.ownerUserId !== null && pack.ownerUserId !== user.id) {
+      const [own] = await db
+        .select({ id: schema.content.id })
+        .from(schema.content)
+        .where(and(eq(schema.content.packSlug, grantKey), eq(schema.content.ownerUserId, user.id)))
+        .limit(1);
+      if (!own) throw error(404, 'pack not found');
+    }
   } else {
     // author: accept either a username or a user ID
     const [byUsername] = await db
