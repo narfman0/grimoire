@@ -1013,6 +1013,32 @@ export const ContentRowSchema = z
   })
   .openapi('ContentRow');
 
+export const CharacterOptionsQuery = z.object({
+  kind: z.enum(['item', 'spell', 'feat', 'subclass', 'background']),
+  /** Comma-separated slugs: only those entries (every visible author's
+   *  row of each), with their description prose. Any viewer of the sheet
+   *  may ask for these. Omit for the whole list — editors only, no prose. */
+  slugs: z
+    .string()
+    .max(8000)
+    .regex(/^[^,\s]+(?:,[^,\s]+){0,199}$/)
+    .optional()
+    .openapi({ example: 'great-weapon-master,alert' }),
+  /** Campaign whose pack grants scope the list (the sheet's campaign).
+   *  Omit for owner scope only. */
+  campaignId: Uuid.optional()
+});
+
+export const CharacterOptionsResponse = z
+  .object({
+    kind: z.string(),
+    /** Picker entries in display order. Shape depends on `kind`; each has
+     *  slug, name, source, pickerId (`slug|author`), authorUserId,
+     *  isHomebrew, isSubscribed, plus kind-specific mechanical fields. */
+    options: z.array(z.record(z.string(), z.unknown()))
+  })
+  .openapi('CharacterOptions');
+
 export const CharacterContentResponse = z
   .object({
     /** Rows keyed `kind/slug/author` (`_` = global), in resolution order. */
