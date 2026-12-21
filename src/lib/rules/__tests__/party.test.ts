@@ -771,7 +771,7 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
       ['Adrenaline Rush', '4 / Short Rest'],
       ['Warrior of the Gods', '6 / Long Rest'],
       ['Zealous Presence', '1 / Long Rest'],
-      ['Rage', '5 / Long Rest'],
+      ['Rage', '5 / Long Rest (1 back per Short Rest)'],
       ['Hew', null] // GWM: Bonus Action attack after a crit or a kill
     ]);
     expect(list('reaction')).toEqual([

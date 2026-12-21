@@ -27,6 +27,8 @@ export type CharacterChange =
   | { kind: 'spell-slot'; level: number; delta: number }
   | { kind: 'resource'; id: string; delta: number }
   | { kind: 'activation'; id: string; before: number | null; after: number | null }
+  /** An activation switched on or off (Rage started / ended). */
+  | { kind: 'activation-state'; id: string; on: boolean }
   | { kind: 'hit-dice'; classSlug: string; delta: number }
   | { kind: 'inventory'; added: ItemKey[]; removed: ItemKey[] }
   | { kind: 'charges'; item: ItemKey; before: number; after: number }
@@ -151,6 +153,9 @@ export function diffCharacterDocs(before: Doc | null, after: Doc | null): Charac
     const b = typeof u0 === 'number' ? u0 : null;
     const a = typeof u1 === 'number' ? u1 : null;
     if (b !== a && (b !== null || a !== null)) out.push({ kind: 'activation', id, before: b, after: a });
+    const on0 = rec(ab[id]).active === true;
+    const on1 = rec(aa[id]).active === true;
+    if (on0 !== on1) out.push({ kind: 'activation-state', id, on: on1 });
   }
 
   const hb = rec(before.hitDiceSpent);
@@ -186,6 +191,8 @@ export function diffCharacterDocs(before: Doc | null, after: Doc | null): Charac
 export interface NameResolver {
   resource(id: string): string;
   activation(id: string): string;
+  /** The activation whose condition slug this is (rage → Rage), if any. */
+  activationForCondition?(slug: string): string | undefined;
   item(key: ItemKey): string;
   className(slug: string): string;
 }
@@ -223,11 +230,20 @@ export function describeChange(who: string, c: CharacterChange, names: NameResol
       return `${who} ${parts.join(', ')}`;
     }
     case 'condition': {
+      // A condition an activation injects (a hand-ticked `rage`) reads as
+      // the activation: "started Rage", not "is now rage".
+      const act = (slug: string) => names.activationForCondition?.(slug);
       const parts: string[] = [];
-      if (c.added.length) parts.push(`is now ${c.added.join(', ')}`);
-      if (c.removed.length) parts.push(`no longer ${c.removed.join(', ')}`);
+      const added = c.added.filter((s) => !act(s));
+      const removed = c.removed.filter((s) => !act(s));
+      for (const s of c.added) if (act(s)) parts.push(`started ${act(s)}`);
+      for (const s of c.removed) if (act(s)) parts.push(`ended ${act(s)}`);
+      if (added.length) parts.push(`is now ${added.join(', ')}`);
+      if (removed.length) parts.push(`no longer ${removed.join(', ')}`);
       return `${who} ${parts.join('; ')}`;
     }
+    case 'activation-state':
+      return `${who} ${c.on ? 'started' : 'ended'} ${names.activation(c.id)}`;
     case 'death-save':
       return `${who} death saves: ${plural(c.after.successes, 'success', 'successes')}, ${plural(c.after.failures, 'failure')}`;
     case 'concentration':
@@ -277,6 +293,8 @@ export function logKindOf(c: CharacterChange): string {
     case 'activation':
     case 'hit-dice':
       return 'resource';
+    case 'activation-state':
+      return 'condition';
     default:
       return c.kind;
   }
@@ -285,5 +303,7 @@ export function logKindOf(c: CharacterChange): string {
 /** Does this change need content names to describe? (Skip the lookup when
  *  a write only moved HP — the common case mid-fight.) */
 export function needsNames(c: CharacterChange): boolean {
-  return ['resource', 'activation', 'hit-dice', 'inventory', 'charges', 'level'].includes(c.kind);
+  return ['resource', 'activation', 'activation-state', 'condition', 'hit-dice', 'inventory', 'charges', 'level'].includes(
+    c.kind
+  );
 }

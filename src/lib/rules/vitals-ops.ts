@@ -740,6 +740,8 @@ function applyOne(
       if (st.active === !!op.on) return null;
       const beforeConc = s.concentrating;
       const undo: VitalsOp[] = [{ op: 'activate', id: op.id, on: !op.on }];
+      /** Once-per-activation pools this start restored (Fanatical Focus). */
+      const restored: string[] = [];
       if (op.on) {
         if (lim.blocked) throw new VitalsOpError(`can't start ${lim.name}: ${lim.blocked}`, 'blocked');
         if (lim.requiresActivation && !actOf(s, lim.requiresActivation).active) {
@@ -770,6 +772,7 @@ function applyOne(
           if (spent <= 0) continue;
           delete s.resourcesSpent[key];
           undo.push({ op: 'spend', key, n: spent });
+          restored.push(limits.names?.[key] ?? key);
         }
       } else {
         // Its dependents end with it (Rage of the Gods with Rage).
@@ -796,7 +799,10 @@ function applyOne(
       if (JSON.stringify(beforeConc) !== JSON.stringify(s.concentrating)) {
         undo.push(beforeConc ? { op: 'concentrate', ...beforeConc } : { op: 'dropConcentration' });
       }
-      return { undo, text: `${lim.name} ${op.on ? 'on' : 'off'}` };
+      return {
+        undo,
+        text: `${lim.name} ${op.on ? 'on' : 'off'}${restored.length > 0 ? ` (${restored.join(', ')} restored)` : ''}`
+      };
     }
     default: {
       const unknown: never = op;

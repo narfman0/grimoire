@@ -17,6 +17,7 @@
   import IdentityLine, { type IdentityEntry } from '$lib/components/IdentityLine.svelte';
   import {
     carryingCapacity,
+    activationPlanChoices,
     claimedFeatCount,
     featuresAndTraits,
     fmtWeight,
@@ -460,8 +461,30 @@
   /** Action-cost and bonus-cost subsets of actionOptions for the
    *  player-detail action-economy choosers. Ordered same as actionOptions
    *  (favorites → recency → name) so the most-likely-next is on top. */
-  $: actionChoices = actionOptions.filter((a) => a.slot === 'action');
-  $: bonusChoices = actionOptions.filter((a) => a.slot === 'bonus');
+  /** Startable activations (Rage) as plan choices, after the actions. */
+  $: activationOptions = derived
+    ? activationPlanChoices(derived.availableActivations ?? [], charDoc?.activations).map((c) => {
+        const slot = slotForCost(c.cost as Action['cost']);
+        return {
+          id: c.id,
+          name: c.name,
+          costLabel: costLabel(c.cost as Action['cost']),
+          slot,
+          unavailable:
+            c.unavailable ||
+            (slot === 'action' && !!charDoc?.actionUsedThisRound) ||
+            (slot === 'bonus' && !!charDoc?.bonusActionUsedThisRound)
+        };
+      })
+    : [];
+  $: actionChoices = [
+    ...actionOptions.filter((a) => a.slot === 'action'),
+    ...activationOptions.filter((a) => a.slot === 'action')
+  ];
+  $: bonusChoices = [
+    ...actionOptions.filter((a) => a.slot === 'bonus'),
+    ...activationOptions.filter((a) => a.slot === 'bonus')
+  ];
 
   /** The currently-picked or planned action; drives save-vs-attack mode in resolve. */
   $: pickedAction =

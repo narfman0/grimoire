@@ -61,6 +61,7 @@ async function buildNames(
     const { lookup } = await buildContentLookup(ownerUserId ?? undefined, campaignId);
     let resources = new Map<string, string>();
     let activations = new Map<string, string>();
+    let byCondition = new Map<string, string>();
     try {
       const d = derive(doc as unknown as CharacterDocument, lookup);
       resources = new Map([
@@ -68,12 +69,16 @@ async function buildNames(
         ...(d.classResources ?? []).map((r) => [r.id, r.name] as const)
       ]);
       activations = new Map((d.availableActivations ?? []).map((a) => [a.id, a.name]));
+      byCondition = new Map(
+        (d.availableActivations ?? []).filter((a) => a.condition).map((a) => [a.condition, a.name])
+      );
     } catch {
       // derive() throws on malformed docs; slugs are an honest fallback.
     }
     return {
       resource: (id) => resources.get(id) ?? SLUG_NAMES.resource(id),
       activation: (id) => activations.get(id) ?? SLUG_NAMES.activation(id),
+      activationForCondition: (slug) => byCondition.get(slug),
       item: (k) =>
         lookup({ kind: k.kind, slug: k.slug, authorUserId: k.authorUserId ?? undefined })?.name ??
         SLUG_NAMES.item(k),

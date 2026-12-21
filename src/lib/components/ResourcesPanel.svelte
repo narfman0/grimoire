@@ -2,6 +2,7 @@
   import { createEventDispatcher } from 'svelte';
   import type { Resource } from '$lib/rules/types';
   import HoverPopup from './HoverPopup.svelte';
+  import { resourcePerLabel } from './sheet/sheet-model';
 
   export let resources: Resource[] = [];
   export let busy = false;
@@ -35,7 +36,7 @@
             ></button>
           {/each}
         </div>
-        <span class="text-xs text-slate-500">{res.max - res.used}/{res.max} · {res.per}</span>
+        <span class="text-xs text-slate-500">{res.max - res.used}/{res.max} · {resourcePerLabel(res.per)}</span>
       </div>
     {/each}
   </div>

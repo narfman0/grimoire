@@ -70,11 +70,13 @@ describe('diffCharacterDocs', () => {
         hitDiceSpent: { fighter: 1 }
       }
     );
-    expect(changes.map(logKindOf)).toEqual(['resource', 'resource']);
+    // Uses, the switch-on (logged under 'condition'), hit dice.
+    expect(changes.map(logKindOf)).toEqual(['resource', 'condition', 'resource']);
     expect(describeChange('Brok', changes[0], { ...SLUG_NAMES, activation: () => 'Rage' })).toBe(
       'Brok used Rage (2 left)'
     );
-    expect(describeChange('Brok', changes[1], SLUG_NAMES)).toBe('Brok spent 1 Fighter hit die');
+    expect(describeChange('Brok', changes[1], { ...SLUG_NAMES, activation: () => 'Rage' })).toBe('Brok started Rage');
+    expect(describeChange('Brok', changes[2], SLUG_NAMES)).toBe('Brok spent 1 Fighter hit die');
   });
 
   it('diffs inventory as a multiset, so a reorder is not a change', () => {
@@ -104,5 +106,33 @@ describe('diffCharacterDocs', () => {
       'Aria: Fighter 3 → 4',
       'Aria took a level in Wizard (1)'
     ]);
+  });
+});
+
+describe('activation log lines', () => {
+  // "Ogila is now rage": a hand-ticked activation condition read as a
+  // plain condition, and switching Rage itself on or off logged nothing.
+  const names = {
+    ...SLUG_NAMES,
+    activation: () => 'Rage',
+    activationForCondition: (s: string) => (s === 'rage' ? 'Rage' : undefined)
+  };
+
+  it('names the activation when it starts and ends', () => {
+    const on = diffCharacterDocs(
+      { ...base(), activations: { rage: { active: false, usesRemaining: 4 } } },
+      { ...base(), activations: { rage: { active: true, usesRemaining: 3 } } }
+    );
+    expect(on.map((c) => describeChange('Ogila', c, names))).toEqual(['Ogila used Rage (3 left)', 'Ogila started Rage']);
+    const off = diffCharacterDocs(
+      { ...base(), activations: { rage: { active: true, usesRemaining: 3 } } },
+      { ...base(), activations: { rage: { active: false, usesRemaining: 3 } } }
+    );
+    expect(off.map((c) => describeChange('Ogila', c, names))).toEqual(['Ogila ended Rage']);
+  });
+
+  it('reads a hand-ticked activation condition as the activation', () => {
+    const [c] = diffCharacterDocs(base(), { ...base(), conditions: ['rage', 'prone'] });
+    expect(describeChange('Ogila', c, names)).toBe('Ogila started Rage; is now prone');
   });
 });

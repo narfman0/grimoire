@@ -16,14 +16,14 @@
     <p class="text-sm text-slate-400">{data.label}</p>
   </div>
   <nav class="flex gap-3 text-sm">
-    {#each data.allSlugs as slug}
+    {#each data.tabs as { slug, label }}
       <a
         class="rounded border px-2 py-1 {slug === data.slug
           ? 'border-emerald-600 text-emerald-300'
           : 'border-slate-700 text-slate-400 hover:text-slate-200'}"
         href={`/sheet/${slug}`}
       >
-        {slug === 'half-orc-zealot-barbarian' ? 'Vorm' : 'Shellmar'}
+        {label}
       </a>
     {/each}
   </nav>

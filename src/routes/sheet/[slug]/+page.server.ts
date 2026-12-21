@@ -17,6 +17,8 @@ export const load: PageServerLoad = async ({ params }) => {
     character: entry.character,
     derived: serializeDerived(derived),
     contentMap: map,
-    allSlugs: Object.keys(PARTY)
+    allSlugs: Object.keys(PARTY),
+    // Tab text: the name half of each fixture's label ("Ogila — Orc …").
+    tabs: Object.values(PARTY).map((p) => ({ slug: p.slug, label: p.label.split(' — ')[0] }))
   };
 };

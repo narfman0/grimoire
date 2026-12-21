@@ -307,6 +307,36 @@ export function usesLabel(max: number, per: string | null | undefined): string {
   return `${max} / ${perLabel(per)}`;
 }
 
+/** A resource pool's cadence for the Resources panel: "Long Rest", or
+ *  "per Rage" for a once-per-activation pool (it read "activation:rage"). */
+export function resourcePerLabel(per: string | null | undefined): string {
+  if (per && (per === 'rage-instance' || per.startsWith('activation:'))) return `per ${perLabel(per)}`;
+  return perLabel(per);
+}
+
+/** Activations the encounter planner can schedule as an action / bonus
+ *  action ("Rage (start)"), with why one can't be picked now. Their plan
+ *  id is `activation:<id>`; starting it stays the Activations panel's job. */
+export function activationPlanChoices(
+  activations: ReadonlyArray<ActivationLike>,
+  docActivations?: Record<string, { active?: boolean }>
+): Array<{ id: string; name: string; cost: unknown; unavailable: boolean }> {
+  const out: Array<{ id: string; name: string; cost: unknown; unavailable: boolean }> = [];
+  for (const a of activations) {
+    if (a.active) continue;
+    const slot = slotForCost(normalizeCost(a.cost as ActionCost));
+    if (slot !== 'action' && slot !== 'bonus') continue;
+    const needs = a.requiresActivation && !docActivations?.[a.requiresActivation]?.active;
+    out.push({
+      id: `activation:${a.id}`,
+      name: `${a.name} (start)`,
+      cost: a.cost,
+      unavailable: a.usesRemaining === 0 || !!a.blocked || !!needs
+    });
+  }
+  return out;
+}
+
 export interface EconomyEntry {
   key: string;
   name: string;
@@ -369,6 +399,10 @@ interface ActivationLike {
   usesMax: number | null;
   usesRemaining: number | null;
   refreshOn: string | null;
+  shortRestRecovery?: number;
+  blocked?: string;
+  requiresActivation?: string;
+  active?: boolean;
   condition?: string;
   endCost?: unknown;
   startLabel?: string;
@@ -425,7 +459,12 @@ export function actionsByEconomy(derived: {
   }
 
   for (const act of derived.availableActivations ?? []) {
-    const uses = act.usesMax != null ? usesLabel(act.usesMax, act.refreshOn) : null;
+    const uses =
+      act.usesMax != null
+        ? `${usesLabel(act.usesMax, act.refreshOn)}${
+            act.shortRestRecovery ? ` (${act.shortRestRecovery} back per Short Rest)` : ''
+          }`
+        : null;
     // Toggles whose end costs something different (Shell Defense: withdraw
     // = action, emerge = bonus action) list both halves where they fall.
     const halves: Array<{ suffix: string; cost: unknown }> =
