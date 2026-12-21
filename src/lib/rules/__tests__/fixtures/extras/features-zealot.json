@@ -231,5 +231,103 @@
       ],
       "note": "Ally-broadcast advantage is the DM's to apply. 1 / Long Rest; alternativeCosts records the 2024 refresh by expending one Rage use."
     }
+  },
+  {
+    "kind": "feature",
+    "slug": "rage-of-the-gods",
+    "version": 2,
+    "name": "Rage of the Gods",
+    "data": {
+      "ownerKind": "subclass",
+      "ownerSlug": "path-of-the-zealot",
+      "minLevel": 14,
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "resistance.necrotic",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "rage-of-the-gods"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "resistance.psychic",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "rage-of-the-gods"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "resistance.radiant",
+          "mode": "OVERRIDE",
+          "value": true,
+          "appliesWhen": {
+            "condition": "rage-of-the-gods"
+          }
+        },
+        {
+          "kind": "stat-modifier",
+          "target": "speed.fly",
+          "mode": "UPGRADE",
+          "value": "walkSpeed",
+          "appliesWhen": {
+            "condition": "rage-of-the-gods"
+          }
+        }
+      ],
+      "triggers": [
+        {
+          "kind": "trigger",
+          "id": "revivification",
+          "name": "Revivification",
+          "on": [
+            "creature.reduce-to-zero"
+          ],
+          "cost": "reaction",
+          "scope": {
+            "predicates": [
+              {
+                "ally": true
+              },
+              {
+                "condition": "rage-of-the-gods"
+              }
+            ]
+          },
+          "grants": {
+            "type": "set-hp",
+            "value": "barbarianLevel"
+          },
+          "description": "While Rage of the Gods lasts: when a creature within 30 ft would drop to 0 HP, Reaction and expend one Rage use to set its HP to your Barbarian level instead."
+        }
+      ],
+      "activities": [],
+      "note": "Rage of the Gods is its own activation: free, once per Long Rest, only while Rage is on (requiresActivation: rage), 1 minute, ending at 0 HP (unconscious) or with Rage. Its fly speed and necrotic/psychic/radiant resistance are gated on the rage-of-the-gods condition. Revivification is a declared Reaction trigger (spend the Rage use by hand on the Rage pips).",
+      "activations": [
+        {
+          "id": "rage-of-the-gods",
+          "name": "Rage of the Gods",
+          "description": "Free, as you start a Rage, once per Long Rest. 1 minute, or until you drop to 0 HP (ends with Rage too): Fly Speed equal to your Speed (hover), Resistance to Necrotic, Psychic and Radiant damage, and Revivification.",
+          "cost": "free",
+          "duration": {
+            "value": 1,
+            "units": "minute"
+          },
+          "uses": {
+            "max": 1,
+            "per": "long-rest"
+          },
+          "condition": "rage-of-the-gods",
+          "requiresActivation": "rage",
+          "autoCancelOn": [
+            "unconscious"
+          ]
+        }
+      ]
+    }
   }
 ]
