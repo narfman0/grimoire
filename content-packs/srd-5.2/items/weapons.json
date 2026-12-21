@@ -456,5 +456,126 @@
         }
       ]
     }
+  },
+  {
+    "kind": "item",
+    "slug": "halberd",
+    "version": 1,
+    "name": "Halberd",
+    "data": {
+      "category": "weapon",
+      "weaponType": "martial-melee",
+      "properties": [
+        "heavy",
+        "reach",
+        "two-handed"
+      ],
+      "mastery": "cleave",
+      "weight": 6,
+      "cost": {
+        "gp": 20
+      },
+      "activities": [
+        {
+          "id": "halberd-attack",
+          "type": "attack",
+          "name": "Halberd Attack",
+          "cost": "action",
+          "attack": {
+            "ability": "str",
+            "classification": "weapon",
+            "range": "melee",
+            "damage": [
+              {
+                "dice": "1d10",
+                "type": "slashing"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "pike",
+    "version": 1,
+    "name": "Pike",
+    "data": {
+      "category": "weapon",
+      "weaponType": "martial-melee",
+      "properties": [
+        "heavy",
+        "reach",
+        "two-handed"
+      ],
+      "mastery": "push",
+      "weight": 18,
+      "cost": {
+        "gp": 5
+      },
+      "activities": [
+        {
+          "id": "pike-attack",
+          "type": "attack",
+          "name": "Pike Attack",
+          "cost": "action",
+          "attack": {
+            "ability": "str",
+            "classification": "weapon",
+            "range": "melee",
+            "damage": [
+              {
+                "dice": "1d10",
+                "type": "piercing"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "spear",
+    "version": 1,
+    "name": "Spear",
+    "data": {
+      "category": "weapon",
+      "weaponType": "simple-melee",
+      "properties": [
+        "thrown",
+        "versatile"
+      ],
+      "versatileDamage": "1d8",
+      "thrownRange": {
+        "normal": 20,
+        "long": 60
+      },
+      "mastery": "sap",
+      "weight": 3,
+      "cost": {
+        "gp": 1
+      },
+      "activities": [
+        {
+          "id": "spear-attack",
+          "type": "attack",
+          "name": "Spear Attack",
+          "cost": "action",
+          "attack": {
+            "ability": "str",
+            "classification": "weapon",
+            "range": "melee",
+            "damage": [
+              {
+                "dice": "1d6",
+                "type": "piercing"
+              }
+            ]
+          }
+        }
+      ]
+    }
   }
 ]
