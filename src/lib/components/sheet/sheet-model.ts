@@ -10,11 +10,13 @@
 
 import { costLabel, normalizeCost, slotForCost } from '$lib/rules/action-cost';
 import { grantSummary } from '$lib/rules/grant-summary';
+import { originFeatSlug } from '$lib/rules/derive';
 import { slugify } from '$lib/rules/slug';
 import type {
   ActionCost,
   CharacterDocument,
   ContentLookup,
+  ContentRef,
   InventorySlot
 } from '$lib/rules/types';
 
@@ -878,10 +880,13 @@ export function featuresAndTraits(
     });
   }
 
+  // The background's origin feat applies without a `feats` entry.
+  const origin = originFeatSlug(doc, lookup);
+  const featRefs: ContentRef[] = origin ? [{ kind: 'feat', slug: origin }, ...doc.feats] : doc.feats;
   sections.push({
     key: 'feats',
     title: 'Feats',
-    entries: doc.feats.map((f) => {
+    entries: featRefs.map((f) => {
       const row = lookup({ kind: 'feat', slug: f.slug, authorUserId: f.authorUserId ?? undefined });
       return {
         key: `feat:${f.slug}:${f.authorUserId ?? ''}`,
