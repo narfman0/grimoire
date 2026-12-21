@@ -2227,6 +2227,11 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // `save.d20Floor` covers saving throws.
   let checkD20Floor = 0;
   let saveD20Floor = 0;
+  // "If your total for a Strength check or save is less than your
+  // Strength score, use the score" (Indomitable Might):
+  // `ability.totalFloor.<ab>` = true floors that ability's check and save
+  // totals at its score.
+  const abilityTotalFloor: Partial<Record<AbilityKey, number>> = {};
   const skillD20Floor: Record<string, number> = {};
   // Tool-check riders. `check.bonusDice.<ab>` keys on an ability and
   // `skill.bonusDice.<slug>` on a skill; neither reaches "an ability
@@ -2301,6 +2306,11 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       if ((ABILITIES as readonly string[]).includes(ab)) {
         const v = evaluateValue(m.raw.value, ctx);
         if (typeof v === 'number') checkBonus[ab] = (checkBonus[ab] ?? 0) + v;
+      }
+    } else if (t.startsWith('ability.totalFloor.')) {
+      const ab = t.slice('ability.totalFloor.'.length) as AbilityKey;
+      if ((ABILITIES as readonly string[]).includes(ab) && m.raw.value === true) {
+        abilityTotalFloor[ab] = abilities[ab].score;
       }
     } else if (t === 'check.d20Floor' || t === 'save.d20Floor' || t.startsWith('skill.d20Floor.')) {
       const v = evaluateValue(m.raw.value, ctx);
@@ -2728,6 +2738,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     abilityCheckBonusDice: checkBonusDice,
     ...(checkD20Floor > 0 ? { checkD20Floor } : {}),
     ...(saveD20Floor > 0 ? { saveD20Floor } : {}),
+    ...(Object.keys(abilityTotalFloor).length > 0 ? { abilityTotalFloor } : {}),
     traits: [...traits].sort(),
     incomingCritImmune: hasBooleanTarget(eligibleMods, 'tag.incoming-crit-immune'),
     deathSaveAdvantage: hasBooleanTarget(eligibleMods, 'deathsave.advantage'),
@@ -5094,6 +5105,11 @@ function realizeActivity(
     // aimed at someone else; this can. Display + runtime contract — the
     // engine writes nothing onto the caster.
     if (g.stabilizeTarget === true) grants.stabilizeTarget = true;
+    // Restore an activation's expended uses (Persistent Rage → 'rage').
+    // A single id or a list.
+    const restoreActs = (Array.isArray(g.restoreActivationUses) ? g.restoreActivationUses : [g.restoreActivationUses])
+      .filter((x): x is string => typeof x === 'string' && x.length > 0);
+    if (restoreActs.length > 0) grants.restoreActivationUses = restoreActs;
     if (Object.keys(grants).length > 0) {
       action.grants = grants as Action['grants'];
     }

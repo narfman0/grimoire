@@ -724,7 +724,8 @@
           if (der && resolvedAction && (resolvedAction.grants || resolvedAction.spendsResource)) {
             grantResult = applyActionUse(d, resolvedAction, {
               resources: der.resources,
-              spellSlots: der.stats.spellSlots
+              spellSlots: der.stats.spellSlots,
+              activations: der.availableActivations ?? []
             });
           }
         });
@@ -1690,7 +1691,8 @@
     await mutateSheet((d) => {
       result = applyActionUse(d, action, {
         resources: der.resources,
-        spellSlots: der.stats.spellSlots
+        spellSlots: der.stats.spellSlots,
+        activations: der.availableActivations ?? []
       });
     });
     actionUseFeedback(action, result);

@@ -518,5 +518,80 @@
         }
       ]
     }
+  },
+  {
+    "kind": "feature",
+    "slug": "persistent-rage",
+    "version": 1,
+    "name": "Persistent Rage",
+    "data": {
+      "description": "When you roll Initiative, you can regain all expended uses of Rage. After you regain uses of Rage in this way, you can't do so again until you finish a Long Rest. In addition, your Rage is so fierce that it now lasts for 10 minutes without you needing to do anything to extend it from round to round. Your Rage ends early if you have the Unconscious condition (not just the Incapacitated condition) or don Heavy armor.",
+      "ownerKind": "class",
+      "ownerSlug": "barbarian",
+      "minLevel": 15,
+      "note": "The regain is a free, once-per-Long-Rest action to take when you roll Initiative (grants.restoreActivationUses: rage). The Rage activation already lasts 10 minutes; its auto-cancel list still includes Incapacitated, so switch Rage back on by hand if you are Incapacitated without being Unconscious.",
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "trait.persistent-rage",
+          "mode": "OVERRIDE",
+          "value": true
+        }
+      ],
+      "activities": [
+        {
+          "id": "persistent-rage",
+          "type": "utility",
+          "name": "Persistent Rage (regain all Rage uses)",
+          "cost": "free",
+          "description": "When you roll Initiative: regain every expended Rage use. Once per Long Rest.",
+          "grants": { "restoreActivationUses": ["rage"] },
+          "uses": {
+            "max": 1,
+            "per": "long-rest"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "indomitable-might",
+    "version": 1,
+    "name": "Indomitable Might",
+    "data": {
+      "description": "If your total for a Strength check or Strength saving throw is less than your Strength score, you can use that score in place of the total.",
+      "ownerKind": "class",
+      "ownerSlug": "barbarian",
+      "minLevel": 18,
+      "note": "ability.totalFloor.str: Strength check and save totals are at least the Strength score (stats.abilityTotalFloor.str).",
+      "modifiers": [
+        {
+          "kind": "stat-modifier",
+          "target": "ability.totalFloor.str",
+          "mode": "OVERRIDE",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "primal-champion",
+    "version": 1,
+    "name": "Primal Champion",
+    "data": {
+      "description": "You embody primal power. Your Strength and Constitution scores increase by 4, to a maximum of 25.",
+      "ownerKind": "class",
+      "ownerSlug": "barbarian",
+      "minLevel": 20,
+      "note": "+4 STR and CON (ADD), then capped at 25 (DOWNGRADE, which runs after ADDs and before UPGRADE / OVERRIDE items such as a Belt of Giant Strength).",
+      "modifiers": [
+        { "kind": "stat-modifier", "target": "ability.str", "mode": "ADD", "value": 4 },
+        { "kind": "stat-modifier", "target": "ability.con", "mode": "ADD", "value": 4 },
+        { "kind": "stat-modifier", "target": "ability.str", "mode": "DOWNGRADE", "value": 25 },
+        { "kind": "stat-modifier", "target": "ability.con", "mode": "DOWNGRADE", "value": 25 }
+      ]
+    }
   }
 ]

@@ -48,6 +48,10 @@ export interface ApplyActionUseContext {
   /** Derived.stats.spellSlots — which slot levels exist and their max,
    *  for restoreSpellSlots clamping. */
   spellSlots: Record<number, { max: number; used: number }>;
+  /** Derived.availableActivations — names and caps for
+   *  restoreActivationUses. Without it a restore still clears the stored
+   *  count (absent `usesRemaining` reads as full). */
+  activations?: Array<{ id: string; name?: string; usesMax: number | null }>;
 }
 
 /** The pool one use of `action` debits and how much: its spendsResource
@@ -197,6 +201,18 @@ export function applyActionUse(
     for (const [l, n] of [...restoredByLevel.entries()].sort((a, b) => b[0] - a[0])) {
       applied.push(`restored ${n} level-${l} slot${n === 1 ? '' : 's'}`);
     }
+  }
+
+  // ---- activation uses restored (Persistent Rage) ----
+  for (const id of grants.restoreActivationUses ?? []) {
+    const lim = ctx.activations?.find((a) => a.id === id);
+    const cur = d.activations?.[id];
+    const max = lim?.usesMax ?? null;
+    if (!cur || cur.usesRemaining == null || (max !== null && cur.usesRemaining >= max)) continue;
+    d.activations = { ...d.activations, [id]: { ...cur } };
+    if (max !== null) d.activations[id].usesRemaining = max;
+    else delete d.activations[id].usesRemaining;
+    applied.push(`restored all ${lim?.name ?? id} uses`);
   }
 
   return { applied, manual };

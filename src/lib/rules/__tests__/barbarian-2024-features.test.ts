@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { derive } from '../derive';
+import { applyActionUse, hasResourceBudget } from '../apply-grants';
 import { loadAllPacks } from './setup/load-packs';
 import type { CharacterDocument, ContentLookup } from '../types';
 
@@ -92,5 +93,41 @@ describe('2024 barbarian features', () => {
     expect(derive(barbarian(16), lookup).stats.traits).not.toContain('improved-brutal-strike-two-effects');
     expect(derive(barbarian(17), lookup).stats.traits).toContain('improved-brutal-strike-two-effects');
     expect(extra(17)).toEqual({ formula: '2d10', type: 'slashing' });
+  });
+
+  it('Persistent Rage at L15: once per Long Rest, regain every Rage use', () => {
+    expect(derive(barbarian(14), lookup).actions.some((a) => a.sourceContent.slug === 'persistent-rage')).toBe(false);
+    const c = barbarian(15, { activations: { rage: { active: false, usesRemaining: 1 } } });
+    const d = derive(c, lookup);
+    expect(d.stats.traits).toContain('persistent-rage');
+    const pr = d.actions.find((a) => a.id === 'feature/persistent-rage/persistent-rage')!;
+    expect(pr).toMatchObject({ cost: 'free', grants: { restoreActivationUses: ['rage'] } });
+    expect(d.resources.find((r) => r.id === pr.id)).toMatchObject({ max: 1, per: 'long-rest' });
+
+    const draft = structuredClone(c);
+    const res = applyActionUse(draft, pr, {
+      resources: d.resources,
+      spellSlots: d.stats.spellSlots,
+      activations: d.availableActivations
+    });
+    expect(draft.activations!.rage.usesRemaining).toBe(5); // L15: 5 uses
+    expect(draft.resourcesSpent?.[pr.id]).toBe(1);
+    expect(res.applied).toContain('restored all Rage uses');
+    expect(hasResourceBudget(pr, derive(draft, lookup).resources)).toBe(false);
+  });
+
+  it('Indomitable Might at L18: Strength check and save totals floor at the score', () => {
+    expect(derive(barbarian(17), lookup).stats.abilityTotalFloor).toBeUndefined();
+    expect(derive(barbarian(18), lookup).stats.abilityTotalFloor).toEqual({ str: 18 });
+  });
+
+  it('Primal Champion at L20: +4 Strength and Constitution, to a maximum of 25', () => {
+    const at19 = derive(barbarian(19), lookup).stats.abilities;
+    expect([at19.str.score, at19.con.score]).toEqual([18, 14]);
+    const at20 = derive(barbarian(20), lookup).stats.abilities;
+    expect([at20.str.score, at20.con.score]).toEqual([22, 18]);
+    const strong = derive(barbarian(20, { abilityScores: { str: 23, dex: 14, con: 14, int: 8, wis: 10, cha: 10 } }), lookup);
+    expect(strong.stats.abilities.str.score).toBe(25);
+    expect(strong.stats.abilityTotalFloor).toEqual({ str: 25 });
   });
 });

@@ -31,7 +31,10 @@
       { "level": 9, "slug": "brutal-strike" },
       { "level": 11, "slug": "relentless-rage" },
       { "level": 13, "slug": "improved-brutal-strike" },
-      { "level": 17, "slug": "improved-brutal-strike-l17" }
+      { "level": 15, "slug": "persistent-rage" },
+      { "level": 17, "slug": "improved-brutal-strike-l17" },
+      { "level": 18, "slug": "indomitable-might" },
+      { "level": 20, "slug": "primal-champion" }
     ]
   }
 }

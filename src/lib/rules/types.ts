@@ -544,6 +544,11 @@ export interface StatBlock {
    *  cells fold the same floor into their own `d20Floor`. Absent when no
    *  floor applies. */
   checkD20Floor?: number;
+  /** Per ability, a floor on the *total* of that ability's checks and
+   *  saving throws — "use your Strength score in place of a lower total"
+   *  (Indomitable Might). Set by `ability.totalFloor.<ab>` = true to the
+   *  ability's score. Display + roll-time contract. Absent when none. */
+  abilityTotalFloor?: Partial<Record<AbilityKey, number>>;
   /** Same, for saving throws — `save.d20Floor`. Absent when no floor
    *  applies. */
   saveD20Floor?: number;
@@ -1179,6 +1184,11 @@ export interface ActionGrants {
    *  surfaces the follow-up on `manual` and the sheet renders
    *  "stabilizes the target". */
   stabilizeTarget?: boolean;
+  /** Activation ids (`character.activations` keys) whose expended uses
+   *  all come back when the activity resolves (2024 Persistent Rage:
+   *  regain every Rage use, once per Long Rest). Applied at use time by
+   *  `applyActionUse`. */
+  restoreActivationUses?: string[];
 }
 
 export interface UpcastScaling {
