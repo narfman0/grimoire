@@ -2325,7 +2325,8 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   }
   const skills: Record<string, SkillCell> = {};
   for (const skill of SKILLS) {
-    let ability = SKILL_ABILITY[skill];
+    const nativeAbility = SKILL_ABILITY[skill];
+    let ability = nativeAbility;
     // Pick the better governing ability when an alternate is offered:
     // higher modifier (plus flat check bonus) wins; a tie goes to the one
     // with check advantage, then to the skill's own ability.
@@ -2337,13 +2338,29 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     }
     const proficient = skillProficiencies.has(skill);
     const expertise = skillExpertise.has(skill);
-    const base =
-      abilities[ability].mod +
-      (proficient ? proficiencyBonus : halfProfBonus) +
-      (expertise && proficient ? proficiencyBonus : 0);
-    const bonus =
-      (applyTarget(allMods, character, `skill.${skill}`, base, ctx) as number) +
-      (checkBonus[ability] ?? 0);
+    const bonusWith = (ab: AbilityKey): number =>
+      (applyTarget(
+        allMods,
+        character,
+        `skill.${skill}`,
+        abilities[ab].mod +
+          (proficient ? proficiencyBonus : halfProfBonus) +
+          (expertise && proficient ? proficiencyBonus : 0),
+        ctx
+      ) as number) + (checkBonus[ab] ?? 0);
+    const bonus = bonusWith(ability);
+    const advantage = skillAdvantage.has(skill) || checkAdvantage.has(ability);
+    const disadvantage = skillDisadvantage.has(skill) || checkDisadvantage.has(ability);
+    // A passive score is 10 + the skill's normal check: an alternate
+    // ability the player may choose for an actual roll (Primal Knowledge's
+    // Strength while raging) — and that ability's check Advantage — don't
+    // carry into it.
+    let passive: number | undefined;
+    if (ability !== nativeAbility) {
+      const adv = skillAdvantage.has(skill) || checkAdvantage.has(nativeAbility);
+      const dis = skillDisadvantage.has(skill) || checkDisadvantage.has(nativeAbility);
+      passive = 10 + bonusWith(nativeAbility) + (adv && !dis ? 5 : 0) - (dis && !adv ? 5 : 0);
+    }
     const bonusDice = [...(skillBonusDice[skill] ?? []), ...(checkBonusDice[ability] ?? [])];
     const floor = Math.max(skillD20Floor[skill] ?? 0, checkD20Floor);
     skills[skill] = {
@@ -2351,8 +2368,9 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       ability,
       proficient,
       expertise,
-      advantage: skillAdvantage.has(skill) || checkAdvantage.has(ability),
-      disadvantage: skillDisadvantage.has(skill) || checkDisadvantage.has(ability),
+      advantage,
+      disadvantage,
+      ...(passive !== undefined ? { passive } : {}),
       ...(bonusDice.length > 0 ? { bonusDice } : {}),
       ...(floor > 0 ? { d20Floor: floor } : {}),
       ...(skillAutoFail.has(skill) || checkAutoFail.has(ability) ? { autoFail: true } : {})
@@ -2636,8 +2654,10 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
 
   // Passive Perception per RAW: 10 + Perception bonus, +5 with advantage
   // on the check, −5 with disadvantage. Simultaneous adv+dis cancel.
+  // A cell whose roll uses an alternate ability carries its own passive.
   const perceptionCell = skills.perception;
   const passivePerception =
+    perceptionCell.passive ??
     10 +
     perceptionCell.bonus +
     (perceptionCell.advantage && !perceptionCell.disadvantage ? 5 : 0) -

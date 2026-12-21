@@ -384,6 +384,11 @@ export interface SkillCell {
    *  just reports; they cancel at roll time (the runtime's business). */
   advantage: boolean;
   disadvantage: boolean;
+  /** Passive score (10 + the check, ±5) when `ability` is an alternate
+   *  the player may roll with (Primal Knowledge's Strength while raging):
+   *  passives use the skill's own ability. Absent when `ability` is the
+   *  skill's own — the passive follows from bonus and (dis)advantage. */
+  passive?: number;
   /** Bonus dice added to checks with this skill ('1d4' from a
    *  strixhaven primer / guidance-style item). Set by
    *  `skill.bonusDice.<slug>` modifiers and by `check.bonusDice.<ab>`

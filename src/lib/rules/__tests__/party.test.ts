@@ -722,6 +722,11 @@ describe('Ogila — Orc Zealot Barbarian 12 (2024 conversion of the D&D Beyond P
     }
     expect([sk.athletics.bonus, sk.athletics.advantage]).toEqual([9, true]);
     expect(sk.nature.ability).toBe('int');
+    // Passives stay on the skill's own ability: Primal Knowledge's Strength
+    // option and Rage's Strength-check Advantage are for rolls (it read
+    // 10 + 9 + 5 = 24 while raging).
+    expect(r.stats.passivePerception).toBe(15);
+    expect(passiveScores(r.stats)).toEqual(passiveScores(d.stats));
     expect(r.triggers.find((t) => t.id === 'fanatical-focus')?.grants).toEqual({ type: 'force-reroll', bonus: 3 });
   });
 

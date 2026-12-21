@@ -92,6 +92,7 @@ export function headerInfo(doc: CharacterDocument, lookup: ContentLookup): Heade
 
 interface SkillLike {
   bonus: number;
+  passive?: number;
   advantage?: boolean;
   disadvantage?: boolean;
 }
@@ -99,6 +100,7 @@ interface SkillLike {
 /** Passive score for a skill: 10 + bonus, ±5 for (dis)advantage. */
 export function passiveScore(skill: SkillLike | undefined): number {
   if (!skill) return 10;
+  if (typeof skill.passive === 'number') return skill.passive;
   let v = 10 + skill.bonus;
   if (skill.advantage && !skill.disadvantage) v += 5;
   else if (skill.disadvantage && !skill.advantage) v -= 5;
