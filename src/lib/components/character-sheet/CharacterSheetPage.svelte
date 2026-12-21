@@ -73,12 +73,8 @@
     type VitalsState
   } from '$lib/rules/vitals-ops';
   import { DAMAGE_TYPES, damageResolutionStatsFrom } from '$lib/encounter/damage-resolution';
-  import {
-    lookupFromMap,
-    type Action,
-    type CharacterDocument,
-    type ContentLookup
-  } from '$lib/rules/types';
+  import { type Action, type CharacterDocument, type ContentLookup } from '$lib/rules/types';
+  import { ContentClosureStore, characterContentFetcher } from '$lib/client/content-closure';
   import { connectCharacter, type ConnectedDoc } from '$lib/realtime/character-channel';
   import { toasts } from '$lib/client/errors';
   import { api } from '$lib/client/api';
@@ -202,11 +198,32 @@
   /** Snapshot from the live SSE stream — null until first message arrives. */
   let liveDoc: CharacterDocument | null = null;
 
-  // Build a ContentLookup over the shipped contentMap. The map is keyed by
-  // (kind, slug, authorUserId) so two authors' same-slug homebrew can both
-  // resolve when a character references each via authorUserId on the ref.
-  // `lookupFromMap` handles the null-author fallback for SRD-style refs.
-  $: contentLookup = lookupFromMap(data.contentMap) as ContentLookup;
+  // ContentLookup over the shipped content closure (only the rows this sheet
+  // reads). A miss — an edit reached for content the page wasn't shipped —
+  // fetches that group in the background and bumps closureVersion, which
+  // re-derives. See $lib/client/content-closure.
+  let closureVersion = 0;
+  let closureStore: ContentClosureStore | null = null;
+  let closureKey = '';
+  function closureStoreFor(d: CharacterSheetPageData): ContentClosureStore {
+    const payload = { contentMap: d.contentMap, contentGroups: d.contentGroups };
+    const key = `${d.character.id}|${d.contentCampaignId ?? ''}`;
+    if (closureStore && key === closureKey) {
+      closureStore.reset(payload);
+      return closureStore;
+    }
+    closureKey = key;
+    return (closureStore = new ContentClosureStore(
+      payload,
+      characterContentFetcher(d.character.id, d.contentCampaignId),
+      () => (closureVersion += 1)
+    ));
+  }
+  function lookupAt(store: ContentClosureStore, _version: number): ContentLookup {
+    return store.lookup();
+  }
+  $: activeClosure = closureStoreFor(data);
+  $: contentLookup = lookupAt(activeClosure, closureVersion);
 
   // Vitals ops this tab has sent but the server hasn't confirmed. They are
   // never folded into `liveDoc` (the base the whole-document PATCH writes

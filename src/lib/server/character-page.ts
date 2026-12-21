@@ -12,7 +12,14 @@ import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import { derive } from '$lib/rules';
 import type { CharacterDocument } from '$lib/rules/types';
-import { buildContentLookup, serializeDerived } from '$lib/server/content/lookup';
+import {
+  buildContentLookup,
+  campaignPackGrantScope,
+  packGrantFilter,
+  serializeDerived
+} from '$lib/server/content/lookup';
+import { deriveWithClosure, type ContentClosure } from '$lib/server/content/closure';
+import { defaultCampaignFor } from '$lib/server/vitals/apply';
 import { getMembershipByCampaignId } from '$lib/server/auth/membership';
 import { hpBucket, parseReveals } from '$lib/realtime/reveals';
 import type { TPlanJson } from '$lib/server/api/encounter-schemas';
@@ -28,7 +35,7 @@ export interface CharacterPageCharacter {
 
 /** How the viewer reached the sheet — drives live-encounter visibility,
  *  content-grant scope, and the DM-vs-player reveal projection. */
-export type CharacterPageViewer =
+export type CharacterPageViewer = (
   | {
       /** Campaign-scoped route: /c/[code]/character/[id]. Live encounters are
        *  restricted to this campaign; content grants resolve against it; the
@@ -46,7 +53,13 @@ export type CharacterPageViewer =
       userId: string;
       canSeeAllCampaigns: boolean;
       sharedCampaignIds: string[];
-    };
+    }
+) & {
+  /** The viewer may edit the sheet (owner, admin, DM of a linked campaign).
+   *  Read-only viewers get no picker option lists beyond what the sheet
+   *  itself shows — they can't add anything. */
+  canWrite: boolean;
+};
 
 export async function buildCharacterPageData(
   character: CharacterPageCharacter,
@@ -90,9 +103,12 @@ export async function buildCharacterPageData(
 
   // Content-grant scope: the campaign route always resolves against its
   // campaign; the global route uses the live encounter's campaign when one
-  // exists, else owner scope only (homebrew + global + subscriptions).
+  // exists, else the character's first linked campaign — the same default
+  // the vitals route derives against — and owner scope only when unlinked.
   const contentCampaignId =
-    viewer.kind === 'campaign' ? viewer.campaignId : liveEncMatch?.campaignId;
+    viewer.kind === 'campaign'
+      ? viewer.campaignId
+      : (liveEncMatch?.campaignId ?? (await defaultCampaignFor(character.id)) ?? undefined);
 
   // DM-vs-player for the reveal projection below. Campaign route knows its
   // membership role; the global route resolves it against the live
@@ -107,16 +123,24 @@ export async function buildCharacterPageData(
   // Pass the character's owner so their homebrew content rows are visible to
   // derive() — that user's homebrew wins slug collisions against any
   // pack-loaded row of the same kind/slug.
-  const { lookup, map: contentMap } = await buildContentLookup(
+  const { lookup, map: fullContentMap } = await buildContentLookup(
     character.ownerUserId ?? undefined,
     contentCampaignId
   );
-  const derived = document ? derive(document, lookup) : null;
+  // Ship only the content closure: the groups derive() and the sheet's
+  // display helpers read, not the owner's whole library. Edits that need
+  // more fetch it from GET /api/characters/[id]/content.
+  let derived: ReturnType<typeof derive> | null = null;
+  let closure: ContentClosure = { contentMap: {}, contentGroups: [] };
+  if (document) {
+    ({ derived, closure } = deriveWithClosure(document, lookup, fullContentMap));
+  }
 
   // Picker visibility — the same rule for every kind. Pack rows + character
   // owner's own homebrew + every author the character owner is subscribed
-  // to. Mirrors buildContentLookup so the picker can't show a slug the
-  // engine won't resolve.
+  // to + the packs the campaign's DM shares with it. Mirrors
+  // buildContentLookup so the picker can't show a slug the engine won't
+  // resolve.
   const homebrewScope = character.ownerUserId;
   const subscribedAuthorRows = homebrewScope
     ? await db
@@ -125,6 +149,7 @@ export async function buildCharacterPageData(
         .where(eq(schema.homebrewSubscriptions.userId, homebrewScope))
     : [];
   const subscribedAuthorIds = [...new Set(subscribedAuthorRows.map((r) => r.authorUserId))];
+  const packScope = contentCampaignId ? await campaignPackGrantScope(contentCampaignId) : null;
 
   function pickerOwnerFilter() {
     const clauses = [isNull(schema.content.ownerUserId)];
@@ -132,6 +157,7 @@ export async function buildCharacterPageData(
     if (subscribedAuthorIds.length > 0) {
       clauses.push(inArray(schema.content.ownerUserId, subscribedAuthorIds));
     }
+    if (packScope) clauses.push(packGrantFilter(packScope));
     return or(...clauses);
   }
   function homebrewBadge(ownerUserId: string | null) {
@@ -537,6 +563,15 @@ export async function buildCharacterPageData(
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  const derivedOut = derived ? serializeDerived(derived) : null;
+  // Read-only viewers can't add content, so they get only the options the
+  // sheet itself names (hover text for owned items, feats, spells) instead
+  // of the whole picker corpus.
+  const optionLists = { itemOptions, spellOptions, subclassOptions, backgroundOptions, featOptions };
+  const pickerOptions = viewer.canWrite
+    ? optionLists
+    : onSheetOptions(optionLists, [document, derivedOut]);
+
   // Player name for the sheet header (the PDF's PLAYER NAME box).
   const ownerRow = character.ownerUserId
     ? (
@@ -560,15 +595,15 @@ export async function buildCharacterPageData(
         updatedAt: character.updatedAt.getTime()
       },
       document,
-      derived: derived ? serializeDerived(derived) : null,
-      // Ship the content lookup to the client so derive() can re-run there
-      // on every SSE document update. ~200 KB; revisit when scale matters.
-      contentMap,
-      itemOptions,
-      spellOptions,
-      subclassOptions,
-      backgroundOptions,
-      featOptions,
+      derived: derivedOut,
+      // The content closure, so derive() can re-run client-side on every
+      // edit and poll (see $lib/rules/content-closure).
+      contentMap: closure.contentMap,
+      contentGroups: closure.contentGroups,
+      /** The campaign whose grants scope this sheet's content (null = owner
+       *  scope only) — the on-demand content fetch asks for the same scope. */
+      contentCampaignId: contentCampaignId ?? null,
+      ...pickerOptions,
       liveEncounter,
       recentActionIds,
       ownerUsername: ownerRow?.username ?? null
@@ -587,3 +622,27 @@ export type CharacterSheetCoreData = Awaited<
 export type CharacterSheetPageData = CharacterSheetCoreData & {
   campaign?: { id: string; code: string; name: string };
 };
+
+/** Every string anywhere in `roots` — the slugs a sheet refers to. */
+function stringsIn(roots: unknown[]): Set<string> {
+  const out = new Set<string>();
+  const stack = [...roots];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (typeof v === 'string') out.add(v);
+    else if (Array.isArray(v)) stack.push(...v);
+    else if (v && typeof v === 'object') stack.push(...Object.values(v));
+  }
+  return out;
+}
+
+/** Narrow each option list to the entries whose slug the sheet mentions. */
+function onSheetOptions<T extends Record<string, Array<{ slug: string }>>>(
+  lists: T,
+  roots: unknown[]
+): T {
+  const named = stringsIn(roots);
+  const out = {} as Record<string, Array<{ slug: string }>>;
+  for (const [k, list] of Object.entries(lists)) out[k] = list.filter((o) => named.has(o.slug));
+  return out as T;
+}

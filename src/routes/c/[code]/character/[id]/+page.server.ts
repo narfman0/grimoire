@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
-import { requireMembershipByCode } from '$lib/server/auth/membership';
+import { canWriteCharacter, requireMembershipByCode } from '$lib/server/auth/membership';
 import { buildCharacterPageData } from '$lib/server/character-page';
 import type { PageServerLoad } from './$types';
 
@@ -52,7 +52,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
   const { data } = await buildCharacterPageData(character, {
     kind: 'campaign',
     campaignId: campaign.id,
-    isDM: membership.role === 'dm'
+    isDM: membership.role === 'dm',
+    canWrite: await canWriteCharacter(locals.user, character)
   });
 
   return {

@@ -5,9 +5,11 @@ import {
   seedCampaign,
   seedCharacter,
   seedContent,
+  seedContentGrant,
   seedMinimumContent,
   minCharDoc
 } from '$lib/server/__tests__/fixtures';
+import { schema } from '$lib/server/db';
 import {
   makeLoadEvent,
   runLoad,
@@ -51,6 +53,8 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     'document',
     'derived',
     'contentMap',
+    'contentGroups',
+    'contentCampaignId',
     'itemOptions',
     'spellOptions',
     'subclassOptions',
@@ -91,24 +95,113 @@ describe('/c/[code]/character/[id] +page.server load', () => {
     expect(data.derived.stats.saves.str.proficient).toBe(true);
   });
 
-  // Locks the contentMap projection — every pack row that buildContentLookup
-  // returns must end up in `contentMap` (used by the client to re-derive on
-  // every Y.Doc update).
-  it('ships a contentMap containing every fixture pack row', async () => {
+  // Locks the contentMap projection: the page ships the content closure —
+  // the groups derive() and the sheet read — not the owner's whole library.
+  it('ships only the content closure in contentMap', async () => {
     const { owner, code, characterId } = await fixture(db);
     const data = await runLoad(load, loadEvent({
       user: { id: owner, username: 'owner', isAdmin: false, email: null, emailVerified: false },
       params: { code, id: characterId }
     }));
-    expect(typeof data.contentMap).toBe('object');
     const keys = Object.keys(data.contentMap);
-    expect(keys.length).toBeGreaterThan(0);
-    // contentMap is keyed by `${kind}/${slug}` (or similar) — check that
-    // the seeded slugs are addressable.
-    const ks = keys.join(' ');
-    expect(ks).toMatch(/human/);
-    expect(ks).toMatch(/fighter/);
-    expect(ks).toMatch(/goblin/);
+    expect(keys).toEqual(
+      expect.arrayContaining(['species/human/_', 'class/fighter/_', 'background/soldier/_'])
+    );
+    // A monster no sheet read touches stays on the server.
+    expect(keys.join(' ')).not.toMatch(/goblin/);
+    expect(data.contentGroups).toEqual(expect.arrayContaining(['species/human', 'class/fighter']));
+    // Every shipped row belongs to a group the page holds completely.
+    for (const k of keys) expect(data.contentGroups).toContain(k.slice(0, k.lastIndexOf('/')));
+    expect(data.contentCampaignId).toBeTruthy();
+  });
+
+  it('read-only viewers get only the picker options the sheet names', async () => {
+    const { dmId, campaignId, code } = await fixture(db);
+    const owner = await seedUser(db, { username: 'owner2' });
+    const viewer = await seedUser(db, { username: 'viewer' });
+    await db.insert(schema.campaignMembers).values([
+      { campaignId, userId: owner, role: 'player', joinedAt: new Date() },
+      { campaignId, userId: viewer, role: 'player', joinedAt: new Date() }
+    ]);
+    await seedContent(db, [
+      { kind: 'item', slug: 'longsword', data: { category: 'weapon' } },
+      { kind: 'item', slug: 'lute', data: { category: 'gear' } }
+    ]);
+    const doc = {
+      ...minCharDoc('held'),
+      inventory: [
+        { contentKind: 'item', contentSlug: 'longsword', version: 1, equipped: true, attuned: false }
+      ]
+    };
+    const characterId = await seedCharacter(db, {
+      campaignId,
+      ownerUserId: owner,
+      name: 'Holder',
+      document: doc,
+      linkToCampaign: true
+    });
+    const as = (id: string, username: string) =>
+      runLoad(load, loadEvent({
+        user: { id, username, isAdmin: false, email: null, emailVerified: false },
+        params: { code, id: characterId }
+      }));
+    const slugs = (opts: Array<{ slug: string }>) => opts.map((o) => o.slug).sort();
+    const ro = await as(viewer, 'viewer');
+    expect(slugs(ro.itemOptions)).toEqual(['longsword']);
+    const rw = await as(owner, 'owner2');
+    expect(slugs(rw.itemOptions)).toEqual(['longsword', 'lute']);
+    const dm = await as(dmId, 'dm');
+    expect(slugs(dm.itemOptions)).toEqual(['longsword', 'lute']);
+    // Same derived output and content for every viewer.
+    expect(JSON.stringify(ro.derived)).toBe(JSON.stringify(rw.derived));
+    expect(JSON.stringify(ro.contentMap)).toBe(JSON.stringify(rw.contentMap));
+  });
+
+  it('a player’s sheet resolves and offers the packs the DM shares with the campaign', async () => {
+    const { dmId, owner, campaignId, code } = await fixture(db);
+    await seedContent(db, [
+      // The DM's private, unpublished import.
+      {
+        kind: 'feat',
+        slug: 'dm-feat',
+        ownerUserId: dmId,
+        publishedAt: null,
+        data: { description: 'private prose' }
+      },
+      { kind: 'feat', slug: 'dm-other', ownerUserId: dmId, publishedAt: null, data: {} }
+    ]);
+    const [{ packSlug }] = await db
+      .select({ packSlug: schema.content.packSlug })
+      .from(schema.content)
+      .limit(1);
+    const characterId = await seedCharacter(db, {
+      campaignId,
+      ownerUserId: owner,
+      name: 'Granted',
+      document: { ...minCharDoc('granted'), feats: [{ kind: 'feat', slug: 'dm-feat', version: 1 }] },
+      linkToCampaign: true
+    });
+    const loadAsOwner = () =>
+      runLoad(load, loadEvent({
+        user: { id: owner, username: 'owner', isAdmin: false, email: null, emailVerified: false },
+        params: { code, id: characterId }
+      }));
+    const dmFeatKey = ['feat', 'dm-feat', dmId].join('/');
+    const featSlugs = (opts: Array<{ slug: string }>) => opts.map((o) => o.slug);
+
+    const before = await loadAsOwner();
+    expect(before.contentMap[dmFeatKey]).toBeUndefined();
+    expect(featSlugs(before.featOptions)).not.toContain('dm-other');
+
+    await seedContentGrant(db, { campaignId, grantType: 'pack', grantKey: packSlug });
+    const after = await loadAsOwner();
+    const row = after.contentMap[dmFeatKey];
+    expect(row).toBeDefined();
+    // Feat prose isn't rendered from the content map, so it doesn't ship there.
+    expect(row.data.description).toBeUndefined();
+    // Not on the sheet → not in the closure, but the picker offers it.
+    expect(Object.keys(after.contentMap).join(' ')).not.toMatch(/dm-other/);
+    expect(featSlugs(after.featOptions)).toEqual(expect.arrayContaining(['dm-feat', 'dm-other']));
   });
 
   // Locks the document=null branch — characters without a doc still render

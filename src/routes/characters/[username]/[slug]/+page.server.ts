@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import {
+  canWriteCharacter,
   requireCharacterViewAccess,
   resolveCharacterByOwnerAndSlug
 } from '$lib/server/auth/membership';
@@ -25,7 +26,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     kind: 'global',
     userId: locals.user.id,
     canSeeAllCampaigns: access.canEdit,
-    sharedCampaignIds: access.sharedCampaignIds
+    sharedCampaignIds: access.sharedCampaignIds,
+    canWrite: access.canEdit || (await canWriteCharacter(locals.user, character))
   });
 
   return {

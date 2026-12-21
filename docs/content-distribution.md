@@ -74,6 +74,33 @@ Visibility rules:
 - **Detail GET**: 404 if the pack is `private` and the caller isn't the
   owner (system packs are always visible).
 
+### Sharing packs with a campaign
+
+A DM shares imported packs with a campaign through its content grants
+(campaign page → Content grants; `POST /api/campaigns/{code}/grants` with
+`grantType: 'pack'`). A pack grant makes the rows the campaign's DM
+imported under that pack slug resolve for every character in the
+campaign — sheets, pickers, party view, encounters, vitals, session log —
+at the DM's latest version, private and unpublished rows included. It
+never shares another user's rows filed under the same slug, and nothing
+leaves the campaign. Global (SRD) rows need no grant.
+
+Resolution order for an un-stamped ref (no `authorUserId`): the global
+row, then the character owner's own rows (and subscriptions / author
+grants), then the DM's granted rows. A stamped ref resolves to its
+author. See `buildContentLookup` / `campaignPackGrantScope` in
+`src/lib/server/content/lookup.ts`.
+
+### What a character page ships
+
+The sheet never ships a content library. The server derives the character
+while recording every `kind/slug` group the lookup is asked for and ships
+only those groups (`contentMap` + `contentGroups`, the "content closure",
+`src/lib/rules/content-closure.ts`), with top-level `description` prose
+dropped from rows whose description the page doesn't render. When an edit
+needs a group it wasn't shipped, the page fetches it from
+`GET /api/characters/{id}/content` (same scope as the page) and re-derives.
+
 Slug rename: `PATCH /api/packs/<old>` with `{ "newSlug": "<new>" }`
 performs a transactional rename — both `packs.slug` and every
 `content.pack_slug = '<old>'` row are updated atomically (FKs deferred

@@ -12,8 +12,9 @@
 // flushes the pack cache — because correctness beats cleverness here and
 // content mutations happen at human pace.
 //
-// Per-user rows (owned / subscribed / campaign-granted homebrew) are NOT
-// cached; buildContentLookup queries those fresh on every call.
+// Per-user rows (owned / subscribed / author-granted homebrew) are NOT
+// cached; buildContentLookup queries those fresh on every call. Rows a
+// campaign pack grant shares are cached per grant scope (below).
 //
 // Tests: the vitest workers truncate every table between tests
 // (src/lib/server/__tests__/test-db.ts), which raw-DELETEs `content`
@@ -24,6 +25,13 @@ import type { ContentRow } from '$lib/rules/types';
 
 let generation = 1;
 let cached: { generation: number; map: Record<string, ContentRow> } | null = null;
+// Scoped maps: the parsed rows a campaign pack grant shares (a DM's pack
+// library — thousands of rows, re-read for every character in the campaign
+// on every dashboard/encounter load). Same generation rule as the pack map;
+// keyed by the grant scope, capped so stale scopes can't pile up.
+const SCOPED_MAX = 32;
+const scoped = new Map<string, { generation: number; map: Record<string, ContentRow> }>();
+
 let hits = 0;
 let misses = 0;
 
@@ -39,6 +47,7 @@ export function contentCacheGeneration(): number {
 export function invalidateContentCache(): void {
   generation += 1;
   cached = null;
+  scoped.clear();
 }
 
 /** Full reset for tests: invalidate + zero the hit/miss counters. Wired
@@ -71,6 +80,23 @@ export function setCachedPackMap(
 ): void {
   if (generationAtRead !== generation) return;
   cached = { generation, map };
+}
+
+export function getCachedScopedMap(key: string): Record<string, ContentRow> | null {
+  const hit = scoped.get(key);
+  if (hit && hit.generation === generation) return hit.map;
+  if (hit) scoped.delete(key);
+  return null;
+}
+
+export function setCachedScopedMap(
+  key: string,
+  map: Record<string, ContentRow>,
+  generationAtRead: number
+): void {
+  if (generationAtRead !== generation) return;
+  if (scoped.size >= SCOPED_MAX) scoped.delete(scoped.keys().next().value as string);
+  scoped.set(key, { generation, map });
 }
 
 /** Observability hook for tests and debugging. */
