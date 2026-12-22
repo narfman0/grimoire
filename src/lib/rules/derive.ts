@@ -5898,7 +5898,10 @@ function buildActionContext(
       property: action.weaponProperties ?? [],
       proficient: action.attackBonus != null, // crude v0 proxy
       kind: (sourceData?.weaponType as string | undefined) ?? undefined,
-      slug: isSpell ? undefined : action.sourceContent.slug
+      slug: isSpell ? undefined : action.sourceContent.slug,
+      // A magic weapon (Battle Ready, Hex Warrior-style riders): an item
+      // row with a rarity, `magic: true`, or an attunement requirement.
+      magic: action.sourceContent.kind === 'item' && isMagicItemData(sourceData)
     },
     spell: isSpell
       ? {
@@ -5911,6 +5914,18 @@ function buildActionContext(
         }
       : { slug: undefined }
   };
+}
+
+/** Whether an item row is a magic item. Mundane gear carries no rarity;
+ *  magic rows carry one (a generic variant's merged base+item data keeps
+ *  the item's), and homebrew may say `magic: true` or only require
+ *  attunement. */
+function isMagicItemData(data: Record<string, unknown> | undefined): boolean {
+  if (!data) return false;
+  if (data.magic === true) return true;
+  if (data.requiresAttunement === true || typeof data.requiresAttunement === 'string') return true;
+  const rarity = data.rarity;
+  return typeof rarity === 'string' && rarity.length > 0 && !['mundane', 'none'].includes(rarity.toLowerCase());
 }
 
 function applyActionEffect(
@@ -6031,12 +6046,16 @@ function applyActionEffect(
     case 'attack.ability': {
       // Allows using a different ability for attack + damage (e.g. Martial Arts
       // DEX override). Adjusts attackBonus by the mod difference and patches
-      // the damage formula in place. Only meaningful with OVERRIDE mode.
+      // the damage formula in place. OVERRIDE always switches; UPGRADE
+      // switches only when the new ability's modifier is higher ("you can
+      // use your Intelligence modifier, instead of Strength or Dexterity" —
+      // Battle Ready, used when it helps).
       if (typeof rawValue !== 'string' || !action.attackAbility || action.attackBonus == null) break;
       const newAbility = rawValue as AbilityKey;
       if (newAbility === action.attackAbility) break;
       const oldMod = ctx.abilityMods[action.attackAbility] ?? 0;
       const newMod = ctx.abilityMods[newAbility] ?? 0;
+      if (mode === 'UPGRADE' && newMod <= oldMod) break;
       const diff = newMod - oldMod;
       action.attackBonus += diff;
       action.attackAbility = newAbility;
