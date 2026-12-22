@@ -1,0 +1,678 @@
+[
+  {
+    "kind": "item",
+    "slug": "acid",
+    "version": 1,
+    "name": "Acid",
+    "data": {
+      "category": "adventuring-gear",
+      "weight": 1,
+      "cost": { "gp": 25 },
+      "activities": [
+        {
+          "id": "acid-throw",
+          "type": "save",
+          "name": "Acid (Throw)",
+          "cost": "action",
+          "range": { "value": 20, "units": "ft" },
+          "save": {
+            "ability": "dex",
+            "dc": { "calc": "custom", "base": 8, "bonus": ["dexMod", "proficiencyBonus"] }
+          },
+          "damage": { "parts": [{ "dice": "2d6", "type": "acid" }] },
+          "target": { "mode": "single" }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "alchemists-fire",
+    "version": 1,
+    "name": "Alchemist's Fire",
+    "data": {
+      "category": "adventuring-gear",
+      "weight": 1,
+      "cost": { "gp": 50 },
+      "activities": [
+        {
+          "id": "alchemists-fire-throw",
+          "type": "save",
+          "name": "Alchemist's Fire (Throw)",
+          "cost": "action",
+          "range": { "value": 20, "units": "ft" },
+          "save": {
+            "ability": "dex",
+            "dc": { "calc": "custom", "base": 8, "bonus": ["dexMod", "proficiencyBonus"] }
+          },
+          "damage": { "parts": [{ "dice": "1d4", "type": "fire" }] },
+          "target": { "mode": "single" },
+          "note": "Burning on a failed save."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "antitoxin",
+    "version": 1,
+    "name": "Antitoxin",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 50 } }
+  },
+  {
+    "kind": "item",
+    "slug": "arcane-focus-crystal",
+    "version": 1,
+    "name": "Crystal (Arcane Focus)",
+    "data": { "category": "adventuring-gear", "focus": "arcane", "weight": 1, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "arcane-focus-orb",
+    "version": 1,
+    "name": "Orb (Arcane Focus)",
+    "data": { "category": "adventuring-gear", "focus": "arcane", "weight": 3, "cost": { "gp": 20 } }
+  },
+  {
+    "kind": "item",
+    "slug": "arcane-focus-rod",
+    "version": 1,
+    "name": "Rod (Arcane Focus)",
+    "data": { "category": "adventuring-gear", "focus": "arcane", "weight": 2, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "arcane-focus-staff",
+    "version": 1,
+    "name": "Staff (Arcane Focus)",
+    "data": { "category": "adventuring-gear", "focus": "arcane", "weight": 4, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "arcane-focus-wand",
+    "version": 1,
+    "name": "Wand (Arcane Focus)",
+    "data": { "category": "adventuring-gear", "focus": "arcane", "weight": 1, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "backpack",
+    "version": 1,
+    "name": "Backpack",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "ball-bearings",
+    "version": 1,
+    "name": "Ball Bearings",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "barrel",
+    "version": 1,
+    "name": "Barrel",
+    "data": { "category": "adventuring-gear", "weight": 70, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "basket",
+    "version": 1,
+    "name": "Basket",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "sp": 4 } }
+  },
+  {
+    "kind": "item",
+    "slug": "bedroll",
+    "version": 1,
+    "name": "Bedroll",
+    "data": { "category": "adventuring-gear", "weight": 7, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "bell",
+    "version": 1,
+    "name": "Bell",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "blanket",
+    "version": 1,
+    "name": "Blanket",
+    "data": { "category": "adventuring-gear", "weight": 3, "cost": { "sp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "block-and-tackle",
+    "version": 1,
+    "name": "Block and Tackle",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "book",
+    "version": 1,
+    "name": "Book",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 25 } }
+  },
+  {
+    "kind": "item",
+    "slug": "glass-bottle",
+    "version": 1,
+    "name": "Glass Bottle",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "bucket",
+    "version": 1,
+    "name": "Bucket",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "cp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "burglars-pack",
+    "version": 1,
+    "name": "Burglar's Pack",
+    "data": { "category": "adventuring-gear", "weight": 42, "cost": { "gp": 16 } }
+  },
+  {
+    "kind": "item",
+    "slug": "caltrops",
+    "version": 1,
+    "name": "Caltrops",
+    "data": {
+      "category": "adventuring-gear",
+      "weight": 2,
+      "cost": { "gp": 1 },
+      "activities": [
+        {
+          "id": "caltrops-scatter",
+          "type": "save",
+          "name": "Caltrops (Scatter)",
+          "cost": "action",
+          "save": { "ability": "dex", "dc": { "value": 15 } },
+          "damage": { "parts": [{ "dice": "1", "type": "piercing" }] },
+          "target": { "mode": "area" }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "candle",
+    "version": 1,
+    "name": "Candle",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "cp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "crossbow-bolt-case",
+    "version": 1,
+    "name": "Crossbow Bolt Case",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "map-or-scroll-case",
+    "version": 1,
+    "name": "Map or Scroll Case",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "chain",
+    "version": 1,
+    "name": "Chain",
+    "data": { "category": "adventuring-gear", "weight": 10, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "chest",
+    "version": 1,
+    "name": "Chest",
+    "data": { "category": "adventuring-gear", "weight": 25, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "climbers-kit",
+    "version": 1,
+    "name": "Climber's Kit",
+    "data": { "category": "adventuring-gear", "weight": 12, "cost": { "gp": 25 } }
+  },
+  {
+    "kind": "item",
+    "slug": "clothes-fine",
+    "version": 1,
+    "name": "Fine Clothes",
+    "data": { "category": "adventuring-gear", "weight": 6, "cost": { "gp": 15 } }
+  },
+  {
+    "kind": "item",
+    "slug": "clothes-travelers",
+    "version": 1,
+    "name": "Traveler's Clothes",
+    "data": { "category": "adventuring-gear", "weight": 4, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "component-pouch",
+    "version": 1,
+    "name": "Component Pouch",
+    "data": { "category": "adventuring-gear", "focus": "arcane", "weight": 2, "cost": { "gp": 25 } }
+  },
+  {
+    "kind": "item",
+    "slug": "costume",
+    "version": 1,
+    "name": "Costume",
+    "data": { "category": "adventuring-gear", "weight": 4, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "crowbar",
+    "version": 1,
+    "name": "Crowbar",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "diplomats-pack",
+    "version": 1,
+    "name": "Diplomat's Pack",
+    "data": { "category": "adventuring-gear", "weight": 39, "cost": { "gp": 39 } }
+  },
+  {
+    "kind": "item",
+    "slug": "sprig-of-mistletoe",
+    "version": 1,
+    "name": "Sprig of Mistletoe",
+    "data": { "category": "adventuring-gear", "focus": "druidic", "weight": 0, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "wooden-staff",
+    "version": 1,
+    "name": "Wooden Staff",
+    "data": { "category": "adventuring-gear", "focus": "druidic", "weight": 4, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "yew-wand",
+    "version": 1,
+    "name": "Yew Wand",
+    "data": { "category": "adventuring-gear", "focus": "druidic", "weight": 1, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "dungeoneers-pack",
+    "version": 1,
+    "name": "Dungeoneer's Pack",
+    "data": { "category": "adventuring-gear", "weight": 55, "cost": { "gp": 12 } }
+  },
+  {
+    "kind": "item",
+    "slug": "entertainers-pack",
+    "version": 1,
+    "name": "Entertainer's Pack",
+    "data": { "category": "adventuring-gear", "weight": 58.5, "cost": { "gp": 40 } }
+  },
+  {
+    "kind": "item",
+    "slug": "explorers-pack",
+    "version": 1,
+    "name": "Explorer's Pack",
+    "data": { "category": "adventuring-gear", "weight": 55, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "flask",
+    "version": 1,
+    "name": "Flask",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "cp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "grappling-hook",
+    "version": 1,
+    "name": "Grappling Hook",
+    "data": { "category": "adventuring-gear", "weight": 4, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "healers-kit",
+    "version": 1,
+    "name": "Healer's Kit",
+    "data": { "category": "adventuring-gear", "weight": 3, "cost": { "gp": 5 }, "note": "10 uses." }
+  },
+  {
+    "kind": "item",
+    "slug": "amulet",
+    "version": 1,
+    "name": "Amulet",
+    "data": { "category": "adventuring-gear", "focus": "holy-symbol", "weight": 1, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "emblem",
+    "version": 1,
+    "name": "Emblem",
+    "data": { "category": "adventuring-gear", "focus": "holy-symbol", "weight": 0, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "reliquary",
+    "version": 1,
+    "name": "Reliquary",
+    "data": { "category": "adventuring-gear", "focus": "holy-symbol", "weight": 2, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "holy-water",
+    "version": 1,
+    "name": "Holy Water",
+    "data": {
+      "category": "adventuring-gear",
+      "weight": 1,
+      "cost": { "gp": 25 },
+      "activities": [
+        {
+          "id": "holy-water-throw",
+          "type": "save",
+          "name": "Holy Water (Throw)",
+          "cost": "action",
+          "range": { "value": 20, "units": "ft" },
+          "save": {
+            "ability": "dex",
+            "dc": { "calc": "custom", "base": 8, "bonus": ["dexMod", "proficiencyBonus"] }
+          },
+          "damage": { "parts": [{ "dice": "2d8", "type": "radiant" }] },
+          "target": { "mode": "single" },
+          "note": "Damages only a Fiend or an Undead."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "hunting-trap",
+    "version": 1,
+    "name": "Hunting Trap",
+    "data": { "category": "adventuring-gear", "weight": 25, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "ink",
+    "version": 1,
+    "name": "Ink",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "ink-pen",
+    "version": 1,
+    "name": "Ink Pen",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "cp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "jug",
+    "version": 1,
+    "name": "Jug",
+    "data": { "category": "adventuring-gear", "weight": 4, "cost": { "cp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "ladder",
+    "version": 1,
+    "name": "Ladder",
+    "data": { "category": "adventuring-gear", "weight": 25, "cost": { "sp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "lamp",
+    "version": 1,
+    "name": "Lamp",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "sp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "bullseye-lantern",
+    "version": 1,
+    "name": "Bullseye Lantern",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "hooded-lantern",
+    "version": 1,
+    "name": "Hooded Lantern",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "lock",
+    "version": 1,
+    "name": "Lock",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "gp": 10 } }
+  },
+  {
+    "kind": "item",
+    "slug": "magnifying-glass",
+    "version": 1,
+    "name": "Magnifying Glass",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 100 } }
+  },
+  {
+    "kind": "item",
+    "slug": "manacles",
+    "version": 1,
+    "name": "Manacles",
+    "data": { "category": "adventuring-gear", "weight": 6, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "map",
+    "version": 1,
+    "name": "Map",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "mirror",
+    "version": 1,
+    "name": "Mirror",
+    "data": { "category": "adventuring-gear", "weight": 0.5, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "net",
+    "version": 1,
+    "name": "Net",
+    "data": { "category": "adventuring-gear", "weight": 3, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "oil-flask",
+    "version": 1,
+    "name": "Oil",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "sp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "paper",
+    "version": 1,
+    "name": "Paper",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "sp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "parchment",
+    "version": 1,
+    "name": "Parchment",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "sp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "perfume",
+    "version": 1,
+    "name": "Perfume",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "basic-poison",
+    "version": 1,
+    "name": "Basic Poison",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 100 } }
+  },
+  {
+    "kind": "item",
+    "slug": "pole",
+    "version": 1,
+    "name": "Pole",
+    "data": { "category": "adventuring-gear", "weight": 7, "cost": { "cp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "iron-pot",
+    "version": 1,
+    "name": "Iron Pot",
+    "data": { "category": "adventuring-gear", "weight": 10, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "pouch",
+    "version": 1,
+    "name": "Pouch",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "sp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "priests-pack",
+    "version": 1,
+    "name": "Priest's Pack",
+    "data": { "category": "adventuring-gear", "weight": 29, "cost": { "gp": 33 } }
+  },
+  {
+    "kind": "item",
+    "slug": "quiver",
+    "version": 1,
+    "name": "Quiver",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "portable-ram",
+    "version": 1,
+    "name": "Portable Ram",
+    "data": { "category": "adventuring-gear", "weight": 35, "cost": { "gp": 4 } }
+  },
+  {
+    "kind": "item",
+    "slug": "rations",
+    "version": 1,
+    "name": "Rations",
+    "data": { "category": "adventuring-gear", "weight": 2, "cost": { "sp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "robe",
+    "version": 1,
+    "name": "Robe",
+    "data": { "category": "adventuring-gear", "weight": 4, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "rope",
+    "version": 1,
+    "name": "Rope",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "sack",
+    "version": 1,
+    "name": "Sack",
+    "data": { "category": "adventuring-gear", "weight": 0.5, "cost": { "cp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "scholars-pack",
+    "version": 1,
+    "name": "Scholar's Pack",
+    "data": { "category": "adventuring-gear", "weight": 22, "cost": { "gp": 40 } }
+  },
+  {
+    "kind": "item",
+    "slug": "shovel",
+    "version": 1,
+    "name": "Shovel",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "signal-whistle",
+    "version": 1,
+    "name": "Signal Whistle",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "cp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "iron-spikes",
+    "version": 1,
+    "name": "Iron Spikes",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "spyglass",
+    "version": 1,
+    "name": "Spyglass",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "gp": 1000 } }
+  },
+  {
+    "kind": "item",
+    "slug": "string",
+    "version": 1,
+    "name": "String",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "sp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "tent",
+    "version": 1,
+    "name": "Tent",
+    "data": { "category": "adventuring-gear", "weight": 20, "cost": { "gp": 2 } }
+  },
+  {
+    "kind": "item",
+    "slug": "tinderbox",
+    "version": 1,
+    "name": "Tinderbox",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "sp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "torch",
+    "version": 1,
+    "name": "Torch",
+    "data": { "category": "adventuring-gear", "weight": 1, "cost": { "cp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "vial",
+    "version": 1,
+    "name": "Vial",
+    "data": { "category": "adventuring-gear", "weight": 0, "cost": { "gp": 1 } }
+  },
+  {
+    "kind": "item",
+    "slug": "waterskin",
+    "version": 1,
+    "name": "Waterskin",
+    "data": { "category": "adventuring-gear", "weight": 5, "cost": { "sp": 2 } }
+  }
+]

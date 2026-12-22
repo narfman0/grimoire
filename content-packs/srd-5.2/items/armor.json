@@ -176,5 +176,20 @@
       "strRequired": 15,
       "modifiers": []
     }
+  },
+  {
+    "kind": "item",
+    "slug": "scale-mail",
+    "version": 1,
+    "name": "Scale Mail",
+    "data": {
+      "category": "armor",
+      "armorType": "medium",
+      "armorClassFormula": { "base": 14, "ability": "dex", "abilityCap": 2 },
+      "weight": 45,
+      "cost": { "gp": 50 },
+      "stealthDisadvantage": true,
+      "modifiers": []
+    }
   }
 ]

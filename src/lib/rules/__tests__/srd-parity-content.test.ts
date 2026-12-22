@@ -1,0 +1,97 @@
+// SRD 5.2 rows added or fixed bringing the party's D&D Beyond characters to
+// parity (phase 2, content batch): the equipment chapter, Resilient's save
+// proficiency, the Bard's level 6-20 features and Bardic Inspiration uses,
+// and the Rogue's martial Finesse/Light weapons. Characters are synthetic.
+
+import { describe, it, expect, beforeAll } from 'vitest';
+import { derive } from '../derive';
+import { loadAllPacks } from './setup/load-packs';
+import type { CharacterDocument, ContentLookup, ContentRow } from '../types';
+
+let PACKS: Map<string, ContentRow>;
+let lookup: ContentLookup;
+
+beforeAll(() => {
+  PACKS = loadAllPacks({ srdWins: true });
+  lookup = (ref) => PACKS.get(`${ref.kind}/${ref.slug}`);
+});
+
+function pc(over: Partial<CharacterDocument> = {}): CharacterDocument {
+  return {
+    id: 'srd-parity',
+    name: 'Parity',
+    classes: [{ slug: 'fighter', level: 1, hpRolledPerLevel: [10] }],
+    species: { kind: 'species', slug: 'human' },
+    feats: [],
+    abilityScores: { str: 14, dex: 16, con: 14, int: 10, wis: 12, cha: 8 },
+    proficienciesChosen: {},
+    inventory: [],
+    spells: { known: [], prepared: [] },
+    currentHp: 10,
+    tempHp: 0,
+    hitDiceSpent: {},
+    conditions: [],
+    modifierToggles: {},
+    ...over
+  };
+}
+
+function equipped(slug: string) {
+  return { contentKind: 'item' as const, contentSlug: slug, version: 1, equipped: true, attuned: false };
+}
+
+const SRD_WEAPONS = [
+  'club', 'dagger', 'greatclub', 'handaxe', 'javelin', 'light-hammer', 'mace', 'quarterstaff', 'sickle', 'spear',
+  'dart', 'light-crossbow', 'shortbow', 'sling',
+  'battleaxe', 'flail', 'glaive', 'greataxe', 'greatsword', 'halberd', 'lance', 'longsword', 'maul', 'morningstar',
+  'pike', 'rapier', 'scimitar', 'shortsword', 'trident', 'warhammer', 'war-pick', 'whip',
+  'blowgun', 'hand-crossbow', 'heavy-crossbow', 'longbow', 'musket', 'pistol'
+];
+
+describe('SRD equipment', () => {
+  // Regression: the SRD pack had 19 of the 38 weapons, so Mace, Handaxe,
+  // Flail, Warhammer, Light Hammer… resolved to nothing.
+  it('has every simple and martial weapon, each with an attack and a mastery', () => {
+    for (const slug of SRD_WEAPONS) {
+      const row = PACKS.get(`item/${slug}`);
+      expect(row?.source, slug).toBe('srd-5.2');
+      expect(row!.data.category, slug).toBe('weapon');
+      expect(typeof row!.data.mastery, slug).toBe('string');
+      const acts = row!.data.activities as Array<{ type: string }>;
+      expect(acts.some((a) => a.type === 'attack'), slug).toBe(true);
+    }
+  });
+
+  it('a Mace attacks for 1d6 bludgeoning + STR', () => {
+    const d = derive(pc({ inventory: [equipped('mace')] }), lookup);
+    const mace = d.actions.find((a) => a.sourceContent.slug === 'mace')!;
+    expect(mace.attackBonus).toBe(4); // STR +2, PB +2
+    expect(mace.damageRolls?.[0]).toEqual({ formula: '1d6+2', type: 'bludgeoning' });
+  });
+
+  it('a Warhammer is versatile (1d10) with the Push mastery', () => {
+    const row = PACKS.get('item/warhammer')!;
+    expect(row.data).toMatchObject({ versatileDamage: '1d10', mastery: 'push', weaponType: 'martial-melee' });
+  });
+
+  it('Scale Mail is medium armor (14 + DEX, max 2)', () => {
+    const d = derive(pc({ inventory: [equipped('scale-mail')] }), lookup);
+    expect(d.stats.ac).toBe(16);
+  });
+
+  it('has ammunition, quiver, tools, gaming sets and instruments', () => {
+    for (const slug of ['arrows', 'bolts', 'sling-bullets', 'quiver', 'tent', 'healers-kit', 'map-or-scroll-case']) {
+      expect(PACKS.get(`item/${slug}`)?.source, slug).toBe('srd-5.2');
+    }
+    expect(PACKS.get('item/calligraphers-supplies')!.data).toMatchObject({ category: 'tool', toolType: 'artisan' });
+    expect(PACKS.get('item/three-dragon-ante')!.data).toMatchObject({ toolType: 'gaming-set' });
+    expect(PACKS.get('item/lute')!.data).toMatchObject({ toolType: 'musical-instrument' });
+  });
+
+  it('Holy Water is a thrown DEX save at DC 8 + DEX + PB for 2d8 radiant', () => {
+    const d = derive(pc({ inventory: [equipped('holy-water')] }), lookup);
+    const throwIt = d.actions.find((a) => a.sourceContent.slug === 'holy-water')!;
+    expect(throwIt.saveDC).toEqual({ ability: 'dex', value: 13 }); // 8 + 3 + 2
+    expect(throwIt.damageRolls?.[0]).toEqual({ formula: '2d8', type: 'radiant' });
+  });
+});

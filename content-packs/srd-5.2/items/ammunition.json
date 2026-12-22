@@ -1,0 +1,67 @@
+[
+  {
+    "kind": "item",
+    "slug": "arrows",
+    "version": 1,
+    "name": "Arrows",
+    "data": {
+      "category": "ammunition",
+      "bundle": 20,
+      "weight": 1,
+      "cost": { "gp": 1 },
+      "usedWith": ["longbow", "shortbow"]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "bolts",
+    "version": 1,
+    "name": "Bolts",
+    "data": {
+      "category": "ammunition",
+      "bundle": 20,
+      "weight": 1.5,
+      "cost": { "gp": 1 },
+      "usedWith": ["light-crossbow", "hand-crossbow", "heavy-crossbow"]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "firearm-bullets",
+    "version": 1,
+    "name": "Firearm Bullets",
+    "data": {
+      "category": "ammunition",
+      "bundle": 10,
+      "weight": 2,
+      "cost": { "gp": 3 },
+      "usedWith": ["musket", "pistol"]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "sling-bullets",
+    "version": 1,
+    "name": "Sling Bullets",
+    "data": {
+      "category": "ammunition",
+      "bundle": 20,
+      "weight": 1.5,
+      "cost": { "cp": 4 },
+      "usedWith": ["sling"]
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "needles",
+    "version": 1,
+    "name": "Needles",
+    "data": {
+      "category": "ammunition",
+      "bundle": 50,
+      "weight": 1,
+      "cost": { "gp": 1 },
+      "usedWith": ["blowgun"]
+    }
+  }
+]
