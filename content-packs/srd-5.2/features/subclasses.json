@@ -2332,6 +2332,18 @@
           "value": true
         }
       ],
+      "choices": {
+        "modifierFromChoice": {
+          "label": "Divine affinity",
+          "options": [
+            { "id": "good", "label": "Good", "description": "Affinity spell: cure-wounds.", "modifiers": [] },
+            { "id": "evil", "label": "Evil", "description": "Affinity spell: inflict-wounds.", "modifiers": [] },
+            { "id": "law", "label": "Law", "description": "Affinity spell: bless.", "modifiers": [] },
+            { "id": "chaos", "label": "Chaos", "description": "Affinity spell: bane.", "modifiers": [] },
+            { "id": "neutrality", "label": "Neutrality", "description": "Affinity spell: protection-from-evil-and-good.", "modifiers": [] }
+          ]
+        }
+      },
       "note": "XGtE p.50 / Sorcerer Divine Soul L1 (granted at L3 in 2024 framework). Expands known spell pool to include Cleric spells. The affinity choice and its bonus spell are tracked via character notes until the engine supports cross-list spell selection."
     }
   },
