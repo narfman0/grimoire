@@ -58,7 +58,8 @@ describe('POST /api/auth/login', () => {
     await expectHttpError(attempt('dratheous'), 429);
     // someone at another address is not affected
     expect((await attempt('dratheous', PASSWORD, '198.51.100.4')).status).toBe(200);
-  });
+    // ~40 scrypt hashes: slow when the whole suite runs in parallel
+  }, 30_000);
 
   it('locks the account after ten wrong passwords in a row', async () => {
     for (let i = 0; i < 10; i++) await expectHttpError(attempt('dratheous', 'wrong', `198.51.100.${i}`), 401);
