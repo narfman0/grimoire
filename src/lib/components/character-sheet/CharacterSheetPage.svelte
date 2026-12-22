@@ -1605,8 +1605,26 @@
   let editAsiMode: 'one' | 'split' = 'one';
   let editAsiSelections: string[] = [''];
 
-  function openAsiEdit(f: { slug: string; authorUserId?: string | null; choices?: Record<string, unknown> }, asiBudget: number) {
-    const key = `${f.slug}|${f.authorUserId ?? ''}`;
+  // Feat rows are addressed by position: a repeatable feat taken twice is
+  // two entries with the same slug, each with its own picks.
+  function featKey(f: { slug: string; authorUserId?: string | null }, index: number): string {
+    return `${index}|${f.slug}|${f.authorUserId ?? ''}`;
+  }
+  /** The document's feat at `index` if it is still the same feat — a rebase
+   *  onto a newer document may have shifted the list. */
+  function featAt(
+    d: { feats: Array<{ slug: string; authorUserId?: string | null; choices?: Record<string, unknown> }> },
+    f: { slug: string; authorUserId?: string | null },
+    index: number
+  ) {
+    const same = (x: { slug: string; authorUserId?: string | null } | undefined) =>
+      !!x && x.slug === f.slug && (x.authorUserId ?? null) === (f.authorUserId ?? null);
+    if (same(d.feats[index])) return index;
+    return d.feats.findIndex(same);
+  }
+
+  function openAsiEdit(f: { slug: string; authorUserId?: string | null; choices?: Record<string, unknown> }, index: number) {
+    const key = featKey(f, index);
     if (editingAsiKey === key) { editingAsiKey = null; return; }
     const existing = (f.choices?.asis as Array<{ ability: string; bonus: number }> | undefined) ?? [];
     if (existing.length > 1) {
@@ -1637,7 +1655,7 @@
     });
   }
 
-  async function saveAsiChoices(f: { slug: string; authorUserId?: string | null }, asiBudget: number) {
+  async function saveAsiChoices(f: { slug: string; authorUserId?: string | null }, index: number, asiBudget: number) {
     const asis: Array<{ ability: string; bonus: number }> = [];
     if (editAsiMode === 'one') {
       if (editAsiSelections[0]) asis.push({ ability: editAsiSelections[0], bonus: asiBudget });
@@ -1647,10 +1665,9 @@
       }
     }
     await patchDocument((d) => {
-      const feat = d.feats.find(
-        (x) => x.slug === f.slug && (x.authorUserId ?? null) === (f.authorUserId ?? null)
-      );
-      if (!feat) return;
+      const at = featAt(d, f, index);
+      if (at < 0) return;
+      const feat = d.feats[at];
       feat.choices = { ...(feat.choices ?? {}), asis };
     });
     editingAsiKey = null;
@@ -1743,19 +1760,17 @@
     showFeatPicker = false;
     featPickerKey = '';
   }
-  async function removeFeat(slug: string, authorUserId: string | null | undefined) {
+  async function removeFeat(f: { slug: string; authorUserId?: string | null }, index: number) {
     await patchDocument((d) => {
-      d.feats = d.feats.filter(
-        (f) => !(f.slug === slug && (f.authorUserId ?? null) === (authorUserId ?? null))
-      );
+      const at = featAt(d, f, index);
+      if (at >= 0) d.feats.splice(at, 1);
     });
   }
 
   /** Pick out the player's locked-in choices for an installed feat. Used by
    *  the list display to show "Skill Expert (Dex / Investigation / Perception)". */
-  function describeFeatChoices(slug: string): string {
-    const f = charDoc?.feats.find((x) => x.slug === slug);
-    const c = f?.choices as
+  function describeFeatChoices(f: { choices?: Record<string, unknown> }): string {
+    const c = f.choices as
       | {
           asis?: Array<{ ability: string; bonus: number }>;
           asi?: { ability?: string };
@@ -3798,9 +3813,9 @@
             </div>
           </li>
         {/if}
-        {#each charDoc.feats as f (`${f.slug}|${f.authorUserId ?? ''}`)}
+        {#each charDoc.feats as f, fi (featKey(f, fi))}
           {@const meta = featMeta(f.slug, f.authorUserId)}
-          {@const expandedKey = `feat-expand-${f.slug}-${f.authorUserId ?? ''}`}
+          {@const expandedKey = `feat-expand-${fi}-${f.slug}-${f.authorUserId ?? ''}`}
           <li class="text-xs">
             <div class="flex items-center gap-2 px-2 py-1">
               <button
@@ -3822,8 +3837,8 @@
                       <span class="ml-1 rounded border border-indigo-800/60 bg-indigo-950/40 px-1 text-[9px] uppercase tracking-wide text-indigo-300">homebrew</span>
                     {/if}
                     {#if meta?.category}<span class="ml-1 text-slate-600">· {meta.category}</span>{/if}
-                    {#if describeFeatChoices(f.slug)}
-                      <span class="ml-1 text-[10px] text-emerald-300/80">{describeFeatChoices(f.slug)}</span>
+                    {#if describeFeatChoices(f)}
+                      <span class="ml-1 text-[10px] text-emerald-300/80">{describeFeatChoices(f)}</span>
                     {/if}
                     {#if meta?.source}<span class="ml-1 text-[10px] text-slate-600">({meta.source})</span>{/if}
                     {#if meta?.description}
@@ -3836,8 +3851,8 @@
                     {#if meta?.prerequisite}
                       <div><span class="text-slate-500">Prerequisite:</span> {meta.prerequisite}</div>
                     {/if}
-                    {#if describeFeatChoices(f.slug)}
-                      <div class="text-emerald-300/80">{describeFeatChoices(f.slug)}</div>
+                    {#if describeFeatChoices(f)}
+                      <div class="text-emerald-300/80">{describeFeatChoices(f)}</div>
                     {/if}
                     {#if meta?.description}
                       <p class="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap border-t border-slate-800 pt-2 text-slate-300">{meta.description}</p>
@@ -3847,13 +3862,12 @@
                 </HoverPopup>
               </button>
               {#if meta?.asiBudget != null}
-                {@const asiKey = `${f.slug}|${f.authorUserId ?? ''}`}
-                {@const asiBudgetEdit = meta.asiBudget ?? 2}
+                {@const asiKey = featKey(f, fi)}
                 <button
                   class="text-[10px] text-slate-400 hover:text-indigo-300"
                   disabled={busy}
                   title="Configure ability bumps"
-                  on:click={() => openAsiEdit(f, asiBudgetEdit)}
+                  on:click={() => openAsiEdit(f, fi)}
                 >
                   {editingAsiKey === asiKey ? '▴' : '▾'}
                 </button>
@@ -3862,13 +3876,13 @@
                 class="text-[10px] text-slate-500 hover:text-red-400"
                 disabled={busy}
                 title="Remove feat"
-                on:click={() => removeFeat(f.slug, f.authorUserId)}
+                on:click={() => removeFeat(f, fi)}
               >
                 ×
               </button>
             </div>
 
-            {#if meta?.asiBudget != null && editingAsiKey === `${f.slug}|${f.authorUserId ?? ''}`}
+            {#if meta?.asiBudget != null && editingAsiKey === featKey(f, fi)}
               {@const asiBudget = meta.asiBudget}
               {@const asiAllowed = meta.abilityChoices?.length ? meta.abilityChoices : ABILITY_KEYS}
               <div class="border-t border-slate-800/60 bg-slate-950/40 px-3 py-2">
@@ -3917,7 +3931,7 @@
                       const required = editAsiMode === 'one' ? 1 : asiBudget;
                       return filled.length < required || new Set(filled).size < required;
                     })()}
-                    on:click={() => saveAsiChoices(f, asiBudget)}
+                    on:click={() => saveAsiChoices(f, fi, asiBudget)}
                   >
                     Save
                   </button>
