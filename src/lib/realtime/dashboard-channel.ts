@@ -78,7 +78,10 @@ export function connectDashboard(opts: {
 }): ConnectedDashboard {
   let current = opts.seed;
   const data = writable<PartyDashboard>(opts.seed);
-  const status = writable<DashboardStatus>('connecting');
+  // The seed is the dashboard the page load just built, so the channel
+  // starts 'open' and doesn't poll at once (that rebuilt the same dashboard
+  // on the server right after SSR); the first poll comes one interval later.
+  const status = writable<DashboardStatus>('open');
   const live = writable(false);
   let timer: ReturnType<typeof setInterval> | null = null;
   let interval = 0;
@@ -166,7 +169,6 @@ export function connectDashboard(opts: {
   }
 
   if (typeof window !== 'undefined') {
-    void poll();
     schedule(POLL_INTERVAL_MS);
     if (opts.liveUrl) connectLive(opts.liveUrl);
   }
