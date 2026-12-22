@@ -2808,6 +2808,17 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     (perceptionCell.advantage && !perceptionCell.disadvantage ? 5 : 0) -
     (perceptionCell.disadvantage && !perceptionCell.advantage ? 5 : 0);
 
+  // 2014 Jack of All Trades covers every ability check that doesn't
+  // already use the Proficiency Bonus, initiative included (a Dexterity
+  // check). The 2024 feature is limited to checks with a skill, so it
+  // doesn't reach initiative — D&D Beyond shows the same split.
+  const initiativeHasProficiency = eligibleMods.some(
+    (m) => m.kind === 'stat-modifier' && m.raw.target === 'initiative' && m.raw.value === 'proficiencyBonus'
+  );
+  const jackOfAllTradesInitiative =
+    halfProfBonus > 0 && !initiativeHasProficiency && rulesEdition(character, content) === '2014'
+      ? halfProfBonus
+      : 0;
   const stats: StatBlock = {
     abilities,
     saves,
@@ -2816,7 +2827,13 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     hp: { current: character.currentHp, max: hpMax, temp: character.tempHp },
     speeds,
     proficiencyBonus,
-    initiative: applyTarget(allMods, character, 'initiative', abilities.dex.mod, ctx) as number,
+    initiative: applyTarget(
+      allMods,
+      character,
+      'initiative',
+      abilities.dex.mod + jackOfAllTradesInitiative,
+      ctx
+    ) as number,
     initiativeAdvantage: eligibleMods.some(
       (m) =>
         m.kind === 'stat-modifier' &&
