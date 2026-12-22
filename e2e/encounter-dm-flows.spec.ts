@@ -484,7 +484,9 @@ test('DM previews and adds a monster from the catalog', async ({ browser, baseUR
   await expect(page.locator('li').filter({ hasText: 'Ogre' }).first()).toBeVisible();
   // HP came from the picker's summary; the statblock from the server by slug.
   const state = (await (await dm.api.get(`/api/encounters/${encounterId}/state`)).json()) as {
-    participants: Array<{ name: string; maxHp: number | null }>;
+    participants: Array<{ id: string; name: string }>;
+    participantHp: Record<string, { maxHp: number | null }>;
   };
-  expect(state.participants.find((p) => p.name === 'Ogre')?.maxHp).toBeGreaterThan(0);
+  const ogre = state.participants.find((p) => p.name === 'Ogre');
+  expect(state.participantHp[ogre!.id]?.maxHp).toBeGreaterThan(0);
 });
