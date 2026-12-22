@@ -29,15 +29,18 @@ import {
 } from '$lib/session-log/diff';
 import { applyPcVitals } from '$lib/server/encounter/pc-vitals';
 
+/** Why a document write happened, when it folds into one log row. */
+export type LogReason = RestKind | 'ddb-sync';
+
 export interface RecordOptions {
   characterId: string;
   /** Raw stored JSON (characters.document) before and after the write. */
   before: string | null;
   after: string | null;
   actorUserId: string | null;
-  /** Client hint from the sheet's rest buttons — folds the rest's many
-   *  changes into one "took a long rest" row. */
-  reason?: RestKind;
+  /** Client hint that folds many changes into one row: the sheet's rest
+   *  buttons ("took a long rest") or the D&D Beyond sync. */
+  reason?: LogReason;
   /** Set when this write is itself a correction of an earlier row. */
   amendsLogId?: string;
 }
@@ -94,8 +97,19 @@ export function rowsForChanges(
   who: string,
   changes: CharacterChange[],
   names: NameResolver,
-  reason?: RestKind
+  reason?: LogReason
 ): Array<{ kind: string; summary: string; detail: unknown }> {
+  if (reason === 'ddb-sync') {
+    const texts = changes.map((c) => describeChange(who, c, names));
+    const n = changes.length;
+    return [
+      {
+        kind: 'sync',
+        summary: `${who} was synced from D&D Beyond (${n} change${n === 1 ? '' : 's'})`,
+        detail: { reason, changes: changes.map((c, i) => ({ ...c, text: texts[i] })) }
+      }
+    ];
+  }
   if (reason) {
     const hp = changes.find((c) => c.kind === 'hp');
     const extra =

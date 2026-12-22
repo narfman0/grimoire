@@ -411,10 +411,11 @@ export const UpdateCharacterRequest = z
      *  character so the client can rebase and retry. Omit for plain
      *  last-write-wins (backward compatible). */
     baseUpdatedAt: z.number().int().nonnegative().optional(),
-    /** Session-log hint from the sheet's rest buttons: the server folds the
-     *  rest's many document changes into one "took a long rest" entry.
-     *  Purely descriptive — it changes nothing about what is written. */
-    logReason: z.enum(['short-rest', 'long-rest']).optional()
+    /** Session-log hint: the server folds the write's many document changes
+     *  into one entry, "took a long rest" (the sheet's rest buttons) or
+     *  "was synced from D&D Beyond" (the sync script). Purely descriptive:
+     *  it changes nothing about what is written. */
+    logReason: z.enum(['short-rest', 'long-rest', 'ddb-sync']).optional()
   })
   .refine((v) => v.name !== undefined || v.slug !== undefined || v.document !== undefined, {
     message: 'at least one field required'

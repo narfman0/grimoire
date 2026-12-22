@@ -154,7 +154,8 @@
     rest: '☾',
     inventory: '⚲',
     level: '▲',
-    note: '✎'
+    note: '✎',
+    sync: '⇅'
   };
 
   function when(ms: number) {

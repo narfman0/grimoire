@@ -104,6 +104,20 @@ describe('session log — character write hook', () => {
     expect(entries[0].summary).toBe('Hero took a long rest (HP 20 → 27)');
   });
 
+  it('folds a D&D Beyond sync into one entry', async () => {
+    const { playerId, heroId, doc } = await fixture(db);
+    await patchDoc(
+      asUser(playerId),
+      heroId,
+      { ...doc, currentHp: 27, conditions: ['poisoned'] },
+      { logReason: 'ddb-sync' }
+    );
+    const entries = await timeline(asUser(playerId));
+    expect(entries).toHaveLength(1);
+    expect(entries[0].kind).toBe('sync');
+    expect(entries[0].summary).toBe('Hero was synced from D&D Beyond (2 changes)');
+  });
+
   it('logs PUT writes and scoped vitals writes (encounter conditions, table damage)', async () => {
     const { dmId, playerId, campaignId, heroId, doc } = await fixture(db);
     const put = await CHARACTER_PUT(
