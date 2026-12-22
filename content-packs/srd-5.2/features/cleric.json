@@ -62,14 +62,17 @@
     "version": 1,
     "name": "Divine Order: Thaumaturge",
     "data": {
-      "description": "You learn one additional cleric cantrip and gain proficiency in one of the following skills: Arcana, History, Nature, or Religion.",
+      "description": "You know one extra cantrip from the Cleric spell list. Your Intelligence (Arcana or Religion) checks gain a bonus equal to your Wisdom modifier (minimum of +1).",
       "ownerKind": "feature",
       "ownerSlug": "divine-order",
-      "note": "SRD 5.2 Thaumaturge: Extra cleric cantrip (pick from SRD cantrips) + proficiency in one of Arcana/History/Nature/Religion. WisMod bonus to the chosen skill cannot be gated on the skill pick — engine limitation; omitted.",
+      "note": "SRD 5.2 Thaumaturge: one extra cleric cantrip, and your Wisdom modifier (minimum +1) added to Intelligence (Arcana) and Intelligence (Religion) checks.",
       "choices": {
-        "spell": { "allowedSpells": ["sacred-flame","toll-the-dead","guidance","light"] },
-        "skillProficiencies": { "allowedSkills": ["arcana","history","nature","religion"], "pick": 1 }
-      }
+        "spell": { "allowedSpells": ["sacred-flame","toll-the-dead","guidance","light"] }
+      },
+      "modifiers": [
+        { "kind": "stat-modifier", "target": "skill.arcana", "mode": "ADD", "value": "max(1, wisMod)" },
+        { "kind": "stat-modifier", "target": "skill.religion", "mode": "ADD", "value": "max(1, wisMod)" }
+      ]
     }
   },
   {
