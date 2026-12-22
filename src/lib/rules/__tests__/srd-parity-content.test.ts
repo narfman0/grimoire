@@ -95,3 +95,22 @@ describe('SRD equipment', () => {
     expect(throwIt.damageRolls?.[0]).toEqual({ formula: '2d8', type: 'radiant' });
   });
 });
+
+describe('Resilient (SRD 5.2)', () => {
+  // Regression: the row declared only the +1, so the save proficiency was
+  // never granted (Ray'Quasar's CON save +4 vs +8).
+  it('grants proficiency in the chosen saving throw', () => {
+    const base = derive(pc({ classes: [{ slug: 'wizard', level: 4, hpRolledPerLevel: [6, 4, 4, 4] }] }), lookup);
+    const d = derive(
+      pc({
+        classes: [{ slug: 'wizard', level: 4, hpRolledPerLevel: [6, 4, 4, 4] }],
+        feats: [{ kind: 'feat', slug: 'resilient', version: 1, choices: { asi: { ability: 'con' }, savingThrow: { ability: 'con' } } }]
+      }),
+      lookup
+    );
+    expect(base.stats.saves.con.proficient).toBe(false);
+    expect(d.stats.abilities.con.score).toBe(15);
+    expect(d.stats.saves.con.proficient).toBe(true);
+    expect(d.stats.saves.con.bonus).toBe(4); // +2 CON, +2 PB
+  });
+});

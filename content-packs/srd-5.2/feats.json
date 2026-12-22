@@ -590,9 +590,19 @@
             "wis",
             "cha"
           ]
+        },
+        "savingThrow": {
+          "allowedAbilities": [
+            "str",
+            "dex",
+            "con",
+            "int",
+            "wis",
+            "cha"
+          ]
         }
       },
-      "note": "2024 SRD 5.2 Resilient. Choose one ability you lack save proficiency in; +1 to that ability (max 20) and gain saving-throw proficiency in it. The +1 and save-proficiency are emitted by the engine from character.feats[].choices.ability (analogous to background ASI distribution). No fixed modifiers at the feat level because the ability is per-character.",
+      "note": "2024 SRD 5.2 Resilient. Choose one ability you lack save proficiency in; +1 to that ability (max 20) and gain saving-throw proficiency in it. Both key off the same ability: the +1 comes from choices.asi and the save proficiency from choices.savingThrow (pick the same ability in each).",
       "modifiers": []
     }
   },
