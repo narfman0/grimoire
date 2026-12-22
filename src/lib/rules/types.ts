@@ -773,6 +773,10 @@ export interface Action {
    *  target moves"). One entry per cantrip; dice already scaled to the
    *  character level. See WeaponCantripDeclaration. */
   cantripRiders?: CantripRider[];
+  /** An item action's inventory slot name, when the slot has one (a
+   *  custom name, or D&D Beyond's "Greatsword, +1" on a bound +1 Weapon).
+   *  The sheet's attack table shows it in place of the row's name. */
+  itemLabel?: string;
   /** Set on an attack synthesized from a weapon cantrip that changes the
    *  weapon itself (Shillelagh): the weapon attack it was built from. */
   viaWeapon?: { actionId: string; kind: string; slug: string; name: string };

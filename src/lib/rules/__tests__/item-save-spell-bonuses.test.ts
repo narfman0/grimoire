@@ -141,12 +141,47 @@ describe('bound weapon with a cast-spell activity (Enspelled Weapon)', () => {
       zealotWith(slot('test-enspelled', { choices: { baseWeapon: 'halberd', spell: 'misty-step' } })),
       lookupWith([ENSPELLED])
     );
-    const attack = d.actions.find((a) => a.id === 'item/test-enspelled/test-enspelled-attack');
+    const attack = d.actions.find((a) => a.id === 'item/test-enspelled/test-enspelled-halberd-attack');
     expect(attack).toBeDefined();
     expect(attack!.type).toBe('attack');
     // Halberd: STR +3, martial proficiency +2, 1d10 slashing.
     expect(attack!.attackBonus).toBe(5);
     expect(attack!.damageRolls?.[0].formula).toMatch(/^1d10\+3$/);
+  });
+
+  // Regression: Flux's "Greatsword, +1" and "Maul, +1" are two slots of the
+  // one +1 Weapon row; both attacks had the same id (the second shadowed
+  // the first) and the sheet named both "+1 Weapon".
+  it('two slots of one bound row are two attacks, named by their slots', () => {
+    const PLUS1 = item('test-plus-1', {
+      category: 'weapon',
+      rarity: 'uncommon',
+      baseWeaponFromChoice: true,
+      choices: { baseWeapon: { label: 'Base weapon' } },
+      modifiers: [
+        { kind: 'stat-modifier', target: 'attack.bonus', mode: 'ADD', value: 1 },
+        { kind: 'stat-modifier', target: 'damage.bonus', mode: 'ADD', value: 1 }
+      ]
+    });
+    const c: CharacterDocument = {
+      ...zealot.CHARACTER,
+      conditions: [],
+      inventory: [
+        ...zealot.CHARACTER.inventory.map((x) => ({ ...x, equipped: false })),
+        slot('test-plus-1', { attuned: false, name: 'Greatsword, +1', choices: { baseWeapon: 'greatsword' } }),
+        slot('test-plus-1', { attuned: false, name: 'Maul, +1', choices: { baseWeapon: 'maul' } })
+      ]
+    };
+    const d = derive(c, lookupWith([PLUS1]));
+    const attacks = d.actions.filter((a) => a.sourceContent.slug === 'test-plus-1' && a.type === 'attack');
+    expect(attacks.map((a) => a.id).sort()).toEqual([
+      'item/test-plus-1/test-plus-1-greatsword-attack',
+      'item/test-plus-1/test-plus-1-maul-attack'
+    ]);
+    expect(Object.fromEntries(attacks.map((a) => [a.itemLabel, a.damageRolls?.[0].type]))).toEqual({
+      'Greatsword, +1': 'slashing',
+      'Maul, +1': 'bludgeoning'
+    });
   });
 
   it('adds no attack without a base weapon pick', () => {

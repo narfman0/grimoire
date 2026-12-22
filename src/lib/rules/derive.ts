@@ -112,6 +112,8 @@ interface ActiveContent {
     index: number;
     choices?: Record<string, unknown>;
     stored?: StoredSpell[];
+    /** The slot's display name, when it has one (Action.itemLabel). */
+    name?: string;
   };
 }
 
@@ -1054,7 +1056,8 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
         attuned: slot.attuned === true,
         index: slotIndex,
         ...(slot.choices && typeof slot.choices === 'object' ? { choices: slot.choices } : {}),
-        ...(Array.isArray(slot.stored) ? { stored: slot.stored } : {})
+        ...(Array.isArray(slot.stored) ? { stored: slot.stored } : {}),
+        ...(typeof slot.name === 'string' && slot.name ? { name: slot.name } : {})
       }
     });
   }
@@ -3161,6 +3164,7 @@ function assembleActivities(s: DerivePhaseState): void {
         s.boundWeaponData.set(`item/${a.row.slug}/${bound.activity.id as string}`, bound.source.data);
         const action = realizeActivity(bound.activity, bound.source, character, stats, content, ctx);
         if (action) {
+          if (a.inventorySlot?.name) action.itemLabel = a.inventorySlot.name;
           if (action.type === 'attack' && action.attackAbility) {
             if (typeof charCritThreshold === 'number' && charCritThreshold < 20)
               action.critThreshold = charCritThreshold;
@@ -3174,6 +3178,7 @@ function assembleActivities(s: DerivePhaseState): void {
     for (const act of activities) {
       const action = realizeActivity(act, realizeSource, character, stats, content, ctx);
       if (!action) continue;
+      if (a.row.kind === 'item' && a.inventorySlot?.name) action.itemLabel = a.inventorySlot.name;
       // Crit fields only land on weapon attacks. Spell attacks crit on 20
       // and don't roll extra weapon dice.
       if (action.type === 'attack' && action.attackAbility && action.attackAbility !== undefined) {
@@ -5858,14 +5863,18 @@ function resolveBoundWeaponSynthesis(
   const source: ActiveContent = { ...a, data: merged };
   const baseActs = (baseRow.data.activities as Array<Record<string, unknown>> | undefined) ?? [];
   const attackAct = baseActs.find((x) => x && x.type === 'attack');
+  // The id names the base: two slots of one generic row bound to
+  // different weapons (Greatsword, +1 and Maul, +1 on `1-weapon`) are two
+  // actions.
+  const id = `${a.row.slug}-${pick}-attack`;
   if (attackAct) {
     return {
-      activity: { ...attackAct, id: `${a.row.slug}-attack`, name: `${a.row.name} Attack` },
+      activity: { ...attackAct, id, name: `${a.row.name} Attack` },
       source
     };
   }
   const synth = synthesizeWeaponActivity(a.row.slug, a.row.name, merged);
-  return synth ? { activity: synth, source } : null;
+  return synth ? { activity: { ...synth, id }, source } : null;
 }
 
 /** Spell-storage cast actions (see the spellStorage block in

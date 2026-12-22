@@ -366,6 +366,8 @@ interface ActionLike {
   /** Why it can't be used now (a spell while raging). */
   unavailable?: string;
   advantage?: boolean;
+  /** The inventory slot's own name for an item action (see Action.itemLabel). */
+  itemLabel?: string;
   /** Weapon-cantrip riders on a weapon attack (Booming Blade). */
   cantripRiders?: Array<{ name: string; damage: Array<{ formula: string; type: string }> }>;
   /** Set on a weapon-cantrip attack variant (Shillelagh Using Colossus). */
@@ -656,7 +658,7 @@ export function weaponAttackRows(
     }
     rows.push({
       id: a.id,
-      name: kind === 'item' ? (row?.name ?? stripCast(a.name)) : stripCast(a.name),
+      name: kind === 'item' ? (a.itemLabel ?? row?.name ?? stripCast(a.name)) : stripCast(a.name),
       hit: fmtMod(a.attackBonus),
       damage,
       notes: notes.join(', '),

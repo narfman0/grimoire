@@ -80,7 +80,7 @@ describe('base-weapon binding', () => {
     );
 
     const attack = d.actions.find(
-      (a) => a.id === 'item/test-enspelled-sword/test-enspelled-sword-attack'
+      (a) => a.id.startsWith('item/test-enspelled-sword/test-enspelled-sword-') && a.id.endsWith('-attack')
     );
     expect(attack).toBeDefined();
     expect(attack!.name).toBe('Test Enspelled Sword Attack');
@@ -123,7 +123,7 @@ describe('base-weapon binding', () => {
       lookup
     );
     const attack = d.actions.find(
-      (a) => a.id === 'item/test-enspelled-sword/test-enspelled-sword-attack'
+      (a) => a.id.startsWith('item/test-enspelled-sword/test-enspelled-sword-') && a.id.endsWith('-attack')
     );
     // 3 (STR) + 2 (prof) + 1 (item bonus) + 2 (weapon.kind-gated modifier).
     expect(attack!.attackBonus).toBe(8);
@@ -198,7 +198,7 @@ describe('base-weapon binding', () => {
       lookup
     );
     const attack = d.actions.find(
-      (a) => a.id === 'item/test-enspelled-sword/test-enspelled-sword-attack'
+      (a) => a.id.startsWith('item/test-enspelled-sword/test-enspelled-sword-') && a.id.endsWith('-attack')
     );
     expect(attack).toBeDefined();
     // Finesse from the base: STR +3 vs DEX +1 → STR wins for this character.
