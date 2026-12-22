@@ -236,6 +236,21 @@ describe('GET /api/characters/[id]/options', () => {
       expect(tough.abilityChoices).toEqual([]);
     });
 
+    // The sheet's feat picker greys out a feat already taken unless the
+    // row says it can be taken again (Ability Score Improvement).
+    it('feats: repeatable from the row, false when absent', async () => {
+      const opts = await list('feat', [
+        {
+          kind: 'feat',
+          slug: 'test-repeatable',
+          name: 'Test Repeatable',
+          data: { category: 'general', repeatable: true }
+        }
+      ]);
+      expect(opts.find((o) => o.slug === 'test-repeatable')!.repeatable).toBe(true);
+      expect(opts.find((o) => o.slug === 'tough')!.repeatable).toBe(false);
+    });
+
     it('items: a homebrew dice-string damage normalises to the array shape', async () => {
       const opts = await list('item', [
         { kind: 'item', slug: 'club', name: 'Club', data: { category: 'weapon', weaponType: 'simple', damage: '1d4', damageType: 'bludgeoning', mastery: 'slow' } }

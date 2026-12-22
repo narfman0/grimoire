@@ -74,6 +74,8 @@ export interface SpellOption extends OptionBase {
 export interface FeatOption extends OptionBase {
   category: string;
   prerequisite: string;
+  /** The feat can be taken more than once (each copy keeps its picks). */
+  repeatable: boolean;
   abilityChoices: string[];
   asiBudget: number | null;
   choices: {
@@ -330,11 +332,13 @@ const BUILDERS: { [K in PickerKind]: Builder<PickerOptionsByKind[K]> } = {
       abilityChoices?: string[];
       asiBudget?: number;
       choices?: FeatOption['choices'];
+      repeatable?: boolean;
       description?: string;
     };
     return {
       category: data.category ?? '',
       prerequisite: data.prerequisite ?? '',
+      repeatable: data.repeatable === true,
       abilityChoices: data.abilityChoices ?? [],
       asiBudget: data.asiBudget ?? null,
       choices: data.choices ?? null,

@@ -20,6 +20,7 @@ const feat = (slug: string, extra: Record<string, unknown> = {}) =>
     prerequisite: '',
     abilityChoices: [],
     asiBudget: null,
+    repeatable: false,
     choices: null,
     ...extra
   }) as PickerLists['feat'][number];

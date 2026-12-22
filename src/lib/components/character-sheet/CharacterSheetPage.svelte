@@ -1747,7 +1747,13 @@
     }
     await patchDocument((d) => {
       // Dedupe per (slug, authorUserId) — Alice's and Bob's "alert" coexist.
-      if (d.feats.some((f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId)) return;
+      // A repeatable feat (Ability Score Improvement, Elemental Adept) can
+      // be taken again; each copy keeps its own picks.
+      if (
+        !opt.repeatable &&
+        d.feats.some((f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId)
+      )
+        return;
       d.feats.push({
         kind: 'feat',
         slug: opt.slug,
@@ -3968,9 +3974,11 @@
           >
             <option value="">— pick a feat —</option>
             {#each featOptions as opt}
-              {@const taken = charDoc.feats.some(
-                (f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId
-              )}
+              {@const taken =
+                !opt.repeatable &&
+                charDoc.feats.some(
+                  (f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId
+                )}
               <option value={opt.pickerId} disabled={taken}>
                 {opt.name}{#if opt.category} ({opt.category}){/if} — {opt.source}{#if opt.isSubscribed} · subscribed{:else if opt.isHomebrew} · homebrew{/if}{#if taken} · already taken{/if}
               </option>
@@ -3983,9 +3991,10 @@
               (() => {
                 const opt = featByPickerId(featPickerKey);
                 return opt
-                  ? charDoc.feats.some(
-                      (f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId
-                    )
+                  ? !opt.repeatable &&
+                      charDoc.feats.some(
+                        (f) => f.slug === opt.slug && (f.authorUserId ?? null) === opt.authorUserId
+                      )
                   : true;
               })() ||
               (!!pickedFeatChoices?.asi && !featDraftAbility) ||
