@@ -439,7 +439,12 @@ export function actionsByEconomy(derived: {
   const seen = new Set<string>();
   const resourceById = new Map(derived.resources.map((r) => [r.id, r]));
 
+  // Keyed {#each} blocks throw on a repeated key and blank the whole sheet,
+  // so one action id lists once.
+  const actionIds = new Set<string>();
   for (const a of derived.actions) {
+    if (actionIds.has(a.id)) continue;
+    actionIds.add(a.id);
     if (a.sourceContent.kind === 'spell') continue;
     if (a.type === 'cast-spell') continue;
     // Weapon/natural attacks live in the weapon attacks table.
@@ -961,10 +966,12 @@ export function featuresAndTraits(
   sections.push({
     key: 'feats',
     title: 'Feats',
-    entries: featRefs.map((f) => {
+    entries: featRefs.map((f, i) => {
       const row = lookup({ kind: 'feat', slug: f.slug, authorUserId: f.authorUserId ?? undefined });
       return {
-        key: `feat:${f.slug}:${f.authorUserId ?? ''}`,
+        // Index too: a feat taken twice (Ability Score Improvement at 4
+        // and 8) gave duplicate {#each} keys, which crashed the sheet.
+        key: `feat:${f.slug}:${f.authorUserId ?? ''}:${i}`,
         name: row?.name ?? titleCase(f.slug),
         source: sourceLabel(row?.source),
         level: null,

@@ -121,4 +121,15 @@ describe('background origin feat', () => {
     expect(claimedFeatCount(doc({ feats: [{ kind: 'feat', slug: 'tough' }] }), lookup)).toBe(1);
     expect(claimedFeatCount(doc({ background: { kind: 'background', slug: 'test-orphan', choices: { originFeat: 'no-such-feat' } } }), lookup)).toBe(0);
   });
+
+  it('gives a feat taken twice distinct sheet keys', () => {
+    // Freya (bard 11) lists Ability Score Improvement twice; duplicate
+    // {#each} keys threw each_key_duplicate and left her sheet blank.
+    const asi = { kind: 'feat' as const, slug: 'ability-score-improvement' };
+    const twice = doc({ feats: [asi, asi] });
+    const sections = featuresAndTraits(twice, derive(twice, lookup), lookup);
+    const feats = sections.find((s) => s.key === 'feats')!;
+    expect(feats.entries).toHaveLength(3);
+    for (const s of sections) expect(new Set(s.entries.map((e) => e.key)).size).toBe(s.entries.length);
+  });
 });

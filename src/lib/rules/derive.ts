@@ -1167,9 +1167,16 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       });
     }
   }
+  // A class can list one feature at several levels (SRD Paladin's Channel
+  // Oath at 2 and 9; its uses scale by table). It still applies once:
+  // twice gave duplicate actions, which crashed the sheet's keyed lists.
+  const seenFeatureRefs = new Set<string>();
   for (const { ref: r } of featureRefs) {
     const row = content(r);
     if (!row) continue;
+    const featureKey = `${row.kind}/${row.slug}/${r.authorUserId ?? ''}`;
+    if (seenFeatureRefs.has(featureKey)) continue;
+    seenFeatureRefs.add(featureKey);
     // Feature applicability: minLevel against owning class/subclass/species level.
     const data = row.data;
     const ownerKind = data.ownerKind as string | undefined;
