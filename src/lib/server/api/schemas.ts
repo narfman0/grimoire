@@ -299,7 +299,22 @@ export const CharacterDocument = z
           status: z.enum(['summoned', 'dismissed']),
           sharesInitiative: z.boolean().optional(),
           /** This companion carries the rider — see Derived.mountEffects. */
-          isMount: z.boolean().optional()
+          isMount: z.boolean().optional(),
+          /** Owner-scaled statistics — CompanionScaling in rules/types.ts.
+           *  Values are evaluateValue shapes (numbers, token strings,
+           *  `{ perClass, table }` objects), so they stay `unknown`. */
+          scaling: z
+            .object({
+              ac: z.unknown().optional(),
+              maxHp: z.unknown().optional(),
+              proficiencyBonus: z.unknown().optional(),
+              attackBonus: z.unknown().optional(),
+              damageBonus: z.unknown().optional(),
+              saveDC: z.unknown().optional(),
+              saveProficiencies: z.array(z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha'])).optional(),
+              skillProficiencies: z.array(z.string()).optional()
+            })
+            .optional()
         })
       )
       .optional(),

@@ -270,6 +270,37 @@ export interface CompanionState {
    *  zephyr, saddle of the cavalier). There is no position model, so
    *  "mounted" is a player-declared state, not a computed one. */
   isMount?: boolean;
+  /** Owner-scaled statistics, layered over the monster row's own
+   *  `ownerScaling` (this entry's keys win). For companions whose
+   *  statblock scales with the controller — a Beast Master's primal
+   *  companion (AC 13 + WIS, HP 5 × ranger level), a Battle Smith's Steel
+   *  Defender (HP 2 + INT + 5 × artificer level, +PB to its rend). */
+  scaling?: CompanionScaling;
+}
+
+/** Statistics of a companion that scale with its controller. Every value
+ *  is an evaluateValue shape resolved against the OWNER's context —
+ *  `rangerLevel`, `wisMod`, `proficiencyBonus`, arithmetic like
+ *  `"5 + 5 * rangerLevel"` — plus two owner tokens: the bare strings
+ *  `"spellAttack"` (the owner's spell attack bonus) and `"spellSaveDC"`.
+ *  A monster row may carry the same block as `data.ownerScaling`.
+ *
+ *  With any scaling present the companion uses the owner's Proficiency
+ *  Bonus (unless `proficiencyBonus` says otherwise), and `PB` inside an
+ *  action's damage dice ("1d8 + PB") resolves to it. */
+export interface CompanionScaling {
+  ac?: unknown;
+  maxHp?: unknown;
+  proficiencyBonus?: unknown;
+  /** Attack bonus of every action that makes an attack (has damage). */
+  attackBonus?: unknown;
+  /** Flat bonus added to each attack action's first damage entry. */
+  damageBonus?: unknown;
+  /** Save DC of actions that call for a save. */
+  saveDC?: unknown;
+  /** Saves / skills the companion adds its Proficiency Bonus to. */
+  saveProficiencies?: AbilityKey[];
+  skillProficiencies?: string[];
 }
 
 export interface ReceivedBuff {

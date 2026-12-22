@@ -25,6 +25,7 @@ import { abilityModifier, evaluateValue, proficiencyBonusFor, rageDamageFor, typ
 import { applyFormModifiers, isFormScoped } from './form-modifiers';
 import { applyNumericMode, defaultPriority, type Mode } from './modes';
 import { monsterDerive } from './monster-derive';
+import { applyCompanionScaling, mergeCompanionScaling } from './companion-scaling';
 import { predicateMatches, validatePredicateBlock, type PredicateContext } from './predicates';
 import { markActivationStartBlocks } from './activations';
 import { rulesEdition } from './edition';
@@ -4330,7 +4331,7 @@ function resolveActiveForm(s: DerivePhaseState): ActiveForm | undefined {
 
 /** Summoned-companion snapshots via monsterDerive. */
 function resolveCompanions(s: DerivePhaseState): DerivedCompanion[] | undefined {
-  const { character, content, validations } = s;
+  const { character, content, validations, ctx, stats } = s;
 
   // Companion snapshots. Walk character.companions[], filter to
   // status='summoned' (dismissed entries stay in the document but
@@ -4354,12 +4355,24 @@ function resolveCompanions(s: DerivePhaseState): DerivedCompanion[] | undefined 
         });
         continue;
       }
+      // Owner-scaled statistics (primal companion, Steel Defender): the
+      // row's `ownerScaling` with the entry's `scaling` layered on top.
+      // A scaled HP maximum is derived, so it replaces the stored one.
+      const scaling = mergeCompanionScaling(monsterRow.data.ownerScaling, c.scaling);
+      const statblock = scaling
+        ? applyCompanionScaling(monsterDerive(monsterRow.data), scaling, {
+            ctx,
+            spellAttack: stats.spellAttackBonus,
+            spellSaveDC: stats.spellSaveDC
+          })
+        : monsterDerive(monsterRow.data);
+      const maxHp = scaling?.maxHp != null && statblock.maxHp != null ? statblock.maxHp : c.maxHp;
       out.push({
         slug: c.slug,
         name: c.name,
-        statblock: monsterDerive(monsterRow.data),
-        currentHp: c.currentHp,
-        maxHp: c.maxHp,
+        statblock,
+        currentHp: Math.min(c.currentHp, maxHp),
+        maxHp,
         status: 'summoned',
         sharesInitiative: c.sharesInitiative ?? true,
         isMount: c.isMount === true
