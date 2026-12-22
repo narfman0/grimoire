@@ -77,7 +77,7 @@ import type {
   TriggerGrant,
   ValidationIssue
 } from './types';
-import { ABILITIES, CUSTOM_INVENTORY_KIND, KNOWN_TRIGGER_EVENTS } from './types';
+import { ABILITIES, CUSTOM_INVENTORY_KIND, KNOWN_TRIGGER_EVENTS, TRIGGER_EVENT_ALIASES } from './types';
 import { coerceRandomTable, validateRandomTable } from './random-tables';
 import {
   coerceSpellModifier,
@@ -3387,6 +3387,8 @@ function registerTriggers(s: DerivePhaseState): void {
           message: `Trigger '${m.id}' references unknown event '${ev}'.`
         });
       }
+      const canonical = (TRIGGER_EVENT_ALIASES as Record<string, string | undefined>)[ev];
+      if (canonical && !on.includes(canonical)) on.push(canonical);
     }
     const triggerTable = coerceRandomTable(m.raw.randomTable);
     const triggerSpend = readResourceSpend(m.raw);

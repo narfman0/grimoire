@@ -1,0 +1,23 @@
+{
+  "kind": "feat",
+  "slug": "c8-enemy-provokes-opportunity-attack",
+  "version": 1,
+  "name": "C.8 enemy.provokes-opportunity-attack (test fixture)",
+  "data": {
+    "category": "General",
+    "modifiers": [],
+    "triggers": [
+      {
+        "kind": "trigger",
+        "id": "c8-enemy-provokes-opportunity-attack",
+        "name": "C.8 enemy.provokes-opportunity-attack",
+        "on": [
+          "enemy.provokes-opportunity-attack"
+        ],
+        "grants": {
+          "type": "reaction-weapon-attack"
+        }
+      }
+    ]
+  }
+}

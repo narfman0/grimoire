@@ -1,0 +1,23 @@
+{
+  "kind": "feat",
+  "slug": "c8-d20-roll-natural-one",
+  "version": 1,
+  "name": "C.8 d20.roll-natural-one (test fixture)",
+  "data": {
+    "category": "General",
+    "modifiers": [],
+    "triggers": [
+      {
+        "kind": "trigger",
+        "id": "c8-d20-roll-natural-one",
+        "name": "C.8 d20.roll-natural-one",
+        "on": [
+          "d20.roll-natural-one"
+        ],
+        "grants": {
+          "type": "force-reroll"
+        }
+      }
+    ]
+  }
+}

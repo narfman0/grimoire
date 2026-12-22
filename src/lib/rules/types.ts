@@ -1361,9 +1361,29 @@ export const KNOWN_TRIGGER_EVENTS = [
   'creature.killed',
   // An ally rolls a natural 1 on a d20 test — fireable from action-log
   // rows with hit='fumble' scoped to allies (XGtE Bountiful Luck)
-  'ally.rolls.1'
+  'ally.rolls.1',
+  // The participant itself rolls a natural 1 on a D20 Test (SRD Halfling
+  // Luck's reroll). Self-POV sibling of `ally.rolls.1`; raised by the
+  // player/DM like the other d20-outcome events.
+  'd20.roll-natural-one',
+  // Alias of `damage.taken` (self as the damaged creature) used by the SRD
+  // Berserker's Retaliation; derive() adds the canonical name to the
+  // trigger's `on` (TRIGGER_EVENT_ALIASES) so the runtime's damage.taken
+  // fires it.
+  'self.damage.taken',
+  // An enemy provokes an Opportunity Attack from the participant (moves
+  // out of reach) — War Caster's Reactive Spell casts a spell instead of
+  // the attack. Raised by the DM from the encounter log.
+  'enemy.provokes-opportunity-attack'
 ] as const;
 export type TriggerEvent = (typeof KNOWN_TRIGGER_EVENTS)[number];
+
+/** Event-name aliases: authored name → the canonical event the encounter
+ *  runtime fires. derive() keeps the authored name on
+ *  `TriggerDeclaration.on` and appends the canonical one. */
+export const TRIGGER_EVENT_ALIASES: Readonly<Partial<Record<TriggerEvent, TriggerEvent>>> = {
+  'self.damage.taken': 'damage.taken'
+};
 
 /** Grant payload on a TriggerDeclaration. Discriminated by `type`. The
  *  encounter runtime maps each grant to a player choice (e.g. "do you want

@@ -611,8 +611,21 @@ describe('C.8 — damage-taken trigger events + soft validation', () => {
 		// Inspiration / Combat Inspiration).
 		['c8-save-success', 'save.success'],
 		['c8-ally-damage-taken', 'ally.damage.taken'],
-		['c8-resource-spent-bardic-inspiration', 'resource.spent.bardic-inspiration']
+		['c8-resource-spent-bardic-inspiration', 'resource.spent.bardic-inspiration'],
+		// SRD rows the D&D Beyond parity run flagged: Halfling Luck,
+		// Berserker Retaliation, War Caster's Reactive Spell.
+		['c8-d20-roll-natural-one', 'd20.roll-natural-one'],
+		['c8-self-damage-taken', 'self.damage.taken'],
+		['c8-enemy-provokes-opportunity-attack', 'enemy.provokes-opportunity-attack']
 	];
+
+	// `self.damage.taken` is an alias: the runtime fires `damage.taken`, so
+	// the derived trigger carries both names.
+	it('adds the canonical damage.taken to a self.damage.taken trigger', () => {
+		const d = derive(charWithFeat('c8-self-damage-taken'), lookup());
+		const t = d.triggers.find((t) => t.id === 'c8-self-damage-taken');
+		expect(t!.on).toEqual(['self.damage.taken', 'damage.taken']);
+	});
 
 	it.each(NEW_EVENT_FIXTURES)(
 		'does not emit an unknown-trigger-event warning for %s (%s)',

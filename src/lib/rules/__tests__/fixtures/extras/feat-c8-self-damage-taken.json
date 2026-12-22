@@ -1,0 +1,23 @@
+{
+  "kind": "feat",
+  "slug": "c8-self-damage-taken",
+  "version": 1,
+  "name": "C.8 self.damage.taken (test fixture)",
+  "data": {
+    "category": "General",
+    "modifiers": [],
+    "triggers": [
+      {
+        "kind": "trigger",
+        "id": "c8-self-damage-taken",
+        "name": "C.8 self.damage.taken",
+        "on": [
+          "self.damage.taken"
+        ],
+        "grants": {
+          "type": "reaction-weapon-attack"
+        }
+      }
+    ]
+  }
+}
