@@ -1,0 +1,447 @@
+[
+  {
+    "kind": "item",
+    "slug": "alchemists-supplies",
+    "version": 1,
+    "name": "Alchemist's Supplies",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "int",
+      "weight": 8,
+      "cost": { "gp": 50 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "brewers-supplies",
+    "version": 1,
+    "name": "Brewer's Supplies",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "int",
+      "weight": 9,
+      "cost": { "gp": 20 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "calligraphers-supplies",
+    "version": 1,
+    "name": "Calligrapher's Supplies",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "dex",
+      "weight": 5,
+      "cost": { "gp": 10 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "carpenters-tools",
+    "version": 1,
+    "name": "Carpenter's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "str",
+      "weight": 6,
+      "cost": { "gp": 8 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "cartographers-tools",
+    "version": 1,
+    "name": "Cartographer's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "wis",
+      "weight": 6,
+      "cost": { "gp": 15 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "cobblers-tools",
+    "version": 1,
+    "name": "Cobbler's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "dex",
+      "weight": 5,
+      "cost": { "gp": 5 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "cooks-utensils",
+    "version": 1,
+    "name": "Cook's Utensils",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "wis",
+      "weight": 8,
+      "cost": { "gp": 1 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "glassblowers-tools",
+    "version": 1,
+    "name": "Glassblower's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "int",
+      "weight": 5,
+      "cost": { "gp": 30 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "jewelers-tools",
+    "version": 1,
+    "name": "Jeweler's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "int",
+      "weight": 2,
+      "cost": { "gp": 25 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "leatherworkers-tools",
+    "version": 1,
+    "name": "Leatherworker's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "dex",
+      "weight": 5,
+      "cost": { "gp": 5 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "masons-tools",
+    "version": 1,
+    "name": "Mason's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "str",
+      "weight": 8,
+      "cost": { "gp": 10 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "painters-supplies",
+    "version": 1,
+    "name": "Painter's Supplies",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "wis",
+      "weight": 5,
+      "cost": { "gp": 10 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "potters-tools",
+    "version": 1,
+    "name": "Potter's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "int",
+      "weight": 3,
+      "cost": { "gp": 10 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "smiths-tools",
+    "version": 1,
+    "name": "Smith's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "str",
+      "weight": 8,
+      "cost": { "gp": 20 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "tinkers-tools",
+    "version": 1,
+    "name": "Tinker's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "dex",
+      "weight": 10,
+      "cost": { "gp": 50 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "weavers-tools",
+    "version": 1,
+    "name": "Weaver's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "dex",
+      "weight": 5,
+      "cost": { "gp": 1 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "woodcarvers-tools",
+    "version": 1,
+    "name": "Woodcarver's Tools",
+    "data": {
+      "category": "tool",
+      "toolType": "artisan",
+      "toolAbility": "dex",
+      "weight": 5,
+      "cost": { "gp": 1 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "disguise-kit",
+    "version": 1,
+    "name": "Disguise Kit",
+    "data": { "category": "tool", "toolType": "other", "toolAbility": "cha", "weight": 3, "cost": { "gp": 25 } }
+  },
+  {
+    "kind": "item",
+    "slug": "forgery-kit",
+    "version": 1,
+    "name": "Forgery Kit",
+    "data": { "category": "tool", "toolType": "other", "toolAbility": "dex", "weight": 5, "cost": { "gp": 15 } }
+  },
+  {
+    "kind": "item",
+    "slug": "dice",
+    "version": 1,
+    "name": "Dice",
+    "data": {
+      "category": "tool",
+      "toolType": "gaming-set",
+      "toolAbility": "wis",
+      "weight": 0,
+      "cost": { "sp": 1 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "dragonchess",
+    "version": 1,
+    "name": "Dragonchess",
+    "data": {
+      "category": "tool",
+      "toolType": "gaming-set",
+      "toolAbility": "wis",
+      "weight": 0,
+      "cost": { "gp": 1 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "playing-cards",
+    "version": 1,
+    "name": "Playing Cards",
+    "data": {
+      "category": "tool",
+      "toolType": "gaming-set",
+      "toolAbility": "wis",
+      "weight": 0,
+      "cost": { "sp": 5 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "three-dragon-ante",
+    "version": 1,
+    "name": "Three-Dragon Ante",
+    "data": {
+      "category": "tool",
+      "toolType": "gaming-set",
+      "toolAbility": "wis",
+      "weight": 0,
+      "cost": { "gp": 1 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "herbalism-kit",
+    "version": 1,
+    "name": "Herbalism Kit",
+    "data": { "category": "tool", "toolType": "other", "toolAbility": "int", "weight": 3, "cost": { "gp": 5 } }
+  },
+  {
+    "kind": "item",
+    "slug": "bagpipes",
+    "version": 1,
+    "name": "Bagpipes",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 6,
+      "cost": { "gp": 30 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "drum",
+    "version": 1,
+    "name": "Drum",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 3,
+      "cost": { "gp": 6 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "dulcimer",
+    "version": 1,
+    "name": "Dulcimer",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 10,
+      "cost": { "gp": 25 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "flute",
+    "version": 1,
+    "name": "Flute",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 1,
+      "cost": { "gp": 2 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "horn",
+    "version": 1,
+    "name": "Horn",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 2,
+      "cost": { "gp": 3 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "lute",
+    "version": 1,
+    "name": "Lute",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 2,
+      "cost": { "gp": 35 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "lyre",
+    "version": 1,
+    "name": "Lyre",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 2,
+      "cost": { "gp": 30 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "pan-flute",
+    "version": 1,
+    "name": "Pan Flute",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 2,
+      "cost": { "gp": 12 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "shawm",
+    "version": 1,
+    "name": "Shawm",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 1,
+      "cost": { "gp": 2 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "viol",
+    "version": 1,
+    "name": "Viol",
+    "data": {
+      "category": "tool",
+      "toolType": "musical-instrument",
+      "toolAbility": "cha",
+      "weight": 1,
+      "cost": { "gp": 30 }
+    }
+  },
+  {
+    "kind": "item",
+    "slug": "navigators-tools",
+    "version": 1,
+    "name": "Navigator's Tools",
+    "data": { "category": "tool", "toolType": "other", "toolAbility": "wis", "weight": 2, "cost": { "gp": 25 } }
+  },
+  {
+    "kind": "item",
+    "slug": "poisoners-kit",
+    "version": 1,
+    "name": "Poisoner's Kit",
+    "data": { "category": "tool", "toolType": "other", "toolAbility": "int", "weight": 2, "cost": { "gp": 50 } }
+  },
+  {
+    "kind": "item",
+    "slug": "thieves-tools",
+    "version": 1,
+    "name": "Thieves' Tools",
+    "data": { "category": "tool", "toolType": "other", "toolAbility": "dex", "weight": 1, "cost": { "gp": 25 } }
+  }
+]

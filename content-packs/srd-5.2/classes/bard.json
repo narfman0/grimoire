@@ -46,7 +46,17 @@
       { "level": 2, "slug": "jack-of-all-trades" },
       { "level": 3, "slug": "bard-subclass" },
       { "level": 4, "slug": "ability-score-improvement" },
-      { "level": 5, "slug": "font-of-inspiration" }
+      { "level": 5, "slug": "font-of-inspiration" },
+      { "level": 6, "slug": "bard-subclass" },
+      { "level": 7, "slug": "countercharm" },
+      { "level": 8, "slug": "ability-score-improvement" },
+      { "level": 9, "slug": "expertise-bard-9" },
+      { "level": 10, "slug": "magical-secrets" },
+      { "level": 12, "slug": "ability-score-improvement" },
+      { "level": 14, "slug": "bard-subclass" },
+      { "level": 16, "slug": "ability-score-improvement" },
+      { "level": 18, "slug": "superior-inspiration" },
+      { "level": 20, "slug": "words-of-creation" }
     ]
   }
 }
