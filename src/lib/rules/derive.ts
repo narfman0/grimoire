@@ -811,7 +811,24 @@ function startingClassSaves(character: CharacterDocument, content: ContentLookup
   const first = character.classes[0];
   if (!first) return [];
   const row = content({ kind: 'class', slug: first.slug });
-  return (row?.data.saves as string[] | undefined) ?? [];
+  if (!row) return [];
+  const data = classDataForEdition(row.data, rulesEdition(character, content));
+  return (data.saves as string[] | undefined) ?? [];
+}
+
+/** A class row's data as a character of `edition` sees it. Core classes
+ *  resolve to their SRD 5.2 rows for every character, so a row may carry
+ *  `byEdition: { "2014": { … } }` with the fields that differ under 2014
+ *  rules (the 2014 Bard's rapier and longsword); those keys replace the
+ *  row's own. Read where the starting kit is granted (proficiencies,
+ *  saves, multiclass proficiencies). */
+export function classDataForEdition(
+  data: Record<string, unknown>,
+  edition: '2014' | '2024'
+): Record<string, unknown> {
+  const by = data.byEdition as Record<string, Record<string, unknown> | undefined> | undefined;
+  const overlay = by?.[edition];
+  return overlay && typeof overlay === 'object' ? { ...data, ...overlay } : data;
 }
 
 /** The `character.feats` entry an active feat row came from.
@@ -2552,13 +2569,15 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // grants what its row declares under `multiclassProficiencies`.
   const stringList = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
+  const edition = rulesEdition(character, content);
   character.classes.forEach((c, i) => {
     const classRow = content({ kind: 'class', slug: c.slug });
     if (!classRow) return;
+    const data = classDataForEdition(classRow.data, edition);
     const src =
       i === 0
-        ? (classRow.data as Record<string, unknown>)
-        : ((classRow.data.multiclassProficiencies as Record<string, unknown> | undefined) ?? {});
+        ? data
+        : ((data.multiclassProficiencies as Record<string, unknown> | undefined) ?? {});
     for (const p of stringList(src.armorProficiencies ?? src.armor)) armorProficiencies.add(p);
     for (const p of stringList(src.weaponProficiencies ?? src.weapons)) weaponProficiencies.add(p);
     for (const p of stringList(src.toolProficiencies ?? src.tools)) tools.add(p);
@@ -5595,22 +5614,71 @@ function computeAttackProficiency(
   stats: StatBlock
 ): boolean {
   if (attack.classification === 'spell') return true; // spell attack uses spellcasting prof
-  const weaponType = source.data.weaponType as string | undefined;
   const wp = stats.weaponProficiencies;
-  // Modifier-granted proficiencies (e.g. Weapon Master feat) take precedence.
-  // We match the category (simple/martial), the full weaponType (e.g.
-  // "martial-melee"), or the weapon's own slug.
-  if (weaponType?.startsWith('simple-') && (wp.includes('simple') || wp.includes(weaponType))) return true;
-  if (weaponType?.startsWith('martial-') && (wp.includes('martial') || wp.includes(weaponType))) return true;
-  if (wp.includes(source.row.slug)) return true;
-  // v0 shortcut: most martial/simple distinctions in fixtures will trust the assignment.
-  if (weaponType?.startsWith('simple-')) return true;
-  if (weaponType?.startsWith('martial-')) {
-    // The class proficiencies live on the class row; v0 assumes martial proficiency
-    // for fighters/barbarians/paladins/rangers — surfaces in fixtures correctly.
-    return character.classes.some((c) => ['barbarian', 'fighter', 'paladin', 'ranger'].includes(c.slug));
+  const weaponType = source.data.weaponType as string | undefined;
+  // A character with no weapon-proficiency data at all (no class row
+  // declares any) keeps the v0 assumption: simple weapons for everyone,
+  // martial weapons for the martial classes.
+  if (wp.length === 0) {
+    if (weaponType?.startsWith('martial-')) {
+      return character.classes.some((c) => ['barbarian', 'fighter', 'paladin', 'ranger'].includes(c.slug));
+    }
+    return true;
   }
-  return true;
+  // Not a weapon row at all (an improvised or unarmed attack authored on
+  // a feature): nothing to be proficient with by category.
+  if (!weaponType) return true;
+  return weaponProficiencyCovers(wp, {
+    slugs: weaponSlugsFor(source),
+    weaponType,
+    properties: (source.data.properties as string[] | undefined) ?? []
+  });
+}
+
+/** The slugs a weapon answers to for a by-name proficiency: its own row,
+ *  the base weapon it is a variant of (`baseWeapon`), and a generic
+ *  variant's picked base (`choices.baseWeapon` on the inventory slot). */
+function weaponSlugsFor(source: ActiveContent): string[] {
+  const out = [source.row.slug];
+  if (typeof source.data.baseWeapon === 'string') out.push(source.data.baseWeapon);
+  const pick = source.inventorySlot?.choices?.baseWeapon;
+  if (typeof pick === 'string' && pick.length > 0) out.push(pick);
+  return out;
+}
+
+/** Whether a weapon-proficiency list covers a weapon. Tokens:
+ *    simple | martial                — the category;
+ *    simple-melee, martial-ranged…   — the full weaponType;
+ *    martial-finesse-or-light        — martial weapons with Finesse or
+ *                                      Light (2024 Rogue: the rapier counts);
+ *    martial-light, martial-light-finesse
+ *                                    — martial weapons with Light (2024
+ *                                      Monk; the second spelling is the
+ *                                      SRD row's);
+ *    <weapon slug>, or its plural    — by name (2014 Bard: hand-crossbow,
+ *                                      longsword, rapier, shortsword). */
+export function weaponProficiencyCovers(
+  wp: readonly string[],
+  weapon: { slugs: string[]; weaponType?: string; properties: readonly string[] }
+): boolean {
+  const { weaponType, properties } = weapon;
+  const category = weaponType?.startsWith('simple')
+    ? 'simple'
+    : weaponType?.startsWith('martial')
+      ? 'martial'
+      : undefined;
+  for (const token of wp) {
+    if (category && token === category) return true;
+    if (weaponType && token === weaponType) return true;
+    if (category === 'martial') {
+      if (token === 'martial-finesse-or-light' && (properties.includes('finesse') || properties.includes('light'))) return true;
+      if ((token === 'martial-light' || token === 'martial-light-finesse') && properties.includes('light')) return true;
+    }
+    for (const slug of weapon.slugs) {
+      if (token === slug || token === `${slug}s`) return true;
+    }
+  }
+  return false;
 }
 
 /** A damage part's dice, after cantrip character-level scaling
