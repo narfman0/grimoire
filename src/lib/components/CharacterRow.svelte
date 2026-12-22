@@ -40,7 +40,8 @@
       {#each campaigns as link}
         <a
           class="rounded border border-slate-700 px-2 py-0.5 hover:border-emerald-600 hover:text-emerald-200"
-          href={`/c/${link.code}/character/${id}`}
+          href={`/c/${link.code}`}
+          title={`Open campaign ${link.name}`}
         >
           {link.name}
         </a>
