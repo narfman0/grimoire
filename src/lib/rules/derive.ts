@@ -803,6 +803,17 @@ function isSlotUnresolved(
   return pick == null;
 }
 
+/** Saving-throw proficiencies from classes: only the starting class
+ *  (`classes[0]`) grants its `saves`. Multiclassing into a class never
+ *  grants its saving throws (PHB 2014 and 2024 multiclass tables), so a
+ *  Rogue 10 / Sorcerer 1 is proficient in DEX and INT only. */
+function startingClassSaves(character: CharacterDocument, content: ContentLookup): string[] {
+  const first = character.classes[0];
+  if (!first) return [];
+  const row = content({ kind: 'class', slug: first.slug });
+  return (row?.data.saves as string[] | undefined) ?? [];
+}
+
 /** The `character.feats` entry an active feat row came from.
  *
  *  A feat taken twice (Elemental Adept, Skilled, a second Ability Score
@@ -1240,12 +1251,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   const baselineSaveProfs = new Set<string>();
   const baselineLanguageProfs = new Set<string>(character.proficienciesChosen.languages ?? []);
   const baselineToolProfs = new Set<string>(character.proficienciesChosen.tools ?? []);
-  for (const c of character.classes) {
-    const classRow = content({ kind: 'class', slug: c.slug });
-    if (!classRow) continue;
-    const saves = (classRow.data.saves as string[] | undefined) ?? [];
-    for (const s of saves) baselineSaveProfs.add(s);
-  }
+  for (const s of startingClassSaves(character, content)) baselineSaveProfs.add(s);
   for (const a of active) {
     const mods = (a.data.modifiers as Array<Record<string, unknown>> | undefined) ?? [];
     for (const m of mods) {
@@ -2167,12 +2173,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // Expertise implies proficiency.
   const saveProficiencies = new Set<AbilityKey>();
   const saveExpertise = new Set<AbilityKey>();
-  for (const c of character.classes) {
-    const classRow = content({ kind: 'class', slug: c.slug });
-    if (!classRow) continue;
-    const saves = (classRow.data.saves as AbilityKey[] | undefined) ?? [];
-    for (const s of saves) saveProficiencies.add(s);
-  }
+  for (const s of startingClassSaves(character, content)) saveProficiencies.add(s as AbilityKey);
   // Every active row's `data.modifiers` is already in `eligibleMods` (the
   // collection walk classifies them there, attunement-gated), alongside
   // the synthesized feat-choice / background-choice picks. Reading the

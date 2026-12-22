@@ -190,6 +190,18 @@ describe('row-level proficiencies and languages', () => {
     expect(d.stats.weaponProficiencies).toEqual(['martial', 'simple']);
     expect(d.stats.armorProficiencies).toEqual(['light', 'medium', 'shield']);
   });
+
+  // Multiclassing never grants the new class's saving throws (Lando, a
+  // Rogue 10 / Sorcerer 1, showed CON and CHA proficient).
+  it('takes saving throws from the starting class only', () => {
+    const c = wizard(5);
+    c.classes.push({ slug: 'fighter', level: 1, hpRolledPerLevel: [6] });
+    const d = derive(c, lookup);
+    const proficient = (Object.keys(d.stats.saves) as Array<keyof typeof d.stats.saves>)
+      .filter((ab) => d.stats.saves[ab].proficient)
+      .sort();
+    expect(proficient).toEqual(['int', 'wis']);
+  });
 });
 
 describe('condition-less use-counted activations become resources', () => {
