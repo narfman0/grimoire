@@ -264,6 +264,18 @@ curl -X POST -H "authorization: Bearer $GRIMOIRE_TOKEN" -H 'content-type: applic
 - Revoke it at /me/tokens. A password reset by email revokes all of an
   account's tokens; changing the password while signed in does not.
 
+- An admin-only scope is offered only to admins, and checked again on every
+  request: if the account stops being an admin, its admin-only scopes grant
+  nothing (403) while its other scopes keep working.
+
+The scopes:
+
+| Scope | Who | Reaches |
+| --- | --- | --- |
+| `content:import` (Import content) | anyone | `POST /api/homebrew/import` |
+| `feedback:agent` (Work the feedback queue) | admins | `GET /api/feedback`, `GET`/`PATCH /api/feedback/[number]`, `GET /api/feedback/activity` (see feedback-flow.md) |
+| `characters:sync` (Sync characters) | admins | `GET`/`POST /api/characters`, `GET`/`PATCH /api/characters/[id]`, `POST /api/campaigns/[code]/characters`. For the D&D Beyond sync script: read, create and write character documents and link them into campaigns. Writes go through PATCH with `baseUpdatedAt` (409 with the current character when stale); PUT, DELETE and the vitals route are out of reach. The token acts as its owner, so it writes only what that admin could write signed in. |
+
 Adding a scope is one entry in `src/lib/server/auth/token-scopes.ts` (its
 label and the `METHOD route-id` pairs it reaches).
 
