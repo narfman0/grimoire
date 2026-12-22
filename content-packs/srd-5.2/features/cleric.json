@@ -173,5 +173,157 @@
         }
       ]
     }
+  },
+  {
+    "kind": "feature",
+    "slug": "blessed-strikes-cleric",
+    "version": 1,
+    "name": "Blessed Strikes",
+    "data": {
+      "description": "Divine power infuses you in battle. You gain one of the following options of your choice: Divine Strike (once on each of your turns when you hit a creature with an attack roll using a weapon, you can cause the target to take an extra 1d8 Necrotic or Radiant damage) or Potent Spellcasting (add your Wisdom modifier to the damage you deal with any Cleric cantrip).",
+      "ownerKind": "class",
+      "ownerSlug": "cleric",
+      "minLevel": 7,
+      "note": "SRD 5.2 cleric level 7. Divine Strike rides every weapon attack as its own damage row (once per turn is the player's to track) and grows to 2d8 at level 14 (Improved Blessed Strikes); its damage type is recorded as Radiant.",
+      "choices": {
+        "modifierFromChoice": {
+          "label": "Blessed Strikes",
+          "options": [
+            {
+              "id": "divine-strike",
+              "label": "Divine Strike",
+              "modifiers": [
+                {
+                  "kind": "action-modifier",
+                  "id": "blessed-strikes-divine-strike",
+                  "name": "Divine Strike (once per turn, weapon hit)",
+                  "appliesTo": {
+                    "activityType": "attack",
+                    "predicates": [
+                      {
+                        "attack.classification": "weapon"
+                      }
+                    ]
+                  },
+                  "limit": {
+                    "per": "turn",
+                    "uses": 1
+                  },
+                  "effects": [
+                    {
+                      "target": "damage.dice",
+                      "damageType": "radiant",
+                      "value": {
+                        "perClass": "cleric",
+                        "table": [
+                          "",
+                          "",
+                          "",
+                          "",
+                          "",
+                          "",
+                          "1d8",
+                          "1d8",
+                          "1d8",
+                          "1d8",
+                          "1d8",
+                          "1d8",
+                          "1d8",
+                          "2d8",
+                          "2d8",
+                          "2d8",
+                          "2d8",
+                          "2d8",
+                          "2d8",
+                          "2d8"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "potent-spellcasting",
+              "label": "Potent Spellcasting",
+              "modifiers": [
+                {
+                  "kind": "action-modifier",
+                  "id": "blessed-strikes-potent-spellcasting",
+                  "name": "Potent Spellcasting (cleric cantrip damage)",
+                  "appliesTo": {
+                    "activityType": "spell",
+                    "predicates": [
+                      {
+                        "spell.level": 0
+                      },
+                      {
+                        "spell.class": "cleric"
+                      }
+                    ]
+                  },
+                  "effects": [
+                    {
+                      "target": "damage.bonus",
+                      "mode": "ADD",
+                      "value": "wisMod"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "divine-intervention",
+    "version": 1,
+    "name": "Divine Intervention",
+    "data": {
+      "description": "As a Magic action, you can choose any Cleric spell of level 5 or lower that doesn't require a Reaction and cast it without expending a spell slot or needing Material components. Once you use this feature, you can't use it again until you finish a Long Rest.",
+      "ownerKind": "class",
+      "ownerSlug": "cleric",
+      "minLevel": 10,
+      "activities": [
+        {
+          "id": "divine-intervention",
+          "type": "utility",
+          "name": "Divine Intervention",
+          "cost": "action",
+          "uses": {
+            "max": 1,
+            "per": "long-rest"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "improved-blessed-strikes",
+    "version": 1,
+    "name": "Improved Blessed Strikes",
+    "data": {
+      "description": "The option you chose for Blessed Strikes grows more powerful: Divine Strike deals 2d8 extra damage; with Potent Spellcasting, when you cast a Cleric cantrip and deal damage, you can also give yourself or a creature within 60 feet Temporary Hit Points equal to twice your Wisdom modifier.",
+      "ownerKind": "class",
+      "ownerSlug": "cleric",
+      "minLevel": 14,
+      "note": "Divine Strike's 2d8 rides on Blessed Strikes' per-level table; the Potent Spellcasting temporary Hit Points stay at the table."
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "greater-divine-intervention",
+    "version": 1,
+    "name": "Greater Divine Intervention",
+    "data": {
+      "description": "When you use Divine Intervention, you can choose Wish. If you do, you can't use Divine Intervention again until you finish 2d4 Long Rests.",
+      "ownerKind": "class",
+      "ownerSlug": "cleric",
+      "minLevel": 20
+    }
   }
 ]

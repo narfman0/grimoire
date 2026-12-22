@@ -185,6 +185,44 @@ describe('Divine Order: Thaumaturge (SRD 5.2)', () => {
   });
 });
 
+describe('Cleric levels 6-20 (SRD 5.2)', () => {
+  const cleric = (level: number, option?: string) =>
+    pc({
+      classes: [{ slug: 'cleric', level, hpRolledPerLevel: [8, ...Array(level - 1).fill(5)] }],
+      abilityScores: { str: 14, dex: 10, con: 12, int: 10, wis: 18, cha: 10 },
+      inventory: [equipped('mace')],
+      ...(option ? { featureChoices: { 'blessed-strikes-cleric': { modifierFromChoice: { option } } } } : {})
+    });
+
+  // Regression: the class table stopped at level 5, so an 11th-level
+  // cleric (Deric) had no Blessed Strikes and no slot for its pick.
+  it('has Blessed Strikes at 7 and Divine Intervention at 10', () => {
+    const table = (PACKS.get('class/cleric')!.data.features as Array<{ level: number; slug: string }>).map(
+      (f) => `${f.level}:${f.slug}`
+    );
+    expect(table).toEqual(expect.arrayContaining(['7:blessed-strikes-cleric', '10:divine-intervention']));
+    const menu = (PACKS.get('feature/blessed-strikes-cleric')!.data.choices as { modifierFromChoice: { options: Array<{ id: string }> } })
+      .modifierFromChoice.options.map((o) => o.id);
+    expect(menu).toEqual(['divine-strike', 'potent-spellcasting']);
+  });
+
+  it('Divine Strike adds 1d8 radiant to a weapon hit, 2d8 from level 14', () => {
+    const rows = (lvl: number) =>
+      derive(cleric(lvl, 'divine-strike'), lookup).actions.find((a) => a.sourceContent.slug === 'mace')!.damageRolls;
+    expect(rows(11)).toEqual(expect.arrayContaining([expect.objectContaining({ formula: '1d8', type: 'radiant' })]));
+    expect(rows(14)).toEqual(expect.arrayContaining([expect.objectContaining({ formula: '2d8', type: 'radiant' })]));
+    const none = derive(cleric(11), lookup).actions.find((a) => a.sourceContent.slug === 'mace')!.damageRolls;
+    expect(none?.some((r) => r.type === 'radiant')).toBe(false);
+  });
+
+  // Kribwynn's Divine Soul affinity (Good) needs a slot to land in.
+  it('Divine Magic offers the five Divine Soul affinities', () => {
+    const menu = (PACKS.get('feature/divine-magic')!.data.choices as { modifierFromChoice: { options: Array<{ id: string }> } })
+      .modifierFromChoice.options.map((o) => o.id);
+    expect(menu).toEqual(['good', 'evil', 'law', 'chaos', 'neutrality']);
+  });
+});
+
 describe('class kits by edition and multiclass proficiencies (SRD 5.2)', () => {
   const kit = (classes: CharacterDocument['classes'], rulesEdition?: '2014' | '2024') =>
     derive(pc({ classes, ...(rulesEdition ? { rulesEdition } : {}) }), lookup).stats;
