@@ -763,6 +763,23 @@ A `save.advantage.*` stat-modifier with a `sourcePredicate` (see `src/lib/rules/
 
 Every `CharacterDocument` field must appear in the Zod `CharacterDocument` schema in `src/lib/server/api/schemas.ts` — Zod strips unknown keys, and the character PATCH/PUT handlers persist the parsed body, so a missing schema entry silently deletes the field on every client round-trip. 2026-07: `companions`, `polymorphForm`, and `deathSaves` were missing and got stripped this way; the round-trip regression test in `src/routes/api/characters/[id]/__tests__/server.test.ts` now covers all three (add new optional fields to that test when extending the document).
 
+## Dumping derived sheets (`pnpm derive:dump`)
+
+To compare what the engine computes against D&D Beyond (or before and after a rules or content change), dump characters from a database to a flat JSON summary:
+
+```bash
+pnpm derive:dump --db <sqlite> [--ids a,b] [--docs extra.json] --out file.json [--no-seed]
+```
+
+- `--db` is never opened, so it can be a copy of prod. The script copies the main file to a temp dir (ignoring `-wal`/`-shm`, so anything not yet checkpointed is not in the dump), migrates the copy, seeds the checkout's SRD pack into it as a deploy's boot does (`--no-seed` skips that), reads only the copy and deletes it. Keep dumps of real characters out of git.
+- `--ids`: the characters to dump; the default is every character with a document.
+- `--docs`: a JSON array of `{ document, ownerUserId?, ownerUsername?, campaignCode?, campaignId? }`. A document whose `id` matches a character replaces its stored document (owner and campaign default to the character's); otherwise it is a character that does not exist yet, owned by the user and in the campaign named. Documents pass through the `CharacterDocument` Zod schema first, as a PATCH would. Their ids are always dumped.
+- Content resolves as the sheet resolves it: the owner's content plus the pack grants of the campaign given, else the character's first linked campaign.
+
+The output is keyed by character id (sorted). Each entry is `src/lib/server/derive-dump/shape.ts`'s `DumpEntry` (name, level, classes, AC, max HP, initiative, proficiency bonus, speeds, abilities, save and skill totals, passives, the sheet's Weapon Attacks & Cantrips rows, spellcasting, slot maxima, resource pools, feature names, `warnings` from `validations`), or `{ name, error }` when the character cannot be derived. Derived has a single spellcasting block (from the first caster class) and no separate Pact Magic slots, so a warlock's pact slots are in `spellSlots`.
+
+The script loads the TypeScript server modules through Vite's SSR loader; the pnpm script runs `svelte-kit sync` first for the tsconfig Vite reads.
+
 ## Known scope limits
 
 - **Polymorph / Wild Shape**: full statblock *replacement* is not modeled; tracked as a known gap. Rider mechanics on top of a form are covered — see [Form-scoped modifiers](#form-scoped-modifiers-appliestoform).
