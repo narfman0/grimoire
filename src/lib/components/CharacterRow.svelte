@@ -7,6 +7,7 @@
   export let totalLevel: number = 0;
   export let portrait: string | undefined = undefined;
   export let campaigns: { code: string; name: string }[] = [];
+  import { portraitThumb } from '$lib/portraits';
 
   $: href =
     campaigns.length > 0
@@ -18,7 +19,12 @@
 <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
   <div class="flex min-w-0 flex-1 items-center gap-2">
     {#if portrait}
-      <img src={portrait} alt={name} class="h-10 w-7 shrink-0 rounded object-cover object-top" />
+      <img
+        src={portraitThumb(portrait)}
+        alt={name}
+        loading="lazy"
+        class="h-10 w-7 shrink-0 rounded object-cover object-top"
+      />
     {/if}
     <div class="min-w-0">
       <a class="font-medium hover:text-emerald-300" {href} title={linkTitle}>{name}</a>

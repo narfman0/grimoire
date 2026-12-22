@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
+  import { portraitThumb } from '$lib/portraits';
   import { page } from '$app/stores';
   import CharacterCard from '$lib/components/CharacterCard.svelte';
   import CampaignLog from './CampaignLog.svelte';
@@ -573,7 +574,12 @@
       {@const chars = data.characters.filter((c) => c.ownerUserId === member.id)}
       <div class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2">
         {#if chars[0]?.portrait}
-          <img src={chars[0].portrait} alt={chars[0].name} class="h-10 w-7 rounded object-cover object-top" />
+          <img
+            src={portraitThumb(chars[0].portrait)}
+            alt={chars[0].name}
+            loading="lazy"
+            class="h-10 w-7 rounded object-cover object-top"
+          />
         {:else}
           <div class="flex h-10 w-7 items-center justify-center rounded bg-slate-800 text-lg">
             {member.role === 'dm' ? '🎲' : '🧙'}

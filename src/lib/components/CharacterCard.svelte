@@ -6,11 +6,17 @@
   export let isStub: boolean = false;
   export let isRetired: boolean = false;
   export let portrait: string | undefined = undefined;
+  import { portraitThumb } from '$lib/portraits';
 </script>
 
 <div class="flex min-w-0 items-center gap-2">
   {#if portrait}
-    <img src={portrait} alt={name} class="h-10 w-7 shrink-0 rounded object-cover object-top" />
+    <img
+      src={portraitThumb(portrait)}
+      alt={name}
+      loading="lazy"
+      class="h-10 w-7 shrink-0 rounded object-cover object-top"
+    />
   {/if}
   <div class="min-w-0">
   <div class="flex flex-wrap items-baseline gap-1">

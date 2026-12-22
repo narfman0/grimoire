@@ -10,6 +10,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import HpBar from './HpBar.svelte';
+  import { portraitThumb } from '$lib/portraits';
   import PoolPips from './PoolPips.svelte';
   import { COMMON_CONDITIONS } from '$lib/rules/conditions';
   import { zeroHpSaverChoices, type VitalsOp } from '$lib/rules/vitals-ops';
@@ -124,7 +125,7 @@
     on:click={() => (expanded = !expanded)}
   >
     {#if m.portrait}
-      <img src={m.portrait} alt="" class="h-10 w-10 rounded object-cover" />
+      <img src={portraitThumb(m.portrait)} alt="" loading="lazy" class="h-10 w-10 rounded object-cover" />
     {/if}
     <span class="min-w-0 flex-1">
       <span class="block truncate font-semibold text-slate-100">
