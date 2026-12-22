@@ -126,21 +126,13 @@
       "ownerKind": "class",
       "ownerSlug": "bard",
       "minLevel": 5,
-      "note": "Bardic Inspiration regains on a Short Rest in addition to a Long Rest; replace the L1 long-rest resource with this short-rest one once the feature is online. v0 surfaces both as separate resources; UI should hide the L1 version when L5 is active.",
-      "activities": [
+      "note": "Switches Bardic Inspiration's own pool to recharge on a Short Rest (a Long Rest still restores it); no second pool.",
+      "modifiers": [
         {
-          "id": "bardic-inspiration-short-rest",
-          "type": "utility",
-          "name": "Bardic Inspiration (Font of Inspiration)",
-          "cost": "bonus",
-          "range": {
-            "value": 60,
-            "units": "ft"
-          },
-          "uses": {
-            "max": "max(1, chaMod)",
-            "per": "short-rest"
-          }
+          "kind": "stat-modifier",
+          "target": "upgrade.bardic-inspiration.activities.bardic-inspiration.uses.per",
+          "mode": "OVERRIDE",
+          "value": "short-rest"
         }
       ]
     }
