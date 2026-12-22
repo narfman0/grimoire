@@ -20,6 +20,7 @@ import {
   revokeApiToken,
   scopesAllow
 } from '../api-tokens';
+import { scopeRoutes } from '../token-scopes';
 import type { Cookies } from '@sveltejs/kit';
 
 const IMPORT = '/api/homebrew/import';
@@ -145,6 +146,35 @@ describe('what a token reaches', () => {
     expect(scopesAllow(['no-such-scope', '__proto__'], 'POST', IMPORT)).toBe(false);
   });
 
+  it('gives characters:sync exactly the D&D Beyond sync routes', () => {
+    expect([...scopeRoutes('characters:sync')].sort()).toEqual(
+      [
+        'GET /api/characters',
+        'POST /api/characters',
+        'GET /api/characters/[id]',
+        'PATCH /api/characters/[id]',
+        'POST /api/campaigns/[code]/characters'
+      ].sort()
+    );
+    expect(SCOPES['characters:sync'].adminOnly).toBe(true);
+    const sync = ['characters:sync'];
+    expect(scopesAllow(sync, 'PATCH', '/api/characters/[id]')).toBe(true);
+    for (const [method, route] of [
+      ['PUT', '/api/characters/[id]'],
+      ['DELETE', '/api/characters/[id]'],
+      ['POST', '/api/characters/[id]/vitals'],
+      ['GET', '/api/characters/[id]/content'],
+      ['DELETE', '/api/campaigns/[code]/characters'],
+      ['GET', '/api/campaigns/[code]/characters'],
+      ['POST', '/api/homebrew/import'],
+      ['GET', '/api/feedback'],
+      ['GET', '/api/auth/tokens'],
+      ['POST', '/api/auth/tokens']
+    ] as const) {
+      expect(scopesAllow(sync, method, route), `${method} ${route}`).toBe(false);
+    }
+  });
+
   // A scope that names a route which does not exist would be a token that
   // silently does nothing; one that names an account route would let a token
   // mint tokens or change the password.
@@ -228,6 +258,25 @@ describe('authenticate', () => {
       expect(res?.status, `${method} ${routeId}`).toBe(403);
       expect(event.locals.user).toBeNull();
     }
+  });
+
+  it('honours an admin-only scope only while its user is an admin', async () => {
+    const admin = await seedUser(db, 'narfman0', true);
+    const { token, info } = await make(admin, { scopes: ['characters:sync', 'content:import'] });
+    const sync = { method: 'PATCH', routeId: '/api/characters/[id]' };
+
+    const before = await eventFor({ token, ...sync });
+    expect(await authenticate(before)).toBeNull();
+    expect(before.locals.user).toMatchObject({ id: admin, isAdmin: true });
+
+    await db.update(schema.users).set({ isAdmin: false }).where(eq(schema.users.id, admin));
+    const after = await eventFor({ token, ...sync });
+    expect((await authenticate(after))?.status).toBe(403);
+    expect(after.locals.user).toBeNull();
+    // The scopes that need no admin keep working, and only those are carried.
+    const imp = await eventFor({ token });
+    expect(await authenticate(imp)).toBeNull();
+    expect(imp.locals.apiToken).toEqual({ id: info.id, scopes: ['content:import'] });
   });
 
   it('answers 401 to an unknown token and never falls back to the session', async () => {

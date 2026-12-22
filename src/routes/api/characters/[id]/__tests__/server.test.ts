@@ -7,6 +7,9 @@ import {
   seedCharacter
 } from '$lib/server/__tests__/fixtures';
 import { makeEvent, expectHttpError } from '$lib/server/__tests__/test-event';
+import { createApiToken } from '$lib/server/auth/api-tokens';
+import { resetRateLimitState } from '$lib/server/auth/rate-limit';
+import { authenticate } from '$lib/server/auth/request-auth';
 import { GET, PATCH, DELETE } from '../+server';
 
 type Db = ReturnType<typeof setupTestDb>;
@@ -566,6 +569,86 @@ describe('PATCH /api/characters/[id]', () => {
       ),
       400
     );
+  });
+});
+
+// The D&D Beyond sync script writes through a characters:sync token. The
+// token goes through hooks' authenticate() first, then the same handler and
+// the same write-access check a session would.
+describe('PATCH /api/characters/[id] with a characters:sync token', () => {
+  let db: Db;
+  beforeEach(() => {
+    db = setupTestDb();
+    resetRateLimitState();
+  });
+
+  async function viaToken(token: string, characterId: string, body: unknown) {
+    const event = makeEvent({
+      method: 'PATCH',
+      routeId: '/api/characters/[id]',
+      params: { id: characterId },
+      headers: { authorization: `Bearer ${token}` },
+      body
+    });
+    const refused = await authenticate(event);
+    if (refused) return refused;
+    try {
+      return await PATCH(event);
+    } catch (e) {
+      return { status: (e as { status?: number }).status ?? 500, json: async () => e };
+    }
+  }
+
+  // Written straight to the table: the mint route would refuse a non-admin.
+  const syncToken = (userId: string) =>
+    createApiToken({ userId, name: 'ddb', scopes: ['characters:sync'], expiresAt: null });
+
+  it('a non-admin holding one cannot write a stranger’s character', async () => {
+    const { characterId } = await fixture(db);
+    const stranger = await seedUser(db, { username: 'stranger' });
+    const { token } = await syncToken(stranger);
+    expect((await viaToken(token, characterId, { name: 'Pwned' })).status).toBe(403);
+    const [row] = await db.select().from(schema.characters).where(eq(schema.characters.id, characterId));
+    expect(row.name).toBe('Hero');
+  });
+
+  it('an admin’s behaves like the admin session, compare-and-set included', async () => {
+    const { owner, characterId } = await fixture(db);
+    const admin = await seedUser(db, { username: 'admin', isAdmin: true });
+    const { token } = await syncToken(admin);
+    const before = await (await GET(makeEvent({ user: ownerOf(owner), params: { id: characterId } }))).json();
+
+    const ok = await viaToken(token, characterId, {
+      document: { ...minDoc(characterId), currentHp: 5 },
+      baseUpdatedAt: before.updatedAt
+    });
+    expect(ok.status).toBe(200);
+    const written = await ok.json();
+    expect(written.document.currentHp).toBe(5);
+
+    // Same stale token again: 409 with the current character, nothing written.
+    const stale = await viaToken(token, characterId, {
+      document: { ...minDoc(characterId), currentHp: 1 },
+      baseUpdatedAt: before.updatedAt
+    });
+    expect(stale.status).toBe(409);
+    const current = await stale.json();
+    expect(current.updatedAt).toBe(written.updatedAt);
+    expect(current.document.currentHp).toBe(5);
+  });
+
+  it('is refused on PUT, which has no compare-and-set', async () => {
+    const { characterId } = await fixture(db);
+    const admin = await seedUser(db, { username: 'admin', isAdmin: true });
+    const { token } = await syncToken(admin);
+    const event = makeEvent({
+      method: 'PUT',
+      routeId: '/api/characters/[id]',
+      params: { id: characterId },
+      headers: { authorization: `Bearer ${token}` },
+      body: { name: 'Hero', document: minDoc(characterId) }
+    });
+    expect((await authenticate(event))?.status).toBe(403);
   });
 });
 

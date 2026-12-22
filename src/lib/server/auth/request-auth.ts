@@ -2,7 +2,7 @@
 // (personal API token). Called once per request from hooks.server.ts.
 
 import { json, type RequestEvent } from '@sveltejs/kit';
-import { bearerToken, loadUserFromToken, scopesAllow } from '$lib/server/auth/api-tokens';
+import { bearerToken, loadUserFromToken, scopesAllow, scopesFor } from '$lib/server/auth/api-tokens';
 import { isRateLimited, rateLimitMax } from '$lib/server/auth/rate-limit';
 import { loadUserFromCookie } from '$lib/server/auth/sessions';
 
@@ -37,10 +37,14 @@ export async function authenticate(event: RequestEvent): Promise<Response | null
     }
     return refuse(401, 'invalid or expired API token', requestId);
   }
-  if (!scopesAllow(auth.scopes, event.request.method, event.route.id)) {
+  // An admin-only scope is checked again here, not just when the token is
+  // made: a demoted admin's token keeps its scopes in the row but loses them.
+  const permitted = scopesFor(auth.user.isAdmin);
+  const scopes = auth.scopes.filter((s) => permitted.includes(s));
+  if (!scopesAllow(scopes, event.request.method, event.route.id)) {
     return refuse(403, 'this API token does not have access to this route', requestId);
   }
   event.locals.user = auth.user;
-  event.locals.apiToken = { id: auth.tokenId, scopes: auth.scopes };
+  event.locals.apiToken = { id: auth.tokenId, scopes };
   return null;
 }

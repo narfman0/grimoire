@@ -66,6 +66,15 @@ describe('/api/auth/tokens', () => {
     expect((await create(admin, { scopes: ['feedback:agent'] })).status).toBe(201);
   });
 
+  it('mints characters:sync for an admin only', async () => {
+    await expectHttpError(create(alice, { scopes: ['characters:sync'] }), 403);
+    await expectHttpError(create(alice, { scopes: ['content:import', 'characters:sync'] }), 403);
+    const admin = { ...alice, isAdmin: true };
+    const res = await create(admin, { name: 'ddb sync', scopes: ['characters:sync'] });
+    expect(res.status).toBe(201);
+    expect((await res.json()).scopes).toEqual(['characters:sync']);
+  });
+
   it('needs a signed-in person', async () => {
     await expectHttpError(GET(makeEvent({})), 401);
     await expectHttpError(create(null as never), 401);
