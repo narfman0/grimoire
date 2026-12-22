@@ -207,6 +207,20 @@ describe.skipIf(!PACKS_DIR)('grimoire-packs parity rows (GRIMOIRE_PACKS_DIR)', (
     expect(d.actions.some((a) => a.id.includes('bursting-arrow'))).toBe(true);
   });
 
+  // Regression: Arcane Archer Lore granted both Arcana and Nature; the rule
+  // is one of the two (ivantheaite: nature 6 vs 2).
+  it('Arcane Archer Lore grants only the picked skill', () => {
+    const d = derive(
+      pc({
+        classes: [{ slug: 'fighter', level: 3, subclass: 'arcane-archer', hpRolledPerLevel: [10, 6, 6] }],
+        featureChoices: { 'arcane-archer-lore': { skillProficiency: { skill: 'arcana' } } }
+      }),
+      lookup
+    );
+    expect(d.stats.skills.arcana.proficient).toBe(true);
+    expect(d.stats.skills.nature.proficient).toBe(false);
+  });
+
   it('has the gear, ammunition and spells the inventories name', () => {
     for (const [kind, slug] of [
       ['item', 'crossbow-bolts'], ['item', 'common-clothes'], ['item', 'costume-clothes'], ['item', 'signet-ring'],
