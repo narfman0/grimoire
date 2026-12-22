@@ -251,7 +251,7 @@
   },
   {
     "kind": "item",
-    "slug": "clothes-travelers",
+    "slug": "travelers-clothes",
     "version": 1,
     "name": "Traveler's Clothes",
     "data": { "category": "adventuring-gear", "weight": 4, "cost": { "gp": 2 } }
