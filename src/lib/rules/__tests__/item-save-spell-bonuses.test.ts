@@ -182,6 +182,12 @@ describe('bound weapon with a cast-spell activity (Enspelled Weapon)', () => {
       'Greatsword, +1': 'slashing',
       'Maul, +1': 'bludgeoning'
     });
+    // Each slot's +1 reaches its own attack only: STR +3, PB +2, +1 (Flux
+    // had +2 on both, one from each slot).
+    for (const a of attacks) {
+      expect(a.attackBonus, a.itemLabel).toBe(6);
+      expect(a.damageRolls?.[0].formula, a.itemLabel).toBe('2d6+4');
+    }
   });
 
   it('adds no attack without a base weapon pick', () => {

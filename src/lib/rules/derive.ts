@@ -1762,6 +1762,11 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       predicates.push({ 'attack.classification': 'spell' });
     } else {
       predicates.push({ 'weapon.slug': itemSlug });
+      // Two slots of one row (Greatsword, +1 and Maul, +1 on +1 Weapon):
+      // each slot's bonus reaches only the attacks made with that slot.
+      if (typeof m.source.inventorySlot?.index === 'number') {
+        predicates.push({ 'weapon.slot': m.source.inventorySlot.index });
+      }
       if (scope === '.melee' || scope === '.ranged') {
         predicates.push({ 'attack.range': scope.slice(1) });
       }
@@ -1813,6 +1818,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       const actionId = `${src.row.kind}/${src.row.slug}/${act.id}`;
       for (const synth of itemBonusSynthesized) {
         if (synth.source.row.slug !== wielded.row.slug) continue;
+        if (synth.source.inventorySlot?.index !== wielded.inventorySlot?.index) continue;
         const preds = (synth.raw.appliesTo as { predicates: Array<Record<string, unknown>> }).predicates;
         if (!preds.some((p) => 'weapon.slug' in p)) continue; // not a spell-focus bonus
         allMods.push({
@@ -3164,7 +3170,10 @@ function assembleActivities(s: DerivePhaseState): void {
         s.boundWeaponData.set(`item/${a.row.slug}/${bound.activity.id as string}`, bound.source.data);
         const action = realizeActivity(bound.activity, bound.source, character, stats, content, ctx);
         if (action) {
-          if (a.inventorySlot?.name) action.itemLabel = a.inventorySlot.name;
+          if (a.inventorySlot) {
+            action.inventorySlotIndex = a.inventorySlot.index;
+            if (a.inventorySlot.name) action.itemLabel = a.inventorySlot.name;
+          }
           if (action.type === 'attack' && action.attackAbility) {
             if (typeof charCritThreshold === 'number' && charCritThreshold < 20)
               action.critThreshold = charCritThreshold;
@@ -3178,7 +3187,10 @@ function assembleActivities(s: DerivePhaseState): void {
     for (const act of activities) {
       const action = realizeActivity(act, realizeSource, character, stats, content, ctx);
       if (!action) continue;
-      if (a.row.kind === 'item' && a.inventorySlot?.name) action.itemLabel = a.inventorySlot.name;
+      if (a.row.kind === 'item' && a.inventorySlot) {
+        action.inventorySlotIndex = a.inventorySlot.index;
+        if (a.inventorySlot.name) action.itemLabel = a.inventorySlot.name;
+      }
       // Crit fields only land on weapon attacks. Spell attacks crit on 20
       // and don't roll extra weapon dice.
       if (action.type === 'attack' && action.attackAbility && action.attackAbility !== undefined) {
@@ -5965,6 +5977,9 @@ function buildActionContext(
       proficient: action.attackBonus != null, // crude v0 proxy
       kind: (sourceData?.weaponType as string | undefined) ?? undefined,
       slug: isSpell ? undefined : action.sourceContent.slug,
+      // The inventory slot an item attack is made with (item bonuses are
+      // scoped to their own slot).
+      slot: action.inventorySlotIndex,
       // A magic weapon (Battle Ready, Hex Warrior-style riders): an item
       // row with a rarity, `magic: true`, or an attunement requirement.
       magic: action.sourceContent.kind === 'item' && isMagicItemData(sourceData)

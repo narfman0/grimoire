@@ -777,6 +777,9 @@ export interface Action {
    *  custom name, or D&D Beyond's "Greatsword, +1" on a bound +1 Weapon).
    *  The sheet's attack table shows it in place of the row's name. */
   itemLabel?: string;
+  /** For an item action, the inventory slot it comes from — the
+   *  `weapon.slot` predicate scopes a slot's own item bonuses to it. */
+  inventorySlotIndex?: number;
   /** Set on an attack synthesized from a weapon cantrip that changes the
    *  weapon itself (Shillelagh): the weapon attack it was built from. */
   viaWeapon?: { actionId: string; kind: string; slug: string; name: string };
