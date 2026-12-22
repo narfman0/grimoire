@@ -144,5 +144,80 @@
         }
       ]
     }
+  },
+  {
+    "kind": "feature",
+    "slug": "countercharm",
+    "version": 1,
+    "name": "Countercharm",
+    "data": {
+      "ownerKind": "class",
+      "ownerSlug": "bard",
+      "minLevel": 7,
+      "note": "Reaction when you or a creature within 30 feet fails a saving throw against an effect that applies the Charmed or Frightened condition: the creature rerolls the save with Advantage.",
+      "activities": [
+        {
+          "id": "countercharm",
+          "type": "utility",
+          "name": "Countercharm",
+          "cost": "reaction",
+          "range": { "value": 30, "units": "ft" }
+        }
+      ]
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "expertise-bard-9",
+    "version": 1,
+    "name": "Expertise",
+    "data": {
+      "ownerKind": "class",
+      "ownerSlug": "bard",
+      "minLevel": 9,
+      "note": "Bard level 9: Expertise in 2 more proficient skills. Engine emits two expertise.skill.<slug> modifiers from choices.expertises array picks.",
+      "choices": {
+        "expertises": {
+          "allowedSkills": "proficient",
+          "pick": 2
+        }
+      }
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "magical-secrets",
+    "version": 1,
+    "name": "Magical Secrets",
+    "data": {
+      "ownerKind": "class",
+      "ownerSlug": "bard",
+      "minLevel": 10,
+      "note": "Spells on the Bard, Cleric, Druid and Wizard lists count as Bard spells for you when you choose prepared spells. Table-side: the picker does not widen the list yet."
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "superior-inspiration",
+    "version": 1,
+    "name": "Superior Inspiration",
+    "data": {
+      "ownerKind": "class",
+      "ownerSlug": "bard",
+      "minLevel": 18,
+      "note": "When you roll Initiative, you regain expended uses of Bardic Inspiration until you have two if you have fewer than that."
+    }
+  },
+  {
+    "kind": "feature",
+    "slug": "words-of-creation",
+    "version": 1,
+    "name": "Words of Creation",
+    "data": {
+      "ownerKind": "class",
+      "ownerSlug": "bard",
+      "minLevel": 20,
+      "note": "Power Word Heal and Power Word Kill are always prepared; each can target a second creature within 10 feet of the first. Table-side: not auto-prepared."
+    }
   }
 ]

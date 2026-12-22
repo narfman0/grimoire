@@ -114,3 +114,25 @@ describe('Resilient (SRD 5.2)', () => {
     expect(d.stats.saves.con.bonus).toBe(4); // +2 CON, +2 PB
   });
 });
+
+describe('Bard (SRD 5.2)', () => {
+  function bard(level: number, over: Partial<CharacterDocument> = {}): CharacterDocument {
+    return pc({
+      classes: [{ slug: 'bard', level, hpRolledPerLevel: [8, ...Array(level - 1).fill(5)] }],
+      abilityScores: { str: 8, dex: 14, con: 12, int: 10, wis: 10, cha: 20 },
+      proficienciesChosen: { skills: ['acrobatics', 'intimidation', 'performance', 'persuasion'] },
+      ...over
+    });
+  }
+
+  // Regression: the class table stopped at level 5, so the level-9
+  // Expertise didn't exist (Freya: acrobatics 8 vs 12).
+  it('gains a second Expertise at level 9', () => {
+    const picks = { 'expertise-bard-9': { expertises: [{ skill: 'acrobatics' }, { skill: 'intimidation' }] } };
+    const at8 = derive(bard(8, { featureChoices: picks }), lookup);
+    const at9 = derive(bard(9, { featureChoices: picks }), lookup);
+    expect(at8.stats.skills.acrobatics.expertise).toBe(false);
+    expect(at9.stats.skills.acrobatics.expertise).toBe(true);
+    expect(at9.stats.skills.intimidation.bonus).toBe(13); // CHA +5, 2 × PB 4
+  });
+});
