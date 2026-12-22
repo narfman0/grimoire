@@ -87,7 +87,7 @@ function character(cls: string, background: string): CharacterDocument {
     feats: [],
     abilityScores: { str: 10, dex: 16, con: 12, int: 10, wis: 10, cha: 14 },
     proficienciesChosen: {},
-    inventory: WEAPONS.map((slug) => ({ contentKind: 'item', contentSlug: slug, quantity: 1, equipped: true })),
+    inventory: WEAPONS.map((slug) => ({ contentKind: 'item', contentSlug: slug, quantity: 1, equipped: true, attuned: false })),
     spells: { known: [], prepared: [] },
     currentHp: 30,
     tempHp: 0,
