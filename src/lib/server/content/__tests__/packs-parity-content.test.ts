@@ -6,7 +6,7 @@
 //
 // Env-gated like packs-validation: skipped unless GRIMOIRE_PACKS_DIR points
 // at a grimoire-packs checkout.
-//   GRIMOIRE_PACKS_DIR=../grimoire-packs pnpm vitest run src/lib/server/content/__tests__/packs-parity-content.test.ts
+//   pnpm validate:packs   (runs this file with packs-validation; GRIMOIRE_PACKS_DIR defaults to ../grimoire-packs)
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { existsSync } from 'node:fs';
@@ -219,6 +219,119 @@ describe.skipIf(!PACKS_DIR)('grimoire-packs parity rows (GRIMOIRE_PACKS_DIR)', (
     );
     expect(d.stats.skills.arcana.proficient).toBe(true);
     expect(d.stats.skills.nature.proficient).toBe(false);
+  });
+
+  describe('round 2: deliberate winners and the last content gaps', () => {
+    // Regression: three packs define species/tortle@1 and the tree's
+    // last-wins pick was tortle-package's 2014 row (STR +2 / WIS +1), not
+    // the Monsters of the Multiverse tortle Ray's D&D Beyond build uses
+    // (Ray: STR 4 vs 6 in the tree index). MotM's row is version 2 now.
+    it('species/tortle resolves to the MotM row: no fixed ability bonus, a skill pick', () => {
+      const t = lookup({ kind: 'species', slug: 'tortle' })!;
+      expect(t.source).toBe('monsters-of-the-multiverse');
+      expect(t.version).toBe(2);
+      const mods = (t.data.modifiers as Array<{ target: string }>).map((m) => m.target);
+      expect(mods.some((x) => x.startsWith('ability.'))).toBe(false);
+      expect((t.data.choices as Record<string, unknown>).skillProficiency).toBeDefined();
+    });
+
+    // Regression: Tasha's 2014 feats shared slugs with PHB 2024's (prod
+    // resolved PHB 2024's Piercer and Skill Expert for Rin, the tree
+    // Tasha's), so which rule a character got depended on push order.
+    it('no 2014-era feat shares a slug with an SRD or PHB 2024 feat', () => {
+      const clashes = [...byPack.keys()]
+        .filter((k) => /^(players-handbook-2014|tashas-cauldron-of-everything|xanathars-guide-to-everything)\/feat\//.test(k))
+        .map((k) => k.slice(k.indexOf('/') + 1))
+        .filter((k) => lookupMap.get(k)?.source === 'srd-5.2' || byPack.has(`players-handbook-2024/${k}`));
+      expect(clashes).toEqual([]);
+      for (const slug of ['piercer', 'skill-expert', 'shadow-touched', 'fey-touched', 'metamagic-adept']) {
+        expect(lookup({ kind: 'feat', slug: `${slug}-2014` })?.source, slug).toBe('tashas-cauldron-of-everything');
+      }
+    });
+
+    // Regression: Battle Ready's INT for magic weapons wasn't modelled
+    // (Gerbo's Rifle of Fish Command +7 vs +8).
+    it('Battle Ready attacks with INT using a magic weapon, not a plain one', () => {
+      const smith = (slug: string) =>
+        derive(
+          pc({
+            classes: [{ slug: 'artificer', level: 3, subclass: 'battle-smith', hpRolledPerLevel: [8, 5, 5] }],
+            abilityScores: { str: 10, dex: 14, con: 14, int: 18, wis: 10, cha: 8 },
+            inventory: [
+              { contentKind: 'item', contentSlug: slug, version: 1, equipped: true, attuned: false, ...(slug === '1-weapon' ? { choices: { baseWeapon: 'shortsword' } } : {}) }
+            ]
+          }),
+          lookup
+        ).actions.find((a) => a.sourceContent.slug === slug && a.type === 'attack')!;
+      expect(smith('1-weapon').attackBonus).toBe(4 + 2 + 1); // INT +4, PB +2, +1
+      expect(smith('shortsword').attackBonus).toBe(2 + 2); // DEX +2, PB +2
+    });
+
+    // Regression: companion rows carried no hit points or owner numbers, so
+    // the sync kept its own HP table and the statblock showed AC/attacks
+    // without the controller's numbers.
+    it('the Steel Defender and the 2024 Beast of the Land scale with their owner', () => {
+      const owner = (classes: CharacterDocument['classes'], slug: string, scores: CharacterDocument['abilityScores']) =>
+        derive(
+          pc({
+            classes,
+            abilityScores: scores,
+            companions: [{ slug, name: slug, sourceContent: { kind: 'feature', slug: 'x' }, currentHp: 1, maxHp: 1, status: 'summoned' }]
+          }),
+          lookup
+        );
+      const sd = owner(
+        [{ slug: 'artificer', level: 11, subclass: 'battle-smith', hpRolledPerLevel: [8, ...Array(10).fill(5)] }],
+        'steel-defender',
+        { str: 10, dex: 14, con: 14, int: 18, wis: 10, cha: 8 }
+      );
+      const c = sd.companions!.find((x) => x.slug === 'steel-defender')!;
+      expect(c.statblock.maxHp).toBe(2 + 4 + 55);
+      expect(c.statblock.actions[0].attackBonus).toBe(sd.stats.spellAttackBonus);
+      expect(c.statblock.saves.dex).toBe(1 + 4);
+      const rg = owner(
+        [{ slug: 'ranger', level: 11, subclass: 'beast-master', hpRolledPerLevel: [10, ...Array(10).fill(6)] }],
+        'beast-of-the-land',
+        { str: 10, dex: 16, con: 14, int: 8, wis: 16, cha: 8 }
+      );
+      const b = rg.companions!.find((x) => x.slug === 'beast-of-the-land')!;
+      expect(b.statblock.ac).toBe(13 + 3);
+      expect(b.statblock.maxHp).toBe(60);
+      expect(b.statblock.actions[0]).toMatchObject({ damage: [{ dice: '1d8 + 2 + 3', type: 'slashing' }] });
+      // Tasha's blocks keep their own slugs.
+      expect(lookup({ kind: 'monster', slug: 'beast-of-the-land-2014' })?.source).toBe('tashas-cauldron-of-everything');
+    });
+
+    // Regression: no row for D&D Beyond's "Rifle, Hunting" (Gerbo's +1 rifle
+    // had no attack).
+    it('a +1 Weapon bound to a hunting rifle swings 2d10 + DEX + 1', () => {
+      const d = derive(
+        pc({
+          classes: [{ slug: 'fighter', level: 1, hpRolledPerLevel: [10] }],
+          inventory: [{ contentKind: 'item', contentSlug: '1-weapon', version: 1, equipped: true, attuned: false, choices: { baseWeapon: 'rifle-hunting' } }]
+        }),
+        lookup
+      );
+      const atk = d.actions.find((a) => a.sourceContent.slug === '1-weapon' && a.type === 'attack')!;
+      expect(atk.attackBonus).toBe(2 + 2 + 1);
+      expect(atk.damageRolls?.[0].formula).toBe('2d10+3');
+    });
+
+    // Regression: Reveler's Concertina's +2 to the spell save DC didn't
+    // reach the headline DC (Filius 17 vs 19).
+    it("Reveler's Concertina raises a bard's spell save DC by 2", () => {
+      const bard = (inv: CharacterDocument['inventory']) =>
+        derive(
+          pc({
+            classes: [{ slug: 'bard', level: 5, hpRolledPerLevel: [8, 5, 5, 5, 5] }],
+            abilityScores: { str: 8, dex: 14, con: 12, int: 10, wis: 10, cha: 18 },
+            inventory: inv
+          }),
+          lookup
+        ).stats.spellSaveDC;
+      const slot = { contentKind: 'item' as const, contentSlug: 'revelers-concertina', version: 1, equipped: true, attuned: true };
+      expect(bard([slot])).toBe(bard([])! + 2);
+    });
   });
 
   it('has the gear, ammunition and spells the inventories name', () => {
