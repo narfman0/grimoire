@@ -2247,6 +2247,21 @@
   /** Initiative cell edit mode. */
   let initiativeEditFor: string | null = null;
 
+  /** The add-monster picker's preview: page data carries the catalog as
+   *  summaries, so the full row comes from the DM-scoped monster route. */
+  async function loadMonsterData(m: {
+    slug: string;
+    authorUserId?: string | null;
+  }): Promise<Record<string, unknown>> {
+    if (!campaignCode) throw new Error('no campaign code');
+    const q = m.authorUserId ? `?author=${encodeURIComponent(m.authorUserId)}` : '';
+    const row = await api.get<{ data: Record<string, unknown> }>(
+      `/api/campaigns/${campaignCode}/monsters/${encodeURIComponent(m.slug)}${q}`,
+      { silent: true }
+    );
+    return row.data;
+  }
+
   /** Save the rename + statblock swap. If the slug changed, also reset HP to
    *  the new monster's max so the row reflects the swap. Drafts come from
    *  MonsterEditForm, which seeds them from the selected participant. */
@@ -3249,6 +3264,7 @@
     {busy}
     campaignCharacters={data.campaignCharacters}
     monsterOptions={data.monsterOptions}
+    loadMonsterData={loadMonsterData}
     on:add={(e) => addParticipant(e.detail)}
   />
 {/if}

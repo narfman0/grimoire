@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, fireEvent } from '@testing-library/svelte';
+import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import MonsterPicker, { type MonsterOption } from './MonsterPicker.svelte';
 
 const monsters: MonsterOption[] = [
@@ -147,5 +147,44 @@ describe('MonsterPicker', () => {
     )!;
     await fireEvent.change(typeSelect, { target: { value: 'dragon' } });
     expect(queryByText('clear filters')).not.toBeNull();
+  });
+});
+
+// The encounter page ships the catalog as summaries; the preview fetches
+// the full row through `loadData`.
+describe('MonsterPicker preview via loadData', () => {
+  const goblin: MonsterOption = { ...monsters[0], authorUserId: null };
+
+  it('shows a loading state, then the fetched statblock, fetching each row once', async () => {
+    let release!: (d: Record<string, unknown>) => void;
+    const loadData = vi.fn(() => new Promise<Record<string, unknown>>((r) => (release = r)));
+    const { getByText, queryByTestId, getByPlaceholderText } = render(MonsterPicker, {
+      props: { monsters: [goblin], loadData }
+    });
+    await fireEvent.click(getByText('Goblin'));
+    expect(loadData).toHaveBeenCalledWith(goblin);
+    expect(queryByTestId('monster-preview-loading')).not.toBeNull();
+
+    release({ name: 'Goblin', ac: 15, hp: { max: 7 }, actions: [{ name: 'Scimitar' }] });
+    await waitFor(() => expect(queryByTestId('monster-preview-loading')).toBeNull());
+    expect(getByText('Scimitar')).toBeTruthy();
+
+    // Clear the preview and open it again: the fetched row is reused.
+    await fireEvent.keyDown(getByPlaceholderText('Search monsters…'), { key: 'Escape' });
+    await fireEvent.click(getByText('Goblin'));
+    expect(loadData).toHaveBeenCalledTimes(1);
+    expect(getByText('Scimitar')).toBeTruthy();
+  });
+
+  it('falls back to the summary when the fetch fails', async () => {
+    const loadData = vi.fn(async (): Promise<Record<string, unknown>> => {
+      throw new Error('nope');
+    });
+    const { getByText, findByText, container } = render(MonsterPicker, {
+      props: { monsters: [goblin], loadData }
+    });
+    await fireEvent.click(getByText('Goblin'));
+    expect(await findByText("Couldn't load the full statblock.")).toBeTruthy();
+    expect(container.textContent).toMatch(/AC\s*15/);
   });
 });

@@ -1047,3 +1047,16 @@ export const CharacterContentResponse = z
     contentGroups: z.array(z.string())
   })
   .openapi('CharacterContent');
+
+/** GET /api/campaigns/[code]/monsters/[slug] — one monster row in the DM's
+ *  campaign scope (the encounter picker's preview). */
+export const CampaignMonsterParams = z.object({
+  code: CampaignCode,
+  slug: z.string().min(1).max(128).regex(/^[^/\s]+$/)
+});
+
+export const CampaignMonsterQuery = z.object({
+  /** The row's author (`authorUserId` from the picker list). Omit for the
+   *  global (pack/SRD) row. */
+  author: Uuid.optional()
+});

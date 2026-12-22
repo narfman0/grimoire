@@ -9,6 +9,7 @@ import {
   seedActionLog,
   seedContent,
   seedMinimumContent,
+  seedContentGrant,
   minCharDoc
 } from '$lib/server/__tests__/fixtures';
 import {
@@ -146,6 +147,55 @@ describe('/c/[code]/encounters/[id] +page.server load', () => {
     const goblin = data.monsterOptions.find((m: { slug: string }) => m.slug === 'goblin');
     expect(goblin.name).toBe('Goblin');
     expect(goblin.cr).toBe('1/4');
+  });
+
+  it("scopes monsterOptions to the DM's lookup and ships summaries, not statblocks", async () => {
+    const { dmId, campaignId, code, encounterId } = await dmFixture(db);
+    const strangerId = await seedUser(db, { username: 'stranger' });
+    const grantedId = await seedUser(db, { username: 'granted' });
+    const mon = { cr: '2', hp: { max: 30 }, ac: 14, type: 'beast', size: 'large', actions: [{ name: 'Bite' }] };
+    await seedContent(db, [
+      { kind: 'monster', slug: 'dm-private', ownerUserId: dmId, publishedAt: null, data: mon },
+      { kind: 'monster', slug: 'stranger-private', ownerUserId: strangerId, publishedAt: null, data: mon },
+      { kind: 'monster', slug: 'stranger-published', ownerUserId: strangerId, data: mon },
+      { kind: 'monster', slug: 'granted-beast', ownerUserId: grantedId, data: mon }
+    ]);
+    await seedContentGrant(db, { campaignId, grantType: 'author', grantKey: grantedId });
+
+    const data = await runLoad(load, loadEvent({
+      user: { id: dmId, username: 'dm', isAdmin: false, email: null, emailVerified: false },
+      params: { code, id: encounterId }
+    }));
+    const slugs = data.monsterOptions.map((m: { slug: string }) => m.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['goblin', 'dm-private', 'granted-beast']));
+    expect(slugs).not.toContain('stranger-private');
+    expect(slugs).not.toContain('stranger-published');
+
+    const own = data.monsterOptions.find((m: { slug: string }) => m.slug === 'dm-private');
+    expect(own).toEqual({
+      slug: 'dm-private',
+      name: 'dm-private',
+      source: expect.any(String),
+      version: 1,
+      authorUserId: dmId,
+      cr: '2',
+      maxHp: 30,
+      ac: 14,
+      type: 'beast',
+      size: 'large'
+    });
+    // No full rows in page data: the preview fetches them on demand.
+    expect(data.monsterOptions.some((m: Record<string, unknown>) => 'data' in m)).toBe(false);
+    expect(JSON.stringify(data.monsterOptions)).not.toContain('Bite');
+  });
+
+  it('ships no monster catalog to players', async () => {
+    const { playerId, code, encounterId } = await dmPlusPlayerFixture(db);
+    const data = await runLoad(load, loadEvent({
+      user: { id: playerId, username: 'player', isAdmin: false, email: null, emailVerified: false },
+      params: { code, id: encounterId }
+    }));
+    expect(data.monsterOptions).toEqual([]);
   });
 
   // Locks the party-budget projection. Sums level across PC participants

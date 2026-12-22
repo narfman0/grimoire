@@ -10,6 +10,9 @@
   export let busy = false;
   export let campaignCharacters: Array<{ id: string; name: string }> = [];
   export let monsterOptions: MonsterOption[] = [];
+  /** Full monster data for the picker preview (fetched on demand). */
+  export let loadMonsterData: ((m: MonsterOption) => Promise<Record<string, unknown>>) | null =
+    null;
 
   const dispatch = createEventDispatcher<{
     add: {
@@ -165,6 +168,7 @@
 {#if showMonsterPicker}
   <MonsterPicker
     monsters={monsterOptions}
+    loadData={loadMonsterData}
     disabled={busy}
     on:pick={onMonsterPicked}
     on:close={() => (showMonsterPicker = false)}

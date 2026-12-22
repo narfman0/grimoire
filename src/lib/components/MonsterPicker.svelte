@@ -8,9 +8,11 @@
     ac: number | null;
     type: string;
     size: string;
-    /** Full parsed monster data (shipped from the encounter page server load).
-     *  Used by the preview panel; we run monsterDerive() on it client-side.
-     *  Optional so other callers can omit it and fall back to a sparse view. */
+    /** Row author (null = global/SRD) — identifies the row `loadData`
+     *  fetches when two authors share a slug. */
+    authorUserId?: string | null;
+    /** Full parsed monster data, when the caller has it inline. Otherwise
+     *  the preview fetches it through `loadData`. */
     data?: Record<string, unknown>;
   }
 </script>
@@ -22,6 +24,9 @@
 
   export let monsters: MonsterOption[] = [];
   export let disabled = false;
+  /** Fetches a monster's full data for the preview (the encounter page
+   *  ships the list as summaries only). Omit to show the summary view. */
+  export let loadData: ((m: MonsterOption) => Promise<Record<string, unknown>>) | null = null;
 
   const dispatch = createEventDispatcher<{ pick: MonsterOption; close: void }>();
 
@@ -37,10 +42,33 @@
    *  selectedIndex, which is the row that arrow-keys/hover focus). Null
    *  until the user clicks a row or presses Enter. */
   let previewMonster: MonsterOption | null = null;
-  /** Derived statblock for the currently-previewed monster, computed from
-   *  the embedded `data` field (no network round-trip — the encounter page
-   *  ships the parsed row alongside the summary fields). */
-  $: previewStatblock = previewMonster?.data ? monsterDerive(previewMonster.data) : null;
+  /** Full data per previewed row, fetched once through `loadData`. */
+  const loaded = new Map<string, Record<string, unknown>>();
+  const rowKey = (m: MonsterOption) => `${m.slug}/${m.authorUserId ?? '_'}`;
+  let previewData: Record<string, unknown> | null = null;
+  let previewLoading = false;
+  let previewFailed = false;
+  $: void loadPreview(previewMonster);
+
+  async function loadPreview(m: MonsterOption | null) {
+    previewFailed = false;
+    previewLoading = false;
+    previewData = m?.data ?? (m ? (loaded.get(rowKey(m)) ?? null) : null);
+    if (!m || previewData || !loadData) return;
+    previewLoading = true;
+    try {
+      const data = await loadData(m);
+      loaded.set(rowKey(m), data);
+      if (previewMonster === m) previewData = data;
+    } catch {
+      if (previewMonster === m) previewFailed = true;
+    } finally {
+      if (previewMonster === m) previewLoading = false;
+    }
+  }
+
+  /** Derived statblock for the currently-previewed monster. */
+  $: previewStatblock = previewData ? monsterDerive(previewData) : null;
 
   // CR sort order helper
   const CR_ORDER: Record<string, number> = {
@@ -258,10 +286,16 @@
       </div>
       {#if previewStatblock}
         <MonsterStatblockView statblock={previewStatblock} dense />
+      {:else if previewLoading}
+        <div class="text-xs text-slate-500" data-testid="monster-preview-loading" aria-busy="true">
+          Loading statblock…
+        </div>
       {:else}
-        <!-- Fallback summary view used when the caller didn't supply the full
-             `data` field (e.g., a future caller embedding the picker without
-             the encounter page's server load). -->
+        <!-- Summary view: no `loadData` (or it failed), so only the list
+             fields are known. -->
+        {#if previewFailed}
+          <div class="mb-1 text-xs text-amber-400">Couldn't load the full statblock.</div>
+        {/if}
         <div class="text-xs text-slate-400">
           {previewMonster.size} {previewMonster.type}
           {#if previewMonster.ac != null} · AC {previewMonster.ac}{/if}

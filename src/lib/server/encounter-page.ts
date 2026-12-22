@@ -24,6 +24,7 @@ import { normalizeCost, slotForCost } from '$lib/rules/action-cost';
 import type { ActionCost, CharacterDocument, ContentLookup } from '$lib/rules/types';
 import { buildContentLookup, serializeDerived } from '$lib/server/content/lookup';
 import { boardWire, loadEncounterBoard } from '$lib/server/encounter/board';
+import { monsterOptionsFor, type MonsterOptionSummary } from '$lib/server/encounter/monster-options';
 import {
   visibleTokenPositions,
   visibleTokenPositionsOnFloors
@@ -622,43 +623,12 @@ export async function buildEncounterPageData(
     }
   }
 
-  // Monsters from loaded packs — for the "add monster" picker.
-  const monsterRows = await db
-    .select({
-      slug: schema.content.slug,
-      name: schema.content.name,
-      source: schema.content.source,
-      data: schema.content.data
-    })
-    .from(schema.content)
-    .where(eq(schema.content.kind, 'monster'));
-
-  const monsterOptions = monsterRows
-    .map((r) => {
-      const data = JSON.parse(r.data as string) as {
-        cr?: string;
-        hp?: { max?: number };
-        ac?: number;
-        type?: string;
-        size?: string;
-      };
-      return {
-        slug: r.slug,
-        name: r.name,
-        source: r.source,
-        cr: data.cr ?? '?',
-        maxHp: data.hp?.max ?? null,
-        ac: data.ac ?? null,
-        type: data.type ?? '',
-        size: data.size ?? '',
-        /** Full parsed monster row, used by the picker's preview panel.
-         *  Avoids a per-preview round-trip to /api/content/{kind}/{slug},
-         *  which filters by PUBLIC_SOURCES and 404s for monsters from
-         *  $GRIMOIRE_PACKS_DIR / scope-restricted packs. */
-        data: data as Record<string, unknown>
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // The "add monster" picker's catalog — DM only (only DM UI reads it),
+  // scoped to the monsters the DM's own lookup resolves in this campaign,
+  // summary fields only. The preview fetches a full row on demand from
+  // GET /api/campaigns/[code]/monsters/[slug]. See encounter/monster-options.
+  const monsterOptions: MonsterOptionSummary[] =
+    isDM && viewerUserId ? await monsterOptionsFor(viewerUserId, campaign.id) : [];
 
   return {
     encounter: {

@@ -455,3 +455,36 @@ test('a player sees no difficulty readout and no error', async ({ browser, baseU
   // The 403's message would land in the shared error toast if it were fetched.
   await expect(page.getByText(/only the DM can see the difficulty rating/i)).toHaveCount(0);
 });
+
+// The picker ships monster summaries only; the preview fetches the full row
+// from the DM-scoped monster route, and the add still carries the statblock.
+test('DM previews and adds a monster from the catalog', async ({ browser, baseURL }) => {
+  const dm = await signup(baseURL!, 'e2e_mpick');
+  const { code } = await createCampaign(dm, 'Monster Pick');
+  const encounterId = await createLiveEncounter(dm, code, 'Monster Pick Enc');
+
+  const page = await newPageAs(browser, dm);
+  await page.goto(`/c/${code}/encounters/${encounterId}`);
+  await page.getByRole('button', { name: '+ Add' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add participant' });
+  await dialog.getByRole('button', { name: 'Search…' }).click();
+
+  const picker = page.getByRole('dialog', { name: 'Add monster' });
+  await picker.getByPlaceholder('Search monsters…').fill('ogre');
+  const preview = page.waitForResponse((r) => r.url().includes(`/api/campaigns/${code}/monsters/ogre`));
+  await picker.getByRole('button', { name: /^Ogre/ }).click();
+  expect((await preview).status()).toBe(200);
+  await expect(picker.getByTestId('monster-preview-loading')).toHaveCount(0);
+  await picker.getByRole('button', { name: 'Add Ogre' }).click();
+  await expect(picker).toBeHidden();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByRole('heading', { name: /Participants \(1\)/ })).toBeVisible();
+  await expect(page.locator('li').filter({ hasText: 'Ogre' }).first()).toBeVisible();
+  // HP came from the picker's summary; the statblock from the server by slug.
+  const state = (await (await dm.api.get(`/api/encounters/${encounterId}/state`)).json()) as {
+    participants: Array<{ name: string; maxHp: number | null }>;
+  };
+  expect(state.participants.find((p) => p.name === 'Ogre')?.maxHp).toBeGreaterThan(0);
+});
