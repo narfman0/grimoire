@@ -12,9 +12,12 @@
 // flushes the pack cache — because correctness beats cleverness here and
 // content mutations happen at human pace.
 //
-// Per-user rows (owned / subscribed / author-granted homebrew) are NOT
-// cached; buildContentLookup queries those fresh on every call. Rows a
-// campaign pack grant shares are cached per grant scope (below).
+// Per-user rows (owned / subscribed / author-granted homebrew) are cached
+// per author, viewer-independent, under the same generation; the per-viewer
+// pick runs on every call. Subscriptions and grants are not content rows —
+// buildContentLookup reads them fresh each call — so they need no
+// invalidation. Rows a campaign pack grant shares are cached per grant
+// scope (below), built from the same per-author rows.
 //
 // Tests: the vitest workers truncate every table between tests
 // (src/lib/server/__tests__/test-db.ts), which raw-DELETEs `content`
@@ -31,6 +34,15 @@ let cached: { generation: number; map: Record<string, ContentRow> } | null = nul
 // keyed by the grant scope, capped so stale scopes can't pile up.
 const SCOPED_MAX = 32;
 const scoped = new Map<string, { generation: number; map: Record<string, ContentRow> }>();
+
+// Per-author rows: every content row one owner_user_id holds, parsed on
+// first pick (see lookup.ts `authorGroups`). Viewer-independent — the
+// per-viewer version pick (owner drafts, subscription pins, published-only)
+// runs on every call — so one entry serves every character that can see
+// that author. Same generation rule; bounded by the content table itself,
+// capped so a long tail of rarely-seen authors can't pile up.
+const AUTHOR_MAX = 64;
+const authorRows = new Map<string, { generation: number; value: unknown }>();
 
 let hits = 0;
 let misses = 0;
@@ -59,6 +71,7 @@ export function invalidateContentCache(): void {
   generation += 1;
   cached = null;
   scoped.clear();
+  authorRows.clear();
 }
 
 /** Full reset for tests: invalidate + zero the hit/miss counters. Wired
@@ -108,6 +121,26 @@ export function setCachedScopedMap(
   if (generationAtRead !== generation) return;
   if (scoped.size >= SCOPED_MAX) scoped.delete(scoped.keys().next().value as string);
   scoped.set(key, { generation, map });
+}
+
+export function getCachedAuthorRows<T>(authorUserId: string): T | null {
+  const hit = authorRows.get(authorUserId);
+  if (!hit) return null;
+  authorRows.delete(authorUserId);
+  if (hit.generation !== generation) return null;
+  authorRows.set(authorUserId, hit); // most recently used last
+  return hit.value as T;
+}
+
+export function setCachedAuthorRows<T>(
+  authorUserId: string,
+  value: T,
+  generationAtRead: number
+): void {
+  if (generationAtRead !== generation) return;
+  authorRows.delete(authorUserId);
+  if (authorRows.size >= AUTHOR_MAX) authorRows.delete(authorRows.keys().next().value as string);
+  authorRows.set(authorUserId, { generation, value });
 }
 
 /** Observability hook for tests and debugging. */

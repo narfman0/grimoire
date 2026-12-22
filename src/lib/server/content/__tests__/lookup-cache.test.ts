@@ -15,6 +15,7 @@ import { contentCacheStats, invalidateContentCache, resetContentCache } from '..
 import { contentMapKey } from '$lib/rules/types';
 import { POST as importPost } from '../../../../routes/api/homebrew/import/+server';
 import { PUT as visibilityPut } from '../../../../routes/api/homebrew/[kind]/[slug]/visibility/+server';
+import { PATCH as homebrewPatch } from '../../../../routes/api/homebrew/[kind]/[slug]/+server';
 
 type Db = ReturnType<typeof setupTestDb>;
 
@@ -61,6 +62,32 @@ async function seedPackRow(db: Db, slug: string, data: Record<string, unknown> =
   });
 }
 
+/** A homebrew row owned by `ownerUserId` (default: published v1). */
+async function seedOwnedRow(
+  db: Db,
+  ownerUserId: string,
+  slug: string,
+  opts: { version?: number; publishedAt?: Date | null; data?: Record<string, unknown> } = {}
+): Promise<void> {
+  const now = new Date();
+  await db.insert(schema.content).values({
+    id: crypto.randomUUID(),
+    kind: 'feature',
+    slug,
+    version: opts.version ?? 1,
+    source: 'homebrew',
+    scopeId: null,
+    ownerUserId,
+    packSlug: 'homebrew',
+    name: `${slug} v${opts.version ?? 1}`,
+    data: JSON.stringify(opts.data ?? {}),
+    visibility: 'private',
+    publishedAt: opts.publishedAt === undefined ? now : opts.publishedAt,
+    createdAt: now,
+    updatedAt: now
+  });
+}
+
 describe('buildContentLookup pack cache', () => {
   let db: Db;
   beforeEach(async () => {
@@ -94,7 +121,7 @@ describe('buildContentLookup pack cache', () => {
     );
   });
 
-  it('cache is shared across distinct owners; per-user rows stay fresh', async () => {
+  it('cache is shared across distinct owners; per-user rows are fresh after a generation bump', async () => {
     await seedPackRow(db, 'shared-pack-row');
     const aliceId = await seedUser(db, { username: 'alice' });
     resetContentCache();
@@ -104,24 +131,13 @@ describe('buildContentLookup pack cache', () => {
     expect(contentCacheStats().hits).toBe(1);
     expect(map[contentMapKey('feature', 'shared-pack-row', null)]).toBeDefined();
 
-    // A fresh owned row shows up without any invalidation — the per-user
-    // half is never cached.
-    const now = new Date();
-    await db.insert(schema.content).values({
-      id: crypto.randomUUID(),
-      kind: 'feature',
-      slug: 'alice-own',
-      version: 1,
-      source: 'homebrew',
-      scopeId: null,
-      ownerUserId: aliceId,
-      packSlug: 'homebrew',
-      name: 'Alice Own',
-      data: '{}',
-      visibility: 'private',
-      createdAt: now,
-      updatedAt: now
-    });
+    // The per-user half is cached per author under the content generation:
+    // a row written behind the routes' back (no invalidation) is not seen
+    // until the next write that bumps the generation.
+    await seedOwnedRow(db, aliceId, 'alice-own', { publishedAt: null });
+    const stale = await buildContentLookup(aliceId);
+    expect(stale.map[contentMapKey('feature', 'alice-own', aliceId)]).toBeUndefined();
+    invalidateContentCache();
     const again = await buildContentLookup(aliceId);
     expect(again.map[contentMapKey('feature', 'alice-own', aliceId)]).toBeDefined();
   });
@@ -219,5 +235,101 @@ describe('buildContentLookup pack cache', () => {
     const after = contentCacheStats();
     expect(after.generation).toBe(before.generation + 1);
     expect(after.cached).toBe(false);
+  });
+});
+
+describe('buildContentLookup per-author cache', () => {
+  let db: Db;
+  let alice: string;
+  let bob: string;
+  beforeEach(async () => {
+    db = setupTestDb();
+    await seedHomebrewPack(db);
+    alice = await seedUser(db, { username: 'alice' });
+    bob = await seedUser(db, { username: 'bob' });
+    resetContentCache();
+  });
+
+  const subscribe = (
+    userId: string,
+    authorUserId: string,
+    slug: string,
+    pinnedVersion: number | null
+  ) =>
+    db.insert(schema.homebrewSubscriptions).values({
+      userId,
+      contentKind: 'feature',
+      contentSlug: slug,
+      authorUserId,
+      pinnedVersion
+    });
+
+  it('an edit through the homebrew route is visible on the next lookup', async () => {
+    await seedOwnedRow(db, alice, 'draft-feat', { publishedAt: null, data: { tag: 'old' } });
+    const key = contentMapKey('feature', 'draft-feat', alice);
+    expect((await buildContentLookup(alice)).map[key].data).toEqual({ tag: 'old' });
+
+    const res = await homebrewPatch(
+      makeEvent({
+        user: userOf(alice, 'alice'),
+        params: { kind: 'feature', slug: 'draft-feat' },
+        body: { data: { tag: 'new' } },
+        method: 'PATCH'
+      })
+    );
+    expect(res.status).toBe(200);
+    expect((await buildContentLookup(alice)).map[key].data).toEqual({ tag: 'new' });
+  });
+
+  it("a subscriber never sees another author's unpublished draft; the owner does", async () => {
+    await seedOwnedRow(db, alice, 'wip', { version: 1, publishedAt: new Date(1000) });
+    await seedOwnedRow(db, alice, 'wip', { version: 2, publishedAt: null });
+    await seedOwnedRow(db, alice, 'secret', { publishedAt: null });
+    await subscribe(bob, alice, 'wip', null);
+    await subscribe(bob, alice, 'secret', null);
+
+    // Warm the author cache as the owner first: drafts must not leak from it.
+    const own = await buildContentLookup(alice);
+    expect(own.map[contentMapKey('feature', 'wip', alice)].version).toBe(2);
+    expect(own.map[contentMapKey('feature', 'secret', alice)]).toBeDefined();
+
+    const sub = await buildContentLookup(bob);
+    expect(sub.map[contentMapKey('feature', 'wip', alice)].version).toBe(1);
+    expect(sub.map[contentMapKey('feature', 'secret', alice)]).toBeUndefined();
+    expect(sub.lookup({ kind: 'feature', slug: 'secret' })).toBeUndefined();
+
+    // The owner still sees their drafts after a subscriber hit the cache.
+    const ownAgain = await buildContentLookup(alice);
+    expect(ownAgain.map[contentMapKey('feature', 'wip', alice)].version).toBe(2);
+  });
+
+  it('a pinned version stays pinned while the author publishes newer ones', async () => {
+    await seedOwnedRow(db, alice, 'pinned', { version: 1, publishedAt: new Date(1000) });
+    await seedOwnedRow(db, alice, 'pinned', { version: 2, publishedAt: new Date(2000) });
+    await seedOwnedRow(db, alice, 'pinned', { version: 3, publishedAt: new Date(3000) });
+    const carol = await seedUser(db, { username: 'carol' });
+    await subscribe(bob, alice, 'pinned', 2);
+    await subscribe(carol, alice, 'pinned', null);
+
+    const key = contentMapKey('feature', 'pinned', alice);
+    expect((await buildContentLookup(bob)).map[key].version).toBe(2);
+    expect((await buildContentLookup(carol)).map[key].version).toBe(3);
+    expect((await buildContentLookup(alice)).map[key].version).toBe(3);
+    expect((await buildContentLookup(bob)).map[key].version).toBe(2);
+  });
+
+  it('un-stamped refs fall back to the character owner row first, as before', async () => {
+    await seedOwnedRow(db, alice, 'twin');
+    await seedOwnedRow(db, bob, 'twin');
+    await subscribe(bob, alice, 'twin', null);
+    await buildContentLookup(alice); // warm alice's author cache first
+    const { lookup, map } = await buildContentLookup(bob);
+    expect(Object.keys(map).filter((k) => k.startsWith('feature/twin/'))).toEqual([
+      contentMapKey('feature', 'twin', bob),
+      contentMapKey('feature', 'twin', alice)
+    ]);
+    expect(lookup({ kind: 'feature', slug: 'twin' })).toBe(
+      map[contentMapKey('feature', 'twin', bob)]
+    );
   });
 });

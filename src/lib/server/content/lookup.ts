@@ -2,7 +2,7 @@
 // The boot loader populates the `content` table; this builds an in-memory
 // Map keyed by `${kind}/${slug}/${authorId}` for the engine's ContentLookup.
 
-import { eq, inArray, isNull, or, isNotNull, sql, and, type SQL } from 'drizzle-orm';
+import { eq, inArray, isNull, isNotNull, sql, and, type SQL } from 'drizzle-orm';
 import { db, schema } from '$lib/server/db';
 import {
   contentMapKey,
@@ -13,8 +13,10 @@ import {
 } from '$lib/rules/types';
 import {
   contentCacheGeneration,
+  getCachedAuthorRows,
   getCachedPackMap,
   getCachedScopedMap,
+  setCachedAuthorRows,
   setCachedPackMap,
   setCachedScopedMap
 } from './cache';
@@ -84,7 +86,8 @@ export function pickRow(
  *   - A ref stamped with `authorUserId` resolves to that author's row.
  *   - An un-stamped ref resolves to the global row (SRD) when one exists;
  *     otherwise to the first owner row in map order: the character owner's
- *     own rows, subscriptions and author grants (one query, DB order), then
+ *     own rows, then subscriptions and author grants by author id, each
+ *     author's rows in rowid order, then
  *     the DM's granted pack rows. So a player's own homebrew of a slug beats
  *     the DM's granted row of that slug, deliberately: it only exists
  *     because the player made it for this character.
@@ -187,52 +190,43 @@ export async function buildContentLookup(
   }
 
   // ── Per-user half: owned-by-me OR owned-by-subscription OR
-  //    owned-by-campaign-grant. Never cached (small + user-mutable). ──────
-  const ownerFilters: SQL[] = [];
-  if (characterOwnerId) ownerFilters.push(eq(schema.content.ownerUserId, characterOwnerId));
+  //    owned-by-campaign-grant. Each author's rows come from the per-author
+  //    cache (all versions, viewer-independent); the version pick below is
+  //    per viewer, every call. ──────────────────────────────────────────
   const allAuthorIds = [...new Set([...subscribedAuthors, ...grantedAuthorIds])];
-  if (allAuthorIds.length > 0) {
-    ownerFilters.push(inArray(schema.content.ownerUserId, allAuthorIds));
-  }
+  // Author order = the order the single `owner = me OR owner IN (…)` query
+  // this replaced returned rows in (SQLite's multi-index OR over
+  // content_owner): the owner's rows first, then the other authors by id,
+  // each in rowid order. It decides which owner row an un-stamped ref falls
+  // back to (lookupFromMap), so it must not drift.
+  const userAuthors: string[] = characterOwnerId ? [characterOwnerId] : [];
+  for (const a of allAuthorIds.sort()) if (a !== characterOwnerId) userAuthors.push(a);
 
   // Pack keys embed ownerUserId=null and user keys embed a real owner id,
   // so spreading can't collide. A fresh object per call keeps callers from
   // mutating the shared cached map.
   const map: Record<string, ContentRow> = { ...packMap };
 
-  if (ownerFilters.length > 0) {
-    const userRows = await db
-      .select({
-        kind: schema.content.kind,
-        slug: schema.content.slug,
-        version: schema.content.version,
-        source: schema.content.source,
-        name: schema.content.name,
-        data: schema.content.data,
-        ownerUserId: schema.content.ownerUserId,
-        publishedAt: schema.content.publishedAt
-      })
-      .from(schema.content)
-      .where(or(...ownerFilters));
-
+  if (userAuthors.length > 0) {
     // Index subscriptions by (kind, slug, author) for O(1) pin lookup.
     const subIndex = new Map<string, number | null>();
     for (const s of subscriptions) {
       subIndex.set(groupKey(s.kind, s.slug, s.authorUserId), s.pinnedVersion);
     }
 
-    for (const [, group] of groupRows(userRows as RowCandidate[])) {
-      const sample = group[0];
-      const owner = sample.ownerUserId;
-      let pick: RowCandidate | undefined;
-      if (owner === characterOwnerId) {
-        pick = pickRow(group, { owner: true });
-      } else {
-        const pinned = subIndex.get(groupKey(sample.kind, sample.slug, owner));
-        pick = pickRow(group, { pinnedVersion: pinned ?? null });
+    for (const author of userAuthors) {
+      for (const group of await authorGroups(author)) {
+        const sample = group[0];
+        let pick: AuthorRow | undefined;
+        if (author === characterOwnerId) {
+          pick = pickRow(group, { owner: true }) as AuthorRow | undefined;
+        } else {
+          const pinned = subIndex.get(groupKey(sample.kind, sample.slug, author));
+          pick = pickRow(group, { pinnedVersion: pinned ?? null }) as AuthorRow | undefined;
+        }
+        if (!pick) continue;
+        map[contentMapKey(pick.kind, pick.slug, pick.ownerUserId)] = parsedRow(pick);
       }
-      if (!pick) continue;
-      map[contentMapKey(pick.kind, pick.slug, pick.ownerUserId)] = parseCandidate(pick);
     }
   }
 
@@ -315,6 +309,44 @@ async function packGrantRows(scope: PackGrantScope): Promise<Record<string, Cont
   const hit = getCachedScopedMap(cacheKey);
   if (hit) return hit;
   const gen = contentCacheGeneration();
+  // Built from the per-author cache, so the DM's parsed rows are held once
+  // whether they reach a character through a pack grant or a subscription;
+  // this map only holds references. Order: by (owner, kind, slug), as the
+  // `packGrantFilter` query this replaced sorted it.
+  const slugs = new Set(scope.packSlugs);
+  const picks: AuthorRow[] = [];
+  for (const dm of scope.dmUserIds) {
+    const own: AuthorRow[] = [];
+    for (const group of await authorGroups(dm)) {
+      const inPack = group.filter((r) => slugs.has(r.packSlug));
+      // The DM's own view of their pack: latest version, drafts included.
+      const pick = pickRow(inPack, { owner: true }) as AuthorRow | undefined;
+      if (pick) own.push(pick);
+    }
+    own.sort((a, b) => cmp(a.kind, b.kind) || cmp(a.slug, b.slug));
+    picks.push(...own);
+  }
+  const out: Record<string, ContentRow> = {};
+  for (const pick of picks) {
+    out[contentMapKey(pick.kind, pick.slug, pick.ownerUserId)] = parsedRow(pick);
+  }
+  setCachedScopedMap(cacheKey, out, gen);
+  return out;
+}
+
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A cached content row of one author: the pick candidate plus its pack and
+ *  its parsed form, filled on first pick (most old versions never are). */
+type AuthorRow = RowCandidate & { packSlug: string; parsed?: ContentRow };
+
+/** Every row `authorUserId` owns, grouped by (kind, slug) in rowid order —
+ *  viewer-independent, so cached per author under the content generation.
+ *  Callers apply the per-viewer pickRow. */
+async function authorGroups(authorUserId: string): Promise<AuthorRow[][]> {
+  const hit = getCachedAuthorRows<AuthorRow[][]>(authorUserId);
+  if (hit) return hit;
+  const gen = contentCacheGeneration();
   const rows = await db
     .select({
       kind: schema.content.kind,
@@ -324,20 +356,25 @@ async function packGrantRows(scope: PackGrantScope): Promise<Record<string, Cont
       name: schema.content.name,
       data: schema.content.data,
       ownerUserId: schema.content.ownerUserId,
-      publishedAt: schema.content.publishedAt
+      publishedAt: schema.content.publishedAt,
+      packSlug: schema.content.packSlug
     })
     .from(schema.content)
-    .where(packGrantFilter(scope))
-    .orderBy(schema.content.ownerUserId, schema.content.kind, schema.content.slug);
-  const out: Record<string, ContentRow> = {};
-  for (const [, group] of groupRows(rows as RowCandidate[])) {
-    // The DM's own view of their pack: latest version, drafts included.
-    const pick = pickRow(group, { owner: true });
-    if (!pick) continue;
-    out[contentMapKey(pick.kind, pick.slug, pick.ownerUserId)] = parseCandidate(pick);
+    .where(eq(schema.content.ownerUserId, authorUserId))
+    .orderBy(sql`rowid`);
+  const groups = [...groupRows(rows as AuthorRow[]).values()] as AuthorRow[][];
+  setCachedAuthorRows(authorUserId, groups, gen);
+  return groups;
+}
+
+/** Parse a cached row once; the JSON text is dropped after. The parsed row
+ *  is shared by every map that picks it — callers must not mutate it. */
+function parsedRow(row: AuthorRow): ContentRow {
+  if (!row.parsed) {
+    row.parsed = parseCandidate(row);
+    row.data = '';
   }
-  setCachedScopedMap(cacheKey, out, gen);
-  return out;
+  return row.parsed;
 }
 
 /** Group rows by (kind, slug, ownerUserId) so pickRow can apply the right
