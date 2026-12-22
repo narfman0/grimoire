@@ -5,7 +5,7 @@
     "version": 1,
     "name": "Bardic Inspiration",
     "data": {
-      "description": "As a Bonus Action, give one creature within 60 feet (other than yourself) an Inspiration die. Once within the next 10 minutes, that creature can roll the die and add the result to one ability check, attack roll, or saving throw it makes. The die is a d6 at level 1, increasing to a d8 at level 5, d10 at level 10, and d12 at level 15. You have a number of uses equal to your Proficiency Bonus, regained on a Long Rest.",
+      "description": "As a Bonus Action, give one creature within 60 feet (other than yourself) an Inspiration die. Once within the next 10 minutes, that creature can roll the die and add the result to one ability check, attack roll, or saving throw it makes. The die is a d6 at level 1, increasing to a d8 at level 5, d10 at level 10, and d12 at level 15. You have a number of uses equal to your Charisma modifier (minimum of once), regained on a Long Rest.",
       "ownerKind": "class",
       "ownerSlug": "bard",
       "minLevel": 1,
@@ -32,7 +32,7 @@
             ]
           },
           "uses": {
-            "max": "proficiencyBonus",
+            "max": "max(1, chaMod)",
             "per": "long-rest"
           }
         }
@@ -138,7 +138,7 @@
             "units": "ft"
           },
           "uses": {
-            "max": "proficiencyBonus",
+            "max": "max(1, chaMod)",
             "per": "short-rest"
           }
         }

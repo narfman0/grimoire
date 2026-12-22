@@ -135,4 +135,12 @@ describe('Bard (SRD 5.2)', () => {
     expect(at9.stats.skills.acrobatics.expertise).toBe(true);
     expect(at9.stats.skills.intimidation.bonus).toBe(13); // CHA +5, 2 × PB 4
   });
+
+  // Regression: uses were the Proficiency Bonus (4 at level 11); the rule
+  // is the Charisma modifier (5 at CHA 20).
+  it('has Charisma-modifier uses of Bardic Inspiration', () => {
+    const d = derive(bard(3), lookup);
+    const bi = d.resources.find((r) => r.id === 'feature/bardic-inspiration/bardic-inspiration')!;
+    expect(bi.max).toBe(5);
+  });
 });
