@@ -335,6 +335,12 @@ export function contentMapKey(kind: string, slug: string, authorUserId?: string 
  *  receive the shipped map can reuse this helper instead of re-deriving the
  *  same fallback semantics. */
 export function lookupFromMap(map: Record<string, ContentRow>): ContentLookup {
+  // Owner-row fallback index, built on the first miss: every `/`-terminated
+  // prefix of every key → the first key (in map order) carrying it. That is
+  // exactly the key a `startsWith(prefix)` scan would return first, without
+  // walking a several-thousand-key map per miss. `map` must not be mutated
+  // after the lookup is created (callers build a new map + lookup instead).
+  let firstByPrefix: Map<string, string> | null = null;
   return (ref) => {
     const exact = map[contentMapKey(ref.kind, ref.slug, ref.authorUserId)];
     if (exact) return exact;
@@ -345,11 +351,17 @@ export function lookupFromMap(map: Record<string, ContentRow>): ContentLookup {
     // item with no pack-row twin would otherwise silently fail to resolve.
     // `map` is already scoped by buildContentLookup to (pack + character
     // owner + subscribed authors), so any leftover match is appropriate.
-    const prefix = `${ref.kind}/${ref.slug}/`;
-    for (const key in map) {
-      if (key.startsWith(prefix)) return map[key];
+    if (!firstByPrefix) {
+      firstByPrefix = new Map();
+      for (const key in map) {
+        for (let i = key.indexOf('/'); i !== -1; i = key.indexOf('/', i + 1)) {
+          const p = key.slice(0, i + 1);
+          if (!firstByPrefix.has(p)) firstByPrefix.set(p, key);
+        }
+      }
     }
-    return undefined;
+    const key = firstByPrefix.get(`${ref.kind}/${ref.slug}/`);
+    return key === undefined ? undefined : map[key];
   };
 }
 
