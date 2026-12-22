@@ -10,6 +10,8 @@
     "armorProficiencies": ["light", "shield"],
     "weaponProficiencies": ["simple"],
     "toolProficiencies": ["herbalism-kit"],
+    "multiclassProficiencies": { "armorProficiencies": ["light", "shield"] },
+    "byEdition": { "2014": { "armorProficiencies": ["light", "medium", "shield"], "weaponProficiencies": ["club", "dagger", "dart", "javelin", "mace", "quarterstaff", "scimitar", "sickle", "sling", "spear"], "multiclassProficiencies": { "armorProficiencies": ["light", "medium", "shield"] } } },
     "skillChoices": {
       "from": [
         "arcana",

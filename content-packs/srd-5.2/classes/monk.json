@@ -10,6 +10,8 @@
     "armorProficiencies": [],
     "weaponProficiencies": ["simple", "martial-light-finesse"],
     "toolProficiencies": ["one-artisan-or-musical"],
+    "multiclassProficiencies": {},
+    "byEdition": { "2014": { "weaponProficiencies": ["simple", "shortsword"], "multiclassProficiencies": { "weaponProficiencies": ["simple", "shortsword"] } } },
     "skillChoices": {
       "from": ["acrobatics", "athletics", "history", "insight", "religion", "stealth"],
       "pick": 2

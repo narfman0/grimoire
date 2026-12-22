@@ -10,6 +10,8 @@
     "armorProficiencies": ["light"],
     "weaponProficiencies": ["simple", "martial-finesse-or-light", "hand-crossbow", "rapier", "scimitar", "shortsword", "whip"],
     "toolProficiencies": ["thieves-tools"],
+    "multiclassProficiencies": { "armorProficiencies": ["light"], "toolProficiencies": ["thieves-tools"] },
+    "byEdition": { "2014": { "weaponProficiencies": ["simple", "hand-crossbow", "longsword", "rapier", "shortsword"] } },
     "skillChoices": {
       "from": [
         "acrobatics",

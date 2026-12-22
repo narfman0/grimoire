@@ -10,6 +10,8 @@
     "armorProficiencies": ["light"],
     "weaponProficiencies": ["simple"],
     "toolProficiencies": [],
+    "multiclassProficiencies": { "armorProficiencies": ["light"] },
+    "byEdition": { "2014": { "multiclassProficiencies": { "armorProficiencies": ["light"], "weaponProficiencies": ["simple"] } } },
     "skillChoices": {
       "from": [
         "arcana",

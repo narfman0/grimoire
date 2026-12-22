@@ -10,6 +10,8 @@
     "armorProficiencies": [],
     "weaponProficiencies": ["simple"],
     "toolProficiencies": [],
+    "multiclassProficiencies": {},
+    "byEdition": { "2014": { "weaponProficiencies": ["dagger", "dart", "sling", "quarterstaff", "light-crossbow"] } },
     "skillChoices": {
       "from": ["arcana", "history", "insight", "investigation", "medicine", "nature", "religion"],
       "pick": 2

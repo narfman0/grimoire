@@ -10,6 +10,7 @@
     "armorProficiencies": ["light", "medium", "shield"],
     "weaponProficiencies": ["simple"],
     "toolProficiencies": [],
+    "multiclassProficiencies": { "armorProficiencies": ["light", "medium", "shield"] },
     "skillChoices": {
       "from": ["history", "insight", "medicine", "persuasion", "religion"],
       "pick": 2

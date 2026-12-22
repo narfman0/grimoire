@@ -10,6 +10,7 @@
     "armorProficiencies": ["light", "medium", "heavy", "shield"],
     "weaponProficiencies": ["simple", "martial"],
     "toolProficiencies": [],
+    "multiclassProficiencies": { "armorProficiencies": ["light", "medium", "shield"], "weaponProficiencies": ["simple", "martial"] },
     "skillChoices": {
       "from": ["acrobatics", "animal-handling", "athletics", "history", "insight", "intimidation", "perception", "persuasion", "survival"],
       "pick": 2

@@ -10,6 +10,8 @@
     "armorProficiencies": ["light"],
     "weaponProficiencies": ["simple"],
     "toolProficiencies": ["musical-instrument-x3"],
+    "multiclassProficiencies": { "armorProficiencies": ["light"] },
+    "byEdition": { "2014": { "weaponProficiencies": ["simple", "hand-crossbow", "longsword", "rapier", "shortsword"] } },
     "skillChoices": {
       "from": [
         "acrobatics",

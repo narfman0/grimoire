@@ -145,6 +145,82 @@ describe('Bard (SRD 5.2)', () => {
   });
 });
 
+describe('Font of Inspiration (SRD 5.2)', () => {
+  // Regression: Font of Inspiration added a second, short-rest pool next to
+  // Bardic Inspiration's long-rest one; it now switches the one pool.
+  it('leaves one Bardic Inspiration pool that recharges on a Short Rest', () => {
+    const d = derive(
+      pc({
+        classes: [{ slug: 'bard', level: 11, hpRolledPerLevel: [8, ...Array(10).fill(5)] }],
+        abilityScores: { str: 8, dex: 14, con: 12, int: 10, wis: 10, cha: 20 }
+      }),
+      lookup
+    );
+    const pools = d.resources.filter((r) => /inspiration/i.test(r.name));
+    expect(pools).toHaveLength(1);
+    expect(pools[0]).toMatchObject({ id: 'feature/bardic-inspiration/bardic-inspiration', max: 5, per: 'short-rest' });
+  });
+});
+
+describe('Divine Order: Thaumaturge (SRD 5.2)', () => {
+  // Regression: Thaumaturge offered a skill pick and no Wisdom bonus
+  // (Deric: Arcana 3 vs 8, Religion -1 vs 4).
+  it('adds the Wisdom modifier (min +1) to Arcana and Religion, with no skill pick', () => {
+    const row = PACKS.get('feature/divine-order-thaumaturge')!;
+    expect((row.data.choices as Record<string, unknown>).skillProficiencies).toBeUndefined();
+    const cleric = (wis: number) =>
+      derive(
+        pc({
+          classes: [{ slug: 'cleric', level: 1, hpRolledPerLevel: [8] }],
+          abilityScores: { str: 10, dex: 10, con: 10, int: 8, wis, cha: 10 },
+          featureChoices: { 'divine-order': { feature: { feature: 'divine-order-thaumaturge' } } }
+        }),
+        lookup
+      ).stats.skills;
+    const hi = cleric(20);
+    expect(hi.arcana.bonus).toBe(-1 + 5);
+    expect(hi.religion.bonus).toBe(-1 + 5);
+    expect(hi.history.bonus).toBe(-1);
+    expect(cleric(8).arcana.bonus).toBe(-1 + 1);
+  });
+});
+
+describe('class kits by edition and multiclass proficiencies (SRD 5.2)', () => {
+  const kit = (classes: CharacterDocument['classes'], rulesEdition?: '2014' | '2024') =>
+    derive(pc({ classes, ...(rulesEdition ? { rulesEdition } : {}) }), lookup).stats;
+
+  // Regression: a 2014 bard (Filius) had no rapier, longsword, hand
+  // crossbow or shortsword proficiency.
+  it('a 2014 bard keeps the 2014 weapon list; a 2024 bard does not', () => {
+    const b14 = kit([{ slug: 'bard', level: 1, hpRolledPerLevel: [8] }], '2014');
+    expect(b14.weaponProficiencies).toEqual(expect.arrayContaining(['rapier', 'longsword', 'hand-crossbow', 'shortsword']));
+    const b24 = kit([{ slug: 'bard', level: 1, hpRolledPerLevel: [8] }], '2024');
+    expect(b24.weaponProficiencies).not.toContain('rapier');
+  });
+
+  it('a 2014 wizard has the 2014 short weapon list, not every simple weapon', () => {
+    const w = kit([{ slug: 'wizard', level: 1, hpRolledPerLevel: [6] }], '2014');
+    expect([...w.weaponProficiencies].sort()).toEqual(['dagger', 'dart', 'light-crossbow', 'quarterstaff', 'sling']);
+  });
+
+  // Regression: no class row declared multiclassProficiencies, so a
+  // multiclass entry granted no armor or weapons at all.
+  it('a fighter multiclass grants light/medium armor, shields and martial weapons; a sorcerer none', () => {
+    const s = kit([
+      { slug: 'wizard', level: 3, hpRolledPerLevel: [6, 4, 4] },
+      { slug: 'fighter', level: 1, hpRolledPerLevel: [6] }
+    ]);
+    expect(s.armorProficiencies).toEqual(expect.arrayContaining(['light', 'medium', 'shield']));
+    expect(s.armorProficiencies).not.toContain('heavy');
+    expect(s.weaponProficiencies).toEqual(expect.arrayContaining(['simple', 'martial']));
+    const r = kit([
+      { slug: 'rogue', level: 3, hpRolledPerLevel: [8, 5, 5] },
+      { slug: 'sorcerer', level: 1, hpRolledPerLevel: [4] }
+    ]);
+    expect(r.armorProficiencies).toEqual(['light']);
+  });
+});
+
 describe('Rogue (SRD 5.2) weapon proficiency', () => {
   // Regression: the martial Finesse/Light subset was a tag the engine
   // doesn't read, so a rogue's Rapier lost the proficiency bonus (Lando +4
