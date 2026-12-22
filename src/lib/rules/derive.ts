@@ -803,6 +803,33 @@ function isSlotUnresolved(
   return pick == null;
 }
 
+/** The `character.feats` entry an active feat row came from.
+ *
+ *  A feat taken twice (Elemental Adept, Skilled, a second Ability Score
+ *  Improvement) is two entries with the same slug, each holding its own
+ *  picks; the active entry carries the very ref object it was resolved
+ *  from, so identity picks the right copy. Refs that aren't `feats`
+ *  entries (a feat picked through Custom Lineage's choice, the
+ *  background's origin feat) fall back to the first same-slug entry. */
+function featEntryFor(a: ActiveContent, character: CharacterDocument): ContentRef | undefined {
+  return (
+    character.feats.find((f) => f === a.ref) ??
+    character.feats.find((f) => f.slug === a.row.slug)
+  );
+}
+
+/** Id suffix for a repeated feat's synthesized modifiers: '' for the first
+ *  copy of a slug (so existing ids and toggles keep their keys), `#2`,
+ *  `#3`… for later copies. */
+function featCopySuffix(a: ActiveContent, character: CharacterDocument): string {
+  if (a.row.kind !== 'feat') return '';
+  const idx = character.feats.indexOf(a.ref);
+  if (idx < 0) return '';
+  let n = 0;
+  for (let i = 0; i < idx; i++) if (character.feats[i].slug === a.row.slug) n++;
+  return n === 0 ? '' : `#${n + 1}`;
+}
+
 function resolveChoicePicks(
   a: ActiveContent,
   character: CharacterDocument
@@ -812,7 +839,7 @@ function resolveChoicePicks(
   let picksRaw: Record<string, unknown> | undefined;
   switch (a.row.kind) {
     case 'feat':
-      picksRaw = character.feats.find((f) => f.slug === a.row.slug)?.choices;
+      picksRaw = featEntryFor(a, character)?.choices;
       break;
     case 'species':
       if (character.species.slug === a.row.slug) picksRaw = character.species.choices;
@@ -1372,7 +1399,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
           idSuffix = `${spec.idSuffix}-else`;
         }
         allMods.push({
-          id: `${a.row.kind}/${a.row.slug}/${idSuffix}`,
+          id: `${a.row.kind}/${a.row.slug}${featCopySuffix(a, character)}/${idSuffix}`,
           kind: 'stat-modifier',
           source: a,
           raw: {
@@ -1606,7 +1633,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       }
     }
     if (a.row.kind === 'feat') {
-      const featRef = character.feats.find((f) => f.slug === a.row.slug);
+      const featRef = featEntryFor(a, character);
       // Feats with `asiBudget` (e.g. Ability Score Improvement) use an asis
       // array on their choices — same shape as background.choices.asis —
       // rather than the single-pick choices.asi approach. This lets the player
@@ -1627,7 +1654,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
           spent += asi.bonus;
           if (spent > asiBudget) break;
           allMods.push({
-            id: `feat/${a.row.slug}/asis/${i}`,
+            id: `feat/${a.row.slug}${featCopySuffix(a, character)}/asis/${i}`,
             kind: 'stat-modifier',
             source: a,
             raw: {
