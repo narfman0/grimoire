@@ -57,7 +57,8 @@ describe('Sheet — D&D Beyond parity sections (Ray)', () => {
   it('lists Proficiencies & Training', () => {
     const { getByLabelText } = renderSheet();
     const box = getByLabelText('Proficiencies & Training');
-    expect(within(box).getByText('Simple Weapons')).toBeTruthy();
+    // A 2014 wizard's short list, as D&D Beyond shows it.
+    expect(within(box).getByText('Dagger, Dart, Light Crossbow, Quarterstaff, Sling')).toBeTruthy();
     expect(within(box).getByText('Common, Draconic, Dwarvish, Elvish')).toBeTruthy();
   });
 

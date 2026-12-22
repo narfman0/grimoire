@@ -242,9 +242,9 @@ describe("Ray'Quasar — Tortle Chronurgy Magic Wizard 11", () => {
 
     expect(d.stats.speeds.walk).toBe(30);
 
-    // Proficiencies & Training: SRD 5.2 wizard = simple weapons; Common
+    // Proficiencies & Training: SRD 5.2 wizard under 2014 rules = the 2014 short list; Common
     // from the species row plus the three chosen languages.
-    expect(d.stats.weaponProficiencies).toEqual(['simple']);
+    expect(d.stats.weaponProficiencies).toEqual(['dagger', 'dart', 'light-crossbow', 'quarterstaff', 'sling']);
     expect(d.stats.languages).toEqual(['common', 'draconic', 'dwarvish', 'elvish']);
 
     // Spellcasting
