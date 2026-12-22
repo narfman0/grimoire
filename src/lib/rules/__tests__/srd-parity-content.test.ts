@@ -144,3 +144,17 @@ describe('Bard (SRD 5.2)', () => {
     expect(bi.max).toBe(5);
   });
 });
+
+describe('Rogue (SRD 5.2) weapon proficiency', () => {
+  // Regression: the martial Finesse/Light subset was a tag the engine
+  // doesn't read, so a rogue's Rapier lost the proficiency bonus (Lando +4
+  // vs +8).
+  it('is proficient with the rapier', () => {
+    const d = derive(
+      pc({ classes: [{ slug: 'rogue', level: 5, hpRolledPerLevel: [8, 5, 5, 5, 5] }], inventory: [equipped('rapier')] }),
+      lookup
+    );
+    const rapier = d.actions.find((a) => a.sourceContent.slug === 'rapier')!;
+    expect(rapier.attackBonus).toBe(6); // DEX +3, PB +3
+  });
+});
