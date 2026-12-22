@@ -2323,7 +2323,7 @@
       "ownerKind": "subclass",
       "ownerSlug": "divine-soul",
       "minLevel": 3,
-      "description": "Your link to the divine allows you to learn spells from the Cleric spell list. When your Spellcasting feature lets you learn or replace a Sorcerer cantrip or a Sorcerer spell of 1st level or higher, you can choose the new spell from the Cleric spell list or the Sorcerer spell list. You must otherwise obey all the restrictions for selecting the spell, and it becomes a Sorcerer spell for you. In addition, choose an affinity for the source of your divine power: Good, Evil, Law, Chaos, or Neutrality. You learn an additional spell based on that affinity (see XGtE p.50). If you later replace this spell, you must replace it with a spell from the Cleric list.",
+      "description": "Cleric spells count as sorcerer spells for you, and an affinity choice grants one extra known spell.",
       "modifiers": [
         {
           "kind": "stat-modifier",
