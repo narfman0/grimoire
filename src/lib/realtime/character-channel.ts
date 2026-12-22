@@ -65,7 +65,17 @@ export function connectCharacter(opts: ConnectOptions): ConnectedDoc {
   let mutationSeq = 0;
   let mutationsInFlight = 0;
 
+  // --- no-op polls -----------------------------------------------------------
+  // Every document write bumps `updatedAt`, so a poll carrying the token we
+  // last applied holds the document we already have: skip the store set,
+  // which would otherwise re-derive and re-render the sheet every 2 s. A
+  // local mutation clears it, so the first poll after one always applies
+  // (and re-syncs any optimistic state the page rolled forward).
+  let lastAppliedUpdatedAt: number | null =
+    opts.seed !== undefined ? (opts.seedUpdatedAt ?? null) : null;
+
   function noteMutation(settled?: Promise<unknown>) {
+    lastAppliedUpdatedAt = null;
     mutationSeq++;
     if (!settled) return;
     mutationsInFlight++;
@@ -99,8 +109,13 @@ export function connectCharacter(opts: ConnectOptions): ConnectedDoc {
         status.set('open');
         return;
       }
+      if (typeof data.updatedAt === 'number' && data.updatedAt === lastAppliedUpdatedAt) {
+        status.set('open');
+        return;
+      }
       document.set(data.document);
       if (typeof data.updatedAt === 'number') updatedAt.set(data.updatedAt);
+      lastAppliedUpdatedAt = typeof data.updatedAt === 'number' ? data.updatedAt : null;
       status.set('open');
     } catch {
       consecutiveErrors++;
@@ -110,10 +125,25 @@ export function connectCharacter(opts: ConnectOptions): ConnectedDoc {
     }
   }
 
-  if (typeof window !== 'undefined') {
-    // Fire first poll immediately, then on interval
+  // Poll only while the tab is visible: a hidden tab stops polling, and
+  // becoming visible polls at once, then resumes the interval.
+  function start() {
+    if (destroyed || timer !== null) return;
     void poll();
     timer = setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
+  }
+  function stop() {
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  }
+  const isHidden = () => globalThis.document?.visibilityState === 'hidden';
+  const onVisibility = () => (isHidden() ? stop() : start());
+
+  if (typeof window !== 'undefined') {
+    globalThis.document?.addEventListener('visibilitychange', onVisibility);
+    if (!isHidden()) start();
   }
 
   return {
@@ -123,9 +153,9 @@ export function connectCharacter(opts: ConnectOptions): ConnectedDoc {
     noteMutation,
     destroy() {
       destroyed = true;
-      if (timer !== null) {
-        clearInterval(timer);
-        timer = null;
+      stop();
+      if (typeof window !== 'undefined') {
+        globalThis.document?.removeEventListener('visibilitychange', onVisibility);
       }
       status.set('closed');
     }

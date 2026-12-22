@@ -217,4 +217,99 @@ describe('connectCharacter (polling)', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(get(conn.document)).toEqual(seed);
   });
+
+  // --- no-op polls -----------------------------------------------------------
+  /** Count store writes: subscribe fires once on subscribe, then per set. */
+  function countSets(c: ConnectedDoc): () => number {
+    let n = -1;
+    c.document.subscribe(() => n++);
+    return () => n;
+  }
+
+  it('a poll with an unchanged updatedAt does not touch the store', async () => {
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({ document: doc('Same', 12), updatedAt: 1000 })
+    ) as typeof fetch;
+    const seed = doc('Seeded', 12);
+    conn = connectCharacter({ characterId: 'chr-1', seed, seedUpdatedAt: 1000 });
+    const sets = countSets(conn);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sets()).toBe(0);
+    expect(get(conn.document)).toBe(seed);
+    expect(get(conn.status)).toBe('open');
+  });
+
+  it('a poll with a changed updatedAt sets the store, and its repeat does not', async () => {
+    let updatedAt = 2000;
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({ document: doc(`v${updatedAt}`, 9), updatedAt })
+    ) as typeof fetch;
+    vi.useFakeTimers();
+    try {
+      conn = connectCharacter({ characterId: 'chr-1', seed: doc('Seeded', 12), seedUpdatedAt: 1000 });
+      const sets = countSets(conn);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sets()).toBe(1);
+      expect(get(conn.document)).toEqual(doc('v2000', 9));
+      await vi.advanceTimersByTimeAsync(2000); // same token again
+      expect(sets()).toBe(1);
+      updatedAt = 3000;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(sets()).toBe(2);
+      expect(get(conn.updatedAt)).toBe(3000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the first poll after a local mutation applies even with an unchanged updatedAt', async () => {
+    let calls = 0;
+    globalThis.fetch = vi.fn(async () => {
+      calls++;
+      return jsonResponse({ document: doc('Server', 12), updatedAt: 1000 });
+    }) as typeof fetch;
+    vi.useFakeTimers();
+    try {
+      conn = connectCharacter({ characterId: 'chr-1', seed: doc('Seeded', 12), seedUpdatedAt: 1000 });
+      await vi.advanceTimersByTimeAsync(0);
+      const sets = countSets(conn);
+      const patch = Promise.resolve(); // e.g. a PATCH that failed server-side
+      conn.noteMutation(patch);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(calls).toBe(2);
+      expect(sets()).toBe(1);
+      expect(get(conn.document)).toEqual(doc('Server', 12));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pauses polling while the tab is hidden and polls at once when visible', async () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    const spy = vi
+      .spyOn(globalThis.document, 'visibilityState', 'get')
+      .mockImplementation(() => visibility);
+    vi.useFakeTimers();
+    try {
+      conn = connectCharacter({ characterId: 'chr-1', seed: doc('Seeded', 12) });
+      await vi.advanceTimersByTimeAsync(0);
+      const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      visibility = 'hidden';
+      globalThis.document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      visibility = 'visible';
+      globalThis.document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+    }
+  });
 });
