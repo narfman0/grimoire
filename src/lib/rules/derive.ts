@@ -2281,13 +2281,20 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     }
   }
   const saves: Record<AbilityKey, SaveCell> = {} as Record<AbilityKey, SaveCell>;
+  // A bonus to every saving throw (Cloak / Ring of Protection, Stone of
+  // Good Luck). Content spells it `save.all` or `save.bonus.all`; both add
+  // before the per-ability `save.<ab>` target applies.
+  const allSavesBonus =
+    (applyTarget(allMods, character, 'save.all', 0, ctx) as number) +
+    (applyTarget(allMods, character, 'save.bonus.all', 0, ctx) as number);
   for (const ab of ABILITIES) {
     const proficient = saveProficiencies.has(ab);
     const expertise = saveExpertise.has(ab);
     const base =
       abilities[ab].mod +
       (proficient ? proficiencyBonus : 0) +
-      (expertise && proficient ? proficiencyBonus : 0);
+      (expertise && proficient ? proficiencyBonus : 0) +
+      (Number.isFinite(allSavesBonus) ? allSavesBonus : 0);
     const bonus = applyTarget(allMods, character, `save.${ab}`, base, ctx) as number;
     saves[ab] = {
       bonus,
@@ -2593,6 +2600,21 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
 
   // (g) Spellcasting
   const spellInfo = computeSpellcasting(character, active, abilities, proficiencyBonus, content);
+  // Item bonuses to the headline spell save DC and spell attack (Rod of
+  // the Pact Keeper, an Amulet of the Devout, a +N focus). Spell attack
+  // actions get `attack.bonus.spell` per action (synthesized
+  // action-modifiers below), so only the headline number reads it here;
+  // spell save actions read `spellSaveDC`, so the DC bonus reaches them.
+  if (spellInfo.dc !== null) {
+    const dcBonus =
+      (applyTarget(allMods, character, 'spell.dc.bonus', 0, ctx) as number) +
+      (applyTarget(allMods, character, 'spellcasting.dc.bonus', 0, ctx) as number);
+    if (Number.isFinite(dcBonus)) spellInfo.dc += dcBonus;
+  }
+  if (spellInfo.attack !== null) {
+    const atkBonus = applyTarget(allMods, character, 'attack.bonus.spell', 0, ctx) as number;
+    if (Number.isFinite(atkBonus)) spellInfo.attack += atkBonus;
+  }
 
   // Overlay spell-slot consumption from character.resourcesSpent. Slot keys
   // use `spell-slot/L<n>` so they don't collide with activity/trigger ids.
@@ -3125,6 +3147,28 @@ function assembleActivities(s: DerivePhaseState): void {
       } else {
         const synth = synthesizeWeaponActivity(a.row.slug, a.row.name, a.data);
         if (synth) activities = [synth];
+      }
+    } else if (
+      a.row.kind === 'item' &&
+      a.data.baseWeaponFromChoice === true &&
+      !activities.some((x) => x && x.type === 'attack')
+    ) {
+      // A bound weapon whose own activities aren't attacks (Enspelled
+      // Weapon's cast-spell): it still swings as its base weapon, so the
+      // bound attack is realized next to them, against the merged source.
+      const bound = resolveBoundWeaponSynthesis(a, content);
+      if (bound) {
+        s.boundWeaponData.set(`item/${a.row.slug}/${bound.activity.id as string}`, bound.source.data);
+        const action = realizeActivity(bound.activity, bound.source, character, stats, content, ctx);
+        if (action) {
+          if (action.type === 'attack' && action.attackAbility) {
+            if (typeof charCritThreshold === 'number' && charCritThreshold < 20)
+              action.critThreshold = charCritThreshold;
+            if (typeof charCritExtraDie === 'number' && charCritExtraDie > 0)
+              action.critExtraDie = charCritExtraDie;
+          }
+          actions.push(action);
+        }
       }
     }
     for (const act of activities) {
