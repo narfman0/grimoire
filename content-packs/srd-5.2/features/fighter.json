@@ -64,6 +64,7 @@
           "kind": "action-modifier",
           "id": "dueling-damage-bonus",
           "name": "Dueling",
+          "grip": "one-handed",
           "defaultEnabled": true,
           "appliesTo": {
             "activityType": "attack",

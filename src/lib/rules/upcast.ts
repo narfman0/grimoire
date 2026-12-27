@@ -57,11 +57,13 @@ export function applyUpcast(action: Action, slotLevel: number): Action {
     const baseCount = next.targetCount ?? next.attackCount ?? 1;
     next.targetCount = baseCount + scaling.extraTargetsPerSlot * steps;
   }
+  if (scaling.extraHealPerSlot && next.healing) {
+    next.healing = bumpDiceFormula(next.healing, scaling.extraHealPerSlot, steps);
+  }
   if (scaling.extraHealPerSlot && next.damageRolls && next.damageRolls.length > 0) {
     // Some spells encode heal as a damage-roll with type 'healing'; treat
-    // the same way as extraDamagePerSlot scoped to the first roll. Spells
-    // that use a different shape (heal field on the activity) aren't
-    // expressible today — note in pack content.
+    // the same way as extraDamagePerSlot scoped to the first roll. A heal
+    // field on the activity is Action.healing, above.
     const first = next.damageRolls[0];
     if (first.type === 'healing' || first.type === 'heal') {
       next.damageRolls = [

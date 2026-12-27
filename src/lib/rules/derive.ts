@@ -115,6 +115,9 @@ interface ActiveContent {
     /** The slot's display name, when it has one (Action.itemLabel). */
     name?: string;
   };
+  /** The spellcasting ability a feat chose for this spell, when it isn't
+   *  the character's own (Magic Initiate). */
+  castingAbility?: AbilityKey;
 }
 
 /** Gate for item-sourced content entries (modifiers, triggers,
@@ -1039,6 +1042,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // `feats` (to record its choices) counts it once.
   const originFeat = originFeatSlug(character, content);
   if (originFeat) refs.push({ ref: { kind: 'feat', slug: originFeat }, sourceKind: 'feat' });
+  for (const f of character.optionalFeatures ?? []) refs.push({ ref: f, sourceKind: 'feature' });
 
   // Items (each inventory slot points to a content row by (kind, slug)).
   // The slot's equipped/attuned state rides along so attunement gates
@@ -1125,7 +1129,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   /** Refs deferred from feat-choice synthesis (spell + feature picks). Resolved
    *  in the feature-ref walk below so their modifiers/activities/triggers
    *  feed back into derive like any other active content. */
-  const deferredRefs: ContentRef[] = [];
+  const deferredRefs: Array<ContentRef & { castingAbility?: AbilityKey }> = [];
   for (const a of active) {
     const features = (a.data.features as Array<string | { slug: string; level?: number; minLevel?: number }> | undefined) ?? [];
     for (const f of features) {
@@ -1153,6 +1157,13 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
     for (const f of inlineFeatures) {
       if (!f?.name) continue;
       const slug = slugify(f.name);
+      // The list opens with the subclass's own name as an intro entry. Its
+      // slug can belong to another subclass's real feature (the War Magic
+      // wizard and the Eldritch Knight's War Magic).
+      if (a.row.kind === 'subclass' && slug === a.row.slug) {
+        const owner = content({ kind: 'feature', slug })?.data.ownerSlug;
+        if (typeof owner === 'string' && owner !== a.row.slug) continue;
+      }
       const featLevel = f.level ?? 1;
       // Subclass features unlock at a per-class level; gate by parent class.
       if (a.row.kind === 'subclass') {
@@ -1522,12 +1533,26 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       // picks.spell = { spells: ["fireball", "hold-monster"] }
       // Adds chosen spells as deferred active-content refs so their actions
       // are synthesized (Magical Secrets, Magical Initiate, etc.).
-      const spellDecl = decl.spell as { allowedSpells?: string[] } | undefined;
-      const spellPick = picks.spell as { spells?: string[] } | undefined;
+      // `freeCast` on the declaration: each picked spell of level 1+ can be
+      // cast that often without a slot (Magic Initiate: once per Long Rest).
+      const spellDecl = decl.spell as
+        | { allowedSpells?: string[]; freeCast?: { per?: string; uses?: number } }
+        | undefined;
+      const spellPick = picks.spell as { spells?: string[]; ability?: unknown } | undefined;
+      const pickAbility = ABILITIES.find((ab) => ab === spellPick?.ability);
       if (spellDecl && Array.isArray(spellPick?.spells)) {
         for (const slug of spellPick.spells) {
           if (spellDecl.allowedSpells && !spellDecl.allowedSpells.includes(slug)) continue;
-          deferredRefs.push({ kind: 'spell', slug });
+          deferredRefs.push({ kind: 'spell', slug, ...(pickAbility ? { castingAbility: pickAbility } : {}) });
+          const level = content({ kind: 'spell', slug })?.data.level;
+          if (spellDecl.freeCast?.per && typeof level === 'number' && level > 0) {
+            freeCastEntries.push({
+              slug,
+              per: spellDecl.freeCast.per,
+              uses: spellDecl.freeCast.uses ?? 1,
+              sourceContent: { kind: a.row.kind, slug: a.row.slug }
+            });
+          }
         }
       }
       // Multi-pick language: choices.languages = { allowedLanguages?: [...], picks?: N }
@@ -1706,11 +1731,11 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   // Resolve refs deferred from feat-choice synthesis (spell + feature picks).
   // Push each into active, then re-extract their modifiers/activities/triggers
   // into allMods so they participate in phases 2+ like any other source.
-  for (const r of deferredRefs) {
+  for (const { castingAbility, ...r } of deferredRefs) {
     const row = content(r);
     if (!row) continue;
     const data = row.data;
-    const entry: ActiveContent = { ref: r, row, data };
+    const entry: ActiveContent = { ref: r, row, data, ...(castingAbility ? { castingAbility } : {}) };
     active.push(entry);
     const mods = (data.modifiers as Array<Record<string, unknown>> | undefined) ?? [];
     for (let i = 0; i < mods.length; i++) {
@@ -1962,7 +1987,7 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
       // modifier template at synthesis time). Mutually exclusive with
       // static `variants[]` — if both are authored, static wins.
       const variantsFromWeapons = decl.variantsFromWeapons as
-        | { modifiers: Array<Record<string, unknown>> }
+        | { modifiers: Array<Record<string, unknown>>; weapons?: string[] }
         | undefined;
       let dynamicVariants: Array<{ id: string; label: string }> | undefined;
       if (variantsFromWeapons && !decl.variants) {
@@ -1971,6 +1996,14 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
           if (!slot.equipped) continue;
           const itemRow = content({ kind: slot.contentKind, slug: slot.contentSlug });
           if (!itemRow || (itemRow.data as { category?: string }).category !== 'weapon') continue;
+          if (
+            Array.isArray(variantsFromWeapons.weapons) &&
+            ![slot.contentSlug, itemRow.data.baseWeapon, slot.choices?.baseWeapon].some(
+              (s) => typeof s === 'string' && variantsFromWeapons.weapons!.includes(s)
+            )
+          )
+            continue;
+          if (dynamicVariants.some((v) => v.id === slot.contentSlug)) continue;
           dynamicVariants.push({
             id: slot.contentSlug,
             label: itemRow.name ?? slot.contentSlug
@@ -3010,7 +3043,10 @@ export function derive(character: CharacterDocument, content: ContentLookup): De
   tagWeaponMasteries(phase);
   // Weapon cantrips (Booming Blade riders, Shillelagh variants) read the
   // finished weapon attacks, so they run after modifiers + mastery tags.
-  applyWeaponCantrips(actions, phase.content, stats);
+  applyWeaponCantrips(actions, phase.content, stats, (id) => {
+    const on = availableActivations.find((a) => a.id === id && a.active);
+    return on ? (on.activeVariant ?? null) : undefined;
+  });
   const resources = collectResources(phase, freeCastEntries);
   linkActivationScopedResources(availableActivations, resources);
   markActivationStartBlocks(availableActivations, resolvedConditions, equipped);
@@ -3191,9 +3227,11 @@ function assembleActivities(s: DerivePhaseState): void {
         }
       }
     }
+    const actStats = a.castingAbility ? statsCastingWith(a.castingAbility, stats) : stats;
     for (const act of activities) {
-      const action = realizeActivity(act, realizeSource, character, stats, content, ctx);
+      const action = realizeActivity(act, realizeSource, character, actStats, content, ctx);
       if (!action) continue;
+      if (a.castingAbility) action.castingAbility = a.castingAbility;
       if (a.row.kind === 'item' && a.inventorySlot) {
         action.inventorySlotIndex = a.inventorySlot.index;
         if (a.inventorySlot.name) action.itemLabel = a.inventorySlot.name;
@@ -3298,13 +3336,51 @@ function tagWeaponMasteries(s: DerivePhaseState): void {
  *  the current applyActionModifiers pass. */
 const forgoneAdvantage = new Set<Action>();
 
+/** The stat block for a spell cast with another ability than the
+ *  character's own: DC and attack move by the difference between the two
+ *  modifiers, so item bonuses to them stay in. */
+function statsCastingWith(ability: AbilityKey, stats: StatBlock): StatBlock {
+  if (stats.spellcastingAbility === ability) return stats;
+  const mod = stats.abilities[ability].mod;
+  const own = stats.spellcastingAbility ? stats.abilities[stats.spellcastingAbility].mod : 0;
+  return {
+    ...stats,
+    spellcastingAbility: ability,
+    spellSaveDC: (stats.spellSaveDC ?? 8 + stats.proficiencyBonus) + mod - own,
+    spellAttackBonus: (stats.spellAttackBonus ?? stats.proficiencyBonus) + mod - own
+  };
+}
+
+/** A copy of a Versatile weapon's attack with its two-handed die, or null.
+ *  Run through the action modifiers next to the one-handed attack. */
+function twoHandedGrip(action: Action, data: Record<string, unknown> | undefined): Action | null {
+  const die = data?.versatileDamage;
+  if (action.type !== 'attack' || action.sourceContent.kind !== 'item' || action.attackRange !== 'melee') return null;
+  if (typeof die !== 'string' || !action.weaponProperties?.includes('versatile')) return null;
+  const first = action.damageRolls?.[0];
+  if (!first || !/^\s*\d+d\d+/.test(first.formula)) return null;
+  return {
+    ...action,
+    damageRolls: [{ ...first, formula: first.formula.replace(/^\s*\d+d\d+/, die) }, ...action.damageRolls!.slice(1)],
+    appliedModifiers: []
+  };
+}
+
 /** PHASE 4 — run every enabled action-modifier whose appliesTo block
  *  matches against each assembled Action, mutating the Action in place. */
 function applyActionModifiers(s: DerivePhaseState): void {
   const { character, content, allMods, ctx, actions } = s;
 
-  forgoneAdvantage.clear();
+  const targets: Array<{ action: Action; twoHandedOf?: Action }> = [];
   for (const action of actions) {
+    targets.push({ action });
+    const data = s.boundWeaponData.get(action.id) ?? content(action.sourceContent)?.data;
+    const grip = twoHandedGrip(action, data);
+    if (grip) targets.push({ action: grip, twoHandedOf: action });
+  }
+
+  forgoneAdvantage.clear();
+  for (const { action, twoHandedOf } of targets) {
     const sourceRow = content(action.sourceContent);
     // Bound base weapons: predicate matching sees the merged (base +
     // item) data recorded at synthesis time, not the item's bare row.
@@ -3312,6 +3388,7 @@ function applyActionModifiers(s: DerivePhaseState): void {
     const actionCtx = buildActionContext(action, sourceData);
     for (const m of allMods) {
       if (m.kind !== 'action-modifier') continue;
+      if (twoHandedOf && m.raw.grip === 'one-handed') continue;
       if (!modifierIsEligible(m, character, ctx)) continue;
       const appliesTo = m.raw.appliesTo as
         | { activityType?: string; predicates?: Array<Record<string, unknown>> }
@@ -3329,6 +3406,12 @@ function applyActionModifiers(s: DerivePhaseState): void {
         name: (m.raw.name as string | undefined) ?? m.id,
         ...(limit ? { limit } : {})
       });
+    }
+    if (twoHandedOf && action.damageRolls) {
+      twoHandedOf.versatile = {
+        ...(action.attackBonus != null ? { attackBonus: action.attackBonus } : {}),
+        damageRolls: action.damageRolls
+      };
     }
   }
   for (const action of forgoneAdvantage) delete action.advantage;
@@ -5187,6 +5270,20 @@ function fullCasterSlots(level: number): Record<number, { max: number; used: num
  *      ref.
  *  Returns the resolved ref, or the unresolved choice-slot name when
  *  the parametric shape has no recorded pick. */
+/** An activity's `heal.amount` with `spellMod` resolved: "2d4 + spellMod"
+ *  → "2d4+1". Amounts that aren't dice or a number ("full", "1 Hit Die")
+ *  stay unresolved. */
+function healingFormula(heal: unknown, stats: StatBlock): string | undefined {
+  const raw = (heal as { amount?: unknown } | null | undefined)?.amount;
+  if (typeof raw !== 'number' && typeof raw !== 'string') return undefined;
+  const mod = stats.spellcastingAbility ? stats.abilities[stats.spellcastingAbility].mod : 0;
+  const m = String(raw).trim().match(/^(\d+d\d+|\d+)(?:\s*\+\s*(\d+|spellMod))?$/);
+  if (!m) return undefined;
+  const flat = m[2] === 'spellMod' ? mod : m[2] ? Number(m[2]) : 0;
+  if (flat === 0) return m[1];
+  return flat > 0 ? `${m[1]}+${flat}` : `${m[1]}${flat}`;
+}
+
 function resolveCastSpellRef(
   act: Record<string, unknown>,
   source: ActiveContent
@@ -5317,6 +5414,9 @@ function realizeActivity(
       action.upcastScaling = { baseSlotLevel: baseLevel, ...upcastScaling } as Action['upcastScaling'];
     }
   }
+
+  const healing = healingFormula(act.heal, stats);
+  if (healing) action.healing = healing;
 
   // Caster-side grants on activity resolution (temp HP, etc.). Spell
   // rows like Armor of Agathys carry `grants.tempHp: 5`; False Life
@@ -5473,7 +5573,8 @@ function realizeActivity(
           value += resolveStatToken(token, stats);
         }
       } else {
-        value = save.dc?.value ?? 8;
+        // A spell row that names no DC uses the caster's.
+        value = save.dc?.value ?? (source.row.kind === 'spell' ? stats.spellSaveDC : null) ?? 8;
       }
       action.saveDC = { ability: save.ability, value };
       const damage = (act.damage as { parts?: Array<{ dice: unknown; type: string }> } | undefined)?.parts;

@@ -22,11 +22,13 @@
     featuresAndTraits,
     fmtWeight,
     headerInfo,
+    inventoryByContainer,
     inventoryRows,
     spellTable,
     totalCarriedWeight,
     type Coin
   } from '$lib/components/sheet/sheet-model';
+  import { storableSpells, storeProblem, uniqueBySlug } from '$lib/components/sheet/spell-storage';
   import InventorySummary from '$lib/components/sheet/InventorySummary.svelte';
   import CharacterDetails, { type DetailsPatch } from '$lib/components/sheet/CharacterDetails.svelte';
   import SpellListTable from '$lib/components/sheet/SpellListTable.svelte';
@@ -1420,6 +1422,13 @@
       toasts.add({ type: 'info', message: `Can't start ${current!.name}: ${blockedBy}` });
       return;
     }
+    // A start that draws on a pool (an item's charges) needs enough left;
+    // the `activate` op spends it.
+    const pool = on && current?.spendsResource ? derived.resources.find((r) => r.id === current.spendsResource) : undefined;
+    if (pool && pool.max - pool.used < (current!.resourceCost ?? 1)) {
+      toasts.add({ type: 'info', message: `Not enough ${pool.name} left for ${current!.name}` });
+      return;
+    }
     await mutateSheet(
       (d) => {
         const before = d.activations;
@@ -1540,6 +1549,7 @@
   let showFeatPicker = false;
   let featPickerSeeded = false;
   $: if (showFeatPicker) wantOptions('feat');
+  $: if (showFeatPicker && pickedFeatChoices?.spell) wantOptions('spell');
   $: if (!featPickerSeeded && pickerStatus.feat === 'ready') {
     featPickerSeeded = true;
     if (!featPickerKey) featPickerKey = featOptions[0]?.pickerId ?? '';
@@ -1595,6 +1605,7 @@
   let featDraftLanguage = '';
   let featDraftTool = '';
   let featDraftSpells: string[] = [];
+  let featDraftSpellAbility = '';
   let featDraftFeature = '';
   let featDraftFeatures: string[] = [];
   let featDraftAsiMode: 'one' | 'split' = 'one';
@@ -1681,6 +1692,7 @@
     featDraftLanguage = '';
     featDraftTool = '';
     featDraftSpells = [];
+    featDraftSpellAbility = '';
     featDraftFeature = '';
     featDraftFeatures = [];
     featDraftAsiMode = 'one';
@@ -1735,7 +1747,7 @@
       choices.toolProficiency = { tool: featDraftTool };
     }
     if (opt.choices?.spell && featDraftSpells.length > 0) {
-      choices.spell = { spells: featDraftSpells };
+      choices.spell = { spells: featDraftSpells, ...(featDraftSpellAbility ? { ability: featDraftSpellAbility } : {}) };
     }
     if (opt.choices?.feature) {
       const pickCount = (opt.choices.feature as { picks?: number }).picks ?? 1;
@@ -1785,7 +1797,7 @@
           savingThrow?: { ability?: string };
           language?: { language?: string };
           toolProficiency?: { tool?: string };
-          spell?: { spells?: string[] };
+          spell?: { spells?: string[]; ability?: string };
           feature?: { feature?: string };
         }
       | undefined;
@@ -1800,7 +1812,7 @@
     if (c.expertise?.skill) parts.push(`expertise ${c.expertise.skill}`);
     if (c.toolProficiency?.tool) parts.push(`tool ${c.toolProficiency.tool}`);
     if (c.language?.language) parts.push(`language ${c.language.language}`);
-    if (c.spell?.spells?.length) parts.push(`spells: ${c.spell.spells.join(', ')}`);
+    if (c.spell?.spells?.length) parts.push(`spells: ${c.spell.spells.join(', ')}${c.spell.ability ? ` (${c.spell.ability.toUpperCase()})` : ''}`);
     if ((c.feature as { features?: string[] } | undefined)?.features?.length)
       parts.push(`${(c.feature as { features?: string[] }).features!.join(', ')}`);
     else if (c.feature?.feature) parts.push(`feature ${c.feature.feature}`);
@@ -1975,6 +1987,9 @@
     });
   }
 
+  let showDismissed = false;
+  $: dismissedCount = (charDoc?.companions ?? []).filter((c) => c.status === 'dismissed').length;
+
   async function setCompanionStatus(index: number, status: 'summoned' | 'dismissed') {
     await patchDocument((d) => {
       const c = d.companions?.[index];
@@ -2123,6 +2138,7 @@
   /** Index of the row whose display name is being edited inline. */
   let renamingIndex: number | null = null;
   let renameDraft = '';
+  let containerDraft = '';
 
   async function setQuantity(index: number, raw: number) {
     const q = Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 1;
@@ -2137,14 +2153,18 @@
   function startRename(index: number) {
     renamingIndex = index;
     renameDraft = invRows[index]?.name ?? '';
+    containerDraft = invRows[index]?.slot.container ?? '';
   }
 
   async function commitRename(index: number) {
     const name = renameDraft.trim();
+    const container = containerDraft.trim();
     renamingIndex = null;
     await patchDocument((d) => {
       const s = d.inventory[index];
       if (!s) return;
+      if (container) s.container = container;
+      else delete s.container;
       if (s.contentKind === 'custom') {
         if (name) s.name = name; // a custom slot always keeps a name
         return;
@@ -2252,7 +2272,7 @@
    *  allowedLevels), school, and class list (`allowedClasses` vs the
    *  row's `classes`). A row shipping no class data (some homebrew)
    *  passes the class filter — unknown is not "no class". */
-  function spellChoiceOptions(decl: Record<string, unknown>) {
+  function spellChoiceOptions(decl: Record<string, unknown>, options: typeof spellOptions) {
     const maxLevel = typeof decl.maxLevel === 'number' ? decl.maxLevel : null;
     const allowedLevels = Array.isArray(decl.allowedLevels)
       ? (decl.allowedLevels as number[])
@@ -2263,7 +2283,7 @@
     const allowedClasses = Array.isArray(decl.allowedClasses)
       ? (decl.allowedClasses as unknown[]).map((c) => String(c).toLowerCase())
       : null;
-    return spellOptions.filter((s) => {
+    return options.filter((s) => {
       if (maxLevel != null && s.level > maxLevel) return false;
       if (allowedLevels && !allowedLevels.includes(s.level)) return false;
       if (allowedSchools && s.school && !allowedSchools.includes(s.school)) return false;
@@ -2319,11 +2339,23 @@
   let storeAtk: number | null = null;
   let storeLabel = '';
 
-  async function addStoredSpell(index: number) {
-    if (!storeSlug) return;
+  /** Picking a spell starts the stored level at the spell's own. */
+  function pickStoredSpell(slug: string) {
+    storeSlug = slug;
+    storeLevel = spellOptions.find((s) => s.slug === slug)?.level ?? 1;
+  }
+
+  /** Why the drafted spell can't go in, or null. */
+  function draftProblem(options: typeof spellOptions, slug: string, level: number, free: number): string | null {
+    if (!slug) return null;
+    return storeProblem(options.find((s) => s.slug === slug)?.level ?? 1, level, free);
+  }
+
+  async function addStoredSpell(index: number, free: number) {
+    if (!storeSlug || draftProblem(spellOptions, storeSlug, storeLevel, free)) return;
     const entry = {
       slug: storeSlug,
-      level: Math.max(0, Math.min(9, Math.floor(storeLevel || 0))),
+      level: Math.floor(storeLevel),
       ...(storeDc != null ? { dc: storeDc } : {}),
       ...(storeAtk != null ? { attackBonus: storeAtk } : {}),
       ...(storeLabel.trim() ? { label: storeLabel.trim() } : {})
@@ -3397,9 +3429,19 @@
     <section class="mb-6 rounded-lg border border-slate-800 bg-slate-900/30 p-4">
       <h2 class="mb-2 text-sm font-semibold text-slate-200">Companions</h2>
 
-      {#if (charDoc.companions?.length ?? 0) > 0}
+      {#if dismissedCount > 0}
+        <button
+          class="mb-2 text-xs text-slate-400 hover:text-slate-200"
+          aria-expanded={showDismissed}
+          on:click={() => (showDismissed = !showDismissed)}
+        >
+          {showDismissed ? '▾ Hide' : '▸ Show'} {dismissedCount} dismissed
+        </button>
+      {/if}
+      {#if (charDoc.companions?.length ?? 0) > (showDismissed ? 0 : dismissedCount)}
         <ul class="mb-3 divide-y divide-slate-800 rounded border border-slate-800 text-sm">
           {#each charDoc.companions ?? [] as comp, i}
+            {#if comp.status !== 'dismissed' || showDismissed}
             <li
               class={`flex items-center gap-2 px-2 py-1 ${comp.status === 'dismissed' ? 'opacity-50' : ''}`}
             >
@@ -3453,6 +3495,7 @@
                 </button>
               {/if}
             </li>
+            {/if}
           {/each}
         </ul>
       {/if}
@@ -3842,7 +3885,8 @@
                     {:else if meta.isHomebrew}
                       <span class="ml-1 rounded border border-indigo-800/60 bg-indigo-950/40 px-1 text-[9px] uppercase tracking-wide text-indigo-300">homebrew</span>
                     {/if}
-                    {#if meta?.category}<span class="ml-1 text-slate-600">· {meta.category}</span>{/if}
+                    {#if f.gainedAt}<span class="ml-1 text-slate-400" title="Where this feat was taken">· {f.gainedAt}</span>{/if}
+                    {#if meta?.category}<span class="ml-1 text-slate-600" title="The feat's category in the rules, not where it was taken">· {meta.category} feat</span>{/if}
                     {#if describeFeatChoices(f)}
                       <span class="ml-1 text-[10px] text-emerald-300/80">{describeFeatChoices(f)}</span>
                     {/if}
@@ -4252,10 +4296,42 @@
                     {/each}
                   </ul>
                 {:else}
-                  <p class="mt-1 text-[10px] text-amber-300">
-                    Feat doesn't list allowed spells — pack file needs `allowedSpells: [...]`.
-                  </p>
+                  {@const max = pickedFeatChoices.spell.picks ?? 1}
+                  <PickerStatus status={pickerStatus.spell} label="spells" onRetry={() => wantOptions('spell')} />
+                  <ul class="mt-1 grid max-h-56 grid-cols-2 gap-1 overflow-y-auto" aria-label="Feat spells">
+                    {#each uniqueBySlug(spellChoiceOptions(pickedFeatChoices.spell, spellOptions)) as opt (opt.slug)}
+                      {@const checked = featDraftSpells.includes(opt.slug)}
+                      {@const atCap = featDraftSpells.length >= max && !checked}
+                      <li>
+                        <label class="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            {checked}
+                            disabled={atCap}
+                            on:change={(e) => {
+                              featDraftSpells = checkboxChecked(e)
+                                ? [...featDraftSpells.filter((s) => s !== opt.slug), opt.slug]
+                                : featDraftSpells.filter((s) => s !== opt.slug);
+                            }}
+                          />
+                          <span class={atCap ? 'text-slate-600' : 'text-slate-300'}>{opt.name} (L{opt.level})</span>
+                        </label>
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
+                <label class="mt-2 flex items-center gap-2">
+                  <span class="text-[10px] uppercase tracking-wide text-slate-500">Casting ability</span>
+                  <select
+                    class="rounded border border-slate-700 bg-slate-950 px-2 py-1 uppercase"
+                    bind:value={featDraftSpellAbility}
+                  >
+                    <option value="">class default</option>
+                    {#each ['int', 'wis', 'cha'] as ab}
+                      <option value={ab}>{ab}</option>
+                    {/each}
+                  </select>
+                </label>
               </div>
             {/if}
           </div>
@@ -4310,14 +4386,20 @@
         <span>Name</span><span class="text-center">Qty</span><span class="text-right">Weight</span><span></span>
       </div>
       <ul class="mb-3 divide-y divide-slate-800" aria-label="Inventory">
-        {#each charDoc.inventory as slot, i}
+        {#each inventoryByContainer(invRows) as { row, heading } (row.index)}
+          {@const slot = row.slot}
+          {@const i = row.index}
           {@const meta = slot.contentKind === 'custom' ? undefined : itemMeta(slot.contentSlug)}
-          {@const row = invRows[i]}
+          {#if heading}
+            <li class="pt-3 pb-1 text-xs font-semibold text-emerald-300/80" data-testid="inventory-container">
+              In {heading.name} <span class="font-normal text-slate-500">({heading.count})</span>
+            </li>
+          {/if}
           <li class="py-2 text-sm" data-testid="inventory-row">
-            <div class="grid grid-cols-[1fr_4rem_5rem_15rem] items-center gap-3">
+            <div class="grid grid-cols-[1fr_4rem_5rem_15rem] items-center gap-3 {row?.quantity === 0 ? 'opacity-50' : ''}">
             <div class="min-w-0">
               {#if renamingIndex === i}
-                <form class="flex gap-1" on:submit|preventDefault={() => commitRename(i)}>
+                <form class="flex flex-wrap gap-1" on:submit|preventDefault={() => commitRename(i)}>
                   <!-- svelte-ignore a11y-autofocus -->
                   <input
                     class="w-full rounded border border-slate-600 bg-slate-950 px-1 py-0.5 text-sm"
@@ -4326,6 +4408,13 @@
                     aria-label="Display name"
                     autofocus
                     bind:value={renameDraft}
+                  />
+                  <input
+                    class="min-w-0 flex-1 rounded border border-slate-600 bg-slate-950 px-1 py-0.5 text-xs"
+                    maxlength="200"
+                    placeholder="Kept in (e.g. Backpack)"
+                    aria-label="Container"
+                    bind:value={containerDraft}
                   />
                   <button type="submit" class="text-xs text-emerald-300">save</button>
                   <button type="button" class="text-xs text-slate-500" on:click={() => (renamingIndex = null)}>cancel</button>
@@ -4404,6 +4493,9 @@
               {#if row?.baseName}
                 <span class="ml-1 text-[10px] text-slate-500">({row.baseName})</span>
               {/if}
+              {#if row?.quantity === 0}
+                <span class="ml-1 rounded border border-slate-700 px-1 text-[9px] uppercase tracking-wide text-slate-400" title="Quantity 0">none left</span>
+              {/if}
               {#if row?.custom}
                 <span class="ml-1 rounded border border-slate-700 px-1 text-[9px] uppercase tracking-wide text-slate-400">custom</span>
               {/if}
@@ -4458,6 +4550,15 @@
             </div>
             </div>
 
+            <!-- A campaign's own item says so on its row (AGENTS.md: other
+                 rows' prose stays out of the sheet). -->
+            {#if itemRowData(slot).showDescription === true && meta?.description}
+              <details open class="mt-1 pl-3 text-xs text-slate-400" data-testid="item-description">
+                <summary class="cursor-pointer text-[10px] uppercase tracking-wide text-slate-500">Description</summary>
+                <p class="mt-1 max-w-prose whitespace-pre-wrap leading-relaxed">{meta.description}</p>
+              </details>
+            {/if}
+
             <!-- Item choice slots (parametric spell / base weapon) -->
             {#if slot.equipped && choiceDecls(slot).length > 0}
               <div class="mt-2 flex flex-col gap-1 pl-3">
@@ -4473,7 +4574,7 @@
                         on:change={(e) => setItemChoice(i, 'spell', selectValue(e))}
                       >
                         <option value="">— pick a spell —</option>
-                        {#each spellChoiceOptions(c.decl) as opt (opt.pickerId)}
+                        {#each spellChoiceOptions(c.decl, spellOptions) as opt (opt.pickerId)}
                           <option value={opt.slug}>
                             {opt.name} (L{opt.level}{opt.school ? `, ${opt.school}` : ''})
                           </option>
@@ -4513,6 +4614,8 @@
             {#if slot.equipped && spellStorageOf(slot)}
               {@const storage = spellStorageOf(slot)}
               {@const total = storedLevelsTotal(slot)}
+              {@const free = Math.max(0, (storage?.maxLevels ?? 0) - total)}
+              {@const problem = draftProblem(spellOptions, storeSlug, storeLevel, free)}
               <div class="mt-2 pl-3">
                 <div class="text-xs text-slate-400">
                   Stored spells
@@ -4525,7 +4628,7 @@
                     {#each slot.stored ?? [] as st, si}
                       <li class="flex items-center gap-2 text-xs text-slate-300">
                         <span>
-                          {spellOptions.find((s) => s.slug === st.slug)?.name ?? st.slug}
+                          {contentLookup({ kind: 'spell', slug: st.slug })?.name ?? st.slug}
                           <span class="text-slate-500">
                             · L{st.level}{st.dc != null ? ` · DC ${st.dc}` : ''}{st.attackBonus != null ? ` · +${st.attackBonus} atk` : ''}{st.label ? ` · ${st.label}` : ''}
                           </span>
@@ -4545,12 +4648,14 @@
                 <div class="mt-1 flex flex-wrap items-center gap-1 text-xs">
                   <select
                     class="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs"
-                    bind:value={storeSlug}
-                    disabled={busy}
+                    value={storeSlug}
+                    disabled={busy || free === 0}
+                    aria-label="Spell to store"
                     use:wantsOptions={'spell'}
+                    on:change={(e) => pickStoredSpell(selectValue(e))}
                   >
-                    <option value="">— store a spell —</option>
-                    {#each spellOptions as opt (opt.pickerId)}
+                    <option value="">{free === 0 ? '— full —' : '— store a spell —'}</option>
+                    {#each storableSpells(spellOptions, free) as opt (opt.slug)}
                       <option value={opt.slug}>{opt.name} (L{opt.level})</option>
                     {/each}
                   </select>
@@ -4558,7 +4663,7 @@
                     lvl
                     <input
                       class="w-12 rounded border border-slate-700 bg-slate-950 px-1 py-0.5"
-                      type="number" min="0" max="9" bind:value={storeLevel} disabled={busy}
+                      type="number" min="1" max={Math.min(9, free)} aria-label="Stored level" bind:value={storeLevel} disabled={busy}
                     />
                   </label>
                   <label class="flex items-center gap-1 text-slate-500">
@@ -4581,11 +4686,12 @@
                   />
                   <button
                     class="rounded bg-emerald-700 px-2 py-0.5 text-xs hover:bg-emerald-600 disabled:opacity-50"
-                    disabled={busy || !storeSlug}
-                    on:click={() => addStoredSpell(i)}
+                    disabled={busy || !storeSlug || !!problem}
+                    on:click={() => addStoredSpell(i, free)}
                   >
                     Store
                   </button>
+                  {#if problem}<span class="text-amber-300">{problem}</span>{/if}
                 </div>
                 <PickerStatus status={pickerStatus.spell} label="spells" onRetry={() => wantOptions('spell')} />
               </div>

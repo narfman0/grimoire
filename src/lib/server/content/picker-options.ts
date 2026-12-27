@@ -85,7 +85,8 @@ export interface FeatOption extends OptionBase {
     savingThrow?: { allowedAbilities?: string[] };
     language?: { allowedLanguages?: string[] };
     toolProficiency?: { allowedTools?: string[] };
-    spell?: { picks?: number; level?: number; allowedSpells?: string[] };
+    /** Also the item spell-choice keys (allowedLevels, allowedClasses, …). */
+    spell?: { picks?: number; level?: number; allowedSpells?: string[]; [key: string]: unknown };
     feature?: { allowedFeatures?: string[]; category?: string };
   } | null;
   description?: string;

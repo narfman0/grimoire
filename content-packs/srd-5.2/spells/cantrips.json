@@ -647,7 +647,27 @@
           "type": "utility",
           "name": "Shillelagh",
           "cost": "bonus",
-          "note": "Imbue a Club or Quarterstaff for 1 minute: its damage die becomes a d8 (d10 at level 5, d12 at level 11, 2d6 at level 17), it can deal Force damage instead of its normal type, and you can use your spellcasting ability instead of Strength for its attack and damage rolls. The imbued attack surfaces as its own '<Shillelagh> Using <weapon>' action (weaponCantrip)."
+          "note": "Imbue a Club or Quarterstaff for 1 minute: its damage die becomes a d8 (d10 at level 5, d12 at level 11, 2d6 at level 17), it can deal Force damage instead of its normal type, and you can use your spellcasting ability instead of Strength for its attack and damage rolls. While it is off the imbued attack is listed as '<Shillelagh> Using <weapon>'; switched on, it is the weapon's own attack (weaponCantrip)."
+        }
+      ],
+      "activations": [
+        {
+          "id": "shillelagh-active",
+          "name": "Shillelagh",
+          "description": "The chosen Club or Quarterstaff uses the spell's damage die, may use your spellcasting ability, and can deal Force damage. Ends if you cast it again or let go of the weapon.",
+          "cost": "bonus",
+          "duration": {
+            "value": 1,
+            "units": "minute"
+          },
+          "condition": "shillelagh-active",
+          "variantsFromWeapons": {
+            "modifiers": [],
+            "weapons": [
+              "club",
+              "quarterstaff"
+            ]
+          }
         }
       ],
       "weaponCantrip": {
@@ -656,7 +676,11 @@
           "dice": "1d8",
           "scalesWithCharacterLevel": { "at5": "1d10", "at11": "1d12", "at17": "2d6" }
         },
-        "ability": "spellcasting-if-higher"
+        "ability": "spellcasting-if-higher",
+        "activation": "shillelagh-active",
+        "damageTypeOptions": [
+          "force"
+        ]
       }
     }
   },

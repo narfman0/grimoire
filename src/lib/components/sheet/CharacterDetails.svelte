@@ -29,6 +29,7 @@
     { key: 'flaws', label: 'Flaws' },
     { key: 'appearance', label: 'Character Appearance' },
     { key: 'alliesAndOrganizations', label: 'Allies & Organizations' },
+    { key: 'enemies', label: 'Enemies' },
     { key: 'backstory', label: 'Character Backstory' },
     { key: 'additionalNotes', label: 'Additional Notes' }
   ];

@@ -802,7 +802,7 @@
           "name": "Mass Healing Word",
           "cost": "bonus",
           "heal": {
-            "amount": "1d4 + spellMod"
+            "amount": "2d4 + spellMod"
           },
           "scalesWithSlotLevel": {
             "perSlotAbove": 3,

@@ -857,11 +857,11 @@
           "name": "Healing Word",
           "cost": "bonus",
           "heal": {
-            "amount": "1d4 + spellMod"
+            "amount": "2d4 + spellMod"
           },
           "scalesWithSlotLevel": {
             "perSlotAbove": 1,
-            "addDice": "1d4"
+            "addDice": "2d4"
           },
           "target": {
             "affects": "creature",

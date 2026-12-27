@@ -66,11 +66,17 @@ function weaponMatches(
 }
 
 /** Mutates `actions`: attaches riders to matching weapon attacks and
- *  appends die-replacing variants. Returns the appended actions. */
+ *  appends die-replacing variants. Returns the appended actions.
+ *
+ *  `activeWeapon(id)`: the state of the activation a cantrip declares —
+ *  undefined while it is off, else the weapon slug picked for it (null when
+ *  none was). An active one changes the weapon's own attack instead of
+ *  appending a variant. */
 export function applyWeaponCantrips(
   actions: Action[],
   content: ContentLookup,
-  stats: Pick<StatBlock, 'abilities' | 'spellcastingAbility' | 'totalLevel'>
+  stats: Pick<StatBlock, 'abilities' | 'spellcastingAbility' | 'totalLevel'>,
+  activeWeapon: (activationId: string) => string | null | undefined = () => undefined
 ): Action[] {
   const added: Action[] = [];
   const spellCasts = actions.filter((a) => a.sourceContent.kind === 'spell');
@@ -101,13 +107,21 @@ export function applyWeaponCantrips(
 
     if (decl.damageDie && typeof decl.damageDie.dice === 'string') {
       const die = scaledCantripDice(decl.damageDie, stats.totalLevel);
+      const picked = decl.activation ? activeWeapon(decl.activation) : undefined;
+      // One casting imbues one weapon: the picked one, else the first held.
+      const imbued =
+        picked === undefined
+          ? undefined
+          : (weapons.find((w) => w.sourceContent.slug === picked) ?? (picked === null ? weapons[0] : undefined));
       for (const w of weapons) {
+        // While the spell is on, its other weapons are plain weapons.
+        if (imbued && w !== imbued) continue;
         const rolls = w.damageRolls ?? [];
         if (rolls.length === 0) continue;
         let attackBonus = w.attackBonus!;
         let first = replaceLeadingDice(rolls[0].formula, die);
         let attackAbility: AbilityKey | undefined = w.attackAbility;
-        const spellAb = stats.spellcastingAbility;
+        const spellAb = cast.castingAbility ?? stats.spellcastingAbility;
         if (decl.ability === 'spellcasting-if-higher' && spellAb && w.attackAbility) {
           const delta = stats.abilities[spellAb].mod - stats.abilities[w.attackAbility].mod;
           if (delta > 0) {
@@ -115,6 +129,19 @@ export function applyWeaponCantrips(
             first = bumpFlat(first, delta);
             attackAbility = spellAb;
           }
+        }
+        if (w === imbued) {
+          w.attackBonus = attackBonus;
+          if (attackAbility) w.attackAbility = attackAbility;
+          w.damageRolls = [{ ...rolls[0], formula: first }, ...rolls.slice(1)];
+          w.imbuedBy = {
+            spell: { kind: 'spell', slug },
+            name: row.name,
+            ...(decl.damageTypeOptions?.length ? { damageTypeOptions: decl.damageTypeOptions } : {})
+          };
+          // The die no longer depends on the grip.
+          delete w.versatile;
+          continue;
         }
         const weaponRow = content(w.sourceContent);
         const weaponName = weaponRow?.name ?? w.name.replace(/\s+Attack$/, '');
@@ -130,6 +157,7 @@ export function applyWeaponCantrips(
           appliedModifiers: [...(w.appliedModifiers ?? [])]
         };
         delete variant.cantripRiders;
+        delete variant.versatile;
         added.push(variant);
       }
     }

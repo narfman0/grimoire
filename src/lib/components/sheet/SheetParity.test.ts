@@ -66,9 +66,9 @@ describe('Sheet — D&D Beyond parity sections (Ray)', () => {
     const { getByLabelText } = renderSheet();
     const table = getByLabelText('Weapon Attacks & Cantrips');
     const rows = [...table.querySelectorAll('tbody tr')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim())
+      [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim().replace(/\s+/g, ' '))
     );
-    expect(rows).toContainEqual(['Quarterstaff', '+2', '1d6-2 Bludgeoning', 'Simple, Versatile, Topple']);
+    expect(rows).toContainEqual(['Quarterstaff', '+2', '1d6-2 Bludgeoning 1d8-2 Bludgeoning (two-handed)', 'Simple, Versatile, Topple']);
     expect(rows).toContainEqual(['Fire Bolt', '+9', '3d10 Fire', 'V/S']);
     expect(rows).toContainEqual(['Claws', '+2', '1d6-2 Slashing', '']);
     // Unequipped weapons stay out.

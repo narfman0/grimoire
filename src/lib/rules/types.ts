@@ -22,6 +22,8 @@ export interface ContentRef {
    *  two authors' same-slug homebrew on the same sheet. */
   authorUserId?: string | null;
   choices?: Record<string, unknown>;
+  /** Where a feat was taken ("Fighter 12"). Display-only. */
+  gainedAt?: string;
 }
 
 export interface ClassEntry {
@@ -65,6 +67,9 @@ export interface InventorySlot {
   /** Per-unit weight override in lb (players can zero a weight); else the
    *  item row's `data.weight`. */
   weight?: number;
+  /** Name of the container the item is in ("Backpack"). Display grouping
+   *  only: weight and equipped state don't look at it. */
+  container?: string;
 }
 
 /** `InventorySlot.contentKind` for free-text items with no content row —
@@ -90,6 +95,7 @@ export interface CharacterDetails {
   bonds?: string;
   flaws?: string;
   alliesAndOrganizations?: string;
+  enemies?: string;
   additionalNotes?: string;
 }
 
@@ -156,6 +162,10 @@ export interface CharacterDocument {
    *  picks live on the per-level feature row instead). Keyed by subclass
    *  slug. */
   subclassChoices?: Record<string, Record<string, unknown>>;
+  /** Optional rules a table hands a character that no class, species or
+   *  feat grants (Circle Magic Casting). Refs to `feature` rows; they load
+   *  like any other feature. */
+  optionalFeatures?: ContentRef[];
   /** Per-resource counter keyed by resource id (see derive().resources[].id). */
   resourcesSpent?: Record<string, number>;
   /** Whether the character has already used their action slot this turn.
@@ -739,6 +749,13 @@ export interface WeaponCantripDeclaration {
   riders?: Array<{ dice: string; type: string; label?: string; scalesWithCharacterLevel?: Record<string, string> }>;
   damageDie?: { dice: string; scalesWithCharacterLevel?: Record<string, string> };
   ability?: 'spellcasting-if-higher';
+  /** Id of the row's activation that turns the cantrip on (Shillelagh). While
+   *  it is off the imbued attack is listed as its own "<Spell> Using
+   *  <Weapon>" action; while it is on, the chosen weapon's own attack
+   *  carries the die instead (Action.imbuedBy). */
+  activation?: string;
+  /** Damage types the imbued weapon may deal instead of its own. */
+  damageTypeOptions?: string[];
 }
 
 export interface Action {
@@ -760,6 +777,18 @@ export interface Action {
   range?: { value: number; units: string };
   attackBonus?: number;
   damageRolls?: Array<{ formula: string; type: string }>;
+  /** Hit points a healing activity restores, with the caster's modifier in
+   *  ("2d4+1"). Absent when the amount isn't a dice formula or a number. */
+  healing?: string;
+  /** A Versatile weapon swung with two hands: the bigger die, without
+   *  bonuses that need the other hand free of the weapon (Dueling). */
+  versatile?: { attackBonus?: number; damageRolls: Array<{ formula: string; type: string }> };
+  /** Set while a weapon cantrip is active on this attack's weapon
+   *  (Shillelagh); the attack's numbers already include it. */
+  imbuedBy?: { spell: { kind: string; slug: string }; name: string; damageTypeOptions?: string[] };
+  /** The spellcasting ability this spell uses when it isn't the character's
+   *  own (Magic Initiate's pick). */
+  castingAbility?: AbilityKey;
   saveDC?: { ability: string; value: number };
   attackAbility?: AbilityKey;
   attackRange?: 'melee' | 'ranged';
@@ -1963,7 +1992,11 @@ export interface ActivationDeclaration {
    *  Weapon / Elemental Weapon that enchant "the weapon you touched"
    *  rather than all weapons. Mutually exclusive with `variants[]` —
    *  authoring both is a content bug. */
-  variantsFromWeapons?: { modifiers: Array<Record<string, unknown>> };
+  variantsFromWeapons?: {
+    modifiers: Array<Record<string, unknown>>;
+    /** Only these weapons (slug or base weapon) are offered. */
+    weapons?: string[];
+  };
   /** Per-rest variant pick. When set, the player picks one of the
    *  declared `variants[]` at the end of the named rest and that pick
    *  remains in effect until the next matching rest, at which point it

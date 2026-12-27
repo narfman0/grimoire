@@ -126,7 +126,9 @@ const ContentRefSchema = z.object({
    *  the stamp on every PATCH, so same-slug homebrew resolution silently
    *  degraded to the fallback path. */
   authorUserId: z.string().nullable().optional(),
-  choices: z.record(z.string(), z.unknown()).optional()
+  choices: z.record(z.string(), z.unknown()).optional(),
+  /** Mirrors ContentRef.gainedAt ("Fighter 12"). */
+  gainedAt: z.string().max(60).optional()
 });
 
 const ClassEntrySchema = z.object({
@@ -169,7 +171,9 @@ const InventorySlotSchema = z.object({
   /** Display-name override; the only name a `custom` slot has. */
   name: z.string().max(200).optional(),
   /** Per-unit weight override in lb (else the item row's data.weight). */
-  weight: z.number().nonnegative().optional()
+  weight: z.number().nonnegative().optional(),
+  /** Mirrors InventorySlot.container. */
+  container: z.string().max(200).optional()
 });
 
 const DetailText = z.string().max(20000).optional();
@@ -232,6 +236,9 @@ export const CharacterDocument = z
     /** Player picks declared on the subclass row itself (rare — most
      *  subclass picks live on the per-level feature row instead). */
     subclassChoices: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+    /** Optional rules no class, species or feat grants. Mirrors
+     *  CharacterDocument.optionalFeatures. */
+    optionalFeatures: z.array(ContentRefSchema).max(50).optional(),
     /** Per-activation player state. Keyed by activation id from
      *  data.activations[].id on the source row. */
     activations: z
@@ -358,6 +365,7 @@ export const CharacterDocument = z
         bonds: DetailText,
         flaws: DetailText,
         alliesAndOrganizations: DetailText,
+        enemies: DetailText,
         additionalNotes: DetailText
       })
       .optional()

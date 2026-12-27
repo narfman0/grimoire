@@ -208,6 +208,18 @@ A `cast-spell` activity references a pick parametrically: `spell: { "fromChoice"
 
 Unresolvable stored slugs are skipped silently — a character-state gap, not a pack-authoring error.
 
+### Versatile grip
+
+A melee weapon row with the `versatile` property and `versatileDamage` gets a second line on its attack, `Action.versatile`: the two-handed die, run through the same action modifiers. A modifier that needs the other hand free of the weapon declares `"grip": "one-handed"` (Dueling) and is left off that line.
+
+### Weapon cantrips as activations
+
+`data.weaponCantrip` (Shillelagh) lists the imbued attack as its own "\<Spell\> Using \<Weapon\>" action. When it names one of the row's activations (`"activation": "shillelagh-active"`), switching that on moves the die and ability onto the chosen weapon's own attack instead (`Action.imbuedBy`) and drops the separate line. `damageTypeOptions` lists damage types the wielder may deal instead. The activation's `variantsFromWeapons.weapons` limits the weapons offered, by slug or base weapon.
+
+### Showing an item's description
+
+The sheet doesn't render row prose. A campaign's own item can opt in with `"showDescription": true`; never set it on a book's row.
+
 ### Creature-type wards
 
 An activation may declare `ward: { creatureTypes: string[], radiusFt?, barrier? }` (scrolls of protection, icon of ravenloft, condensed order). It mirrors verbatim onto `AvailableActivation.ward` and the activation panel renders a compact "Wards vs fiends (5 ft radius) — DM adjudicates" line while the toggle is available. Pure display contract: the engine validates nothing (any creature-type slug is legal, homebrew included) and the runtime enforces nothing — the DM adjudicates what the ward blocks. `barrier: true` marks a physical can't-cross barrier vs a mere-hindrance ward. A malformed block (missing/empty `creatureTypes`) is dropped silently.
@@ -535,6 +547,14 @@ derive() pulls flagged modifiers out of the base modifier set *before* phase 2 �
 `CompanionState.isMount: true` designates which companion is the mount; it mirrors onto `DerivedCompanion.isMount`. There is no position model, so "mounted" is a player-declared state and nothing is written across creatures automatically — this is a display contract, deliberately.
 
 **Not covered**: piloted vehicles (apparatus of Kwalish, spelljamming helms, the wheel of wind and water). Those want a vehicle entity with its own AC/HP/crew stations and lever actions, which is a different model from "a companion that carries you"; they stay cataloged.
+
+### Feat spell picks
+
+A feat's `choices.spell` takes the item spell-choice limits (`allowedLevels`, `allowedClasses`, …) and `"freeCast": { "per": "long-rest", "uses": 1 }`, which gives each picked spell of level 1+ its own free-cast pool. The character's pick records the feat's casting ability as `choices.spell.ability`; those spells use it for DC, attack and healing instead of the class's.
+
+### Optional features
+
+`CharacterDocument.optionalFeatures` lists `feature` refs a table hands a character that no class, species or feat grants (Circle Magic Casting). They load like any other feature and get their own section under Features & Traits.
 
 ### Skill / ability-check advantage
 

@@ -93,7 +93,9 @@ describe('sheet-model (Ray)', () => {
 
   it('spell table: groups, slots, columns and item spells', () => {
     const groups = spellTable(ray.CHARACTER, derived, lookup);
+    // CI has no book packs: those spells sit under "Not found".
     expect(groups.map((g) => g.label)).toEqual([
+      'Not found (missing content)',
       'Cantrips (At Will)',
       '1st Level',
       '2nd Level',
@@ -102,7 +104,7 @@ describe('sheet-model (Ray)', () => {
       '5th Level',
       '6th Level'
     ]);
-    expect(groups.map((g) => g.slots?.max ?? null)).toEqual([null, 4, 3, 3, 3, 2, 1]);
+    expect(groups.map((g) => g.slots?.max ?? null)).toEqual([null, null, 4, 3, 3, 3, 2, 1]);
     const all = groups.flatMap((g) => g.rows);
     // 34 known spells + Driftglobe's Light and Daylight.
     expect(all).toHaveLength(36);

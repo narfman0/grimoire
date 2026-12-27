@@ -36,7 +36,7 @@ describe('SpellListTable', () => {
     const cantrips = getByTestId('spell-level-0');
     const fireBolt = within(cantrips).getByText('Fire Bolt').closest('tr')!;
     const cells = [...fireBolt.querySelectorAll('td')].map((td) => td.textContent?.trim());
-    expect(cells.slice(1, 8)).toEqual(['Fire Bolt', 'Wizard', '+9', '1A', '120 ft.', 'V,S', 'Instantaneous']);
+    expect(cells.slice(1, 9)).toEqual(['Fire Bolt', 'Wizard', '+9', '3d10 Fire', '1A', '120 ft.', 'V,S', 'Instantaneous']);
     expect(within(cantrips).getByText('Driftglobe')).toBeTruthy();
     const third = getByTestId('spell-level-3');
     expect(within(third).getByText('Phantom Steed').closest('td')!.textContent).toContain('[R]');

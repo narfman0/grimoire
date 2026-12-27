@@ -21,7 +21,13 @@
       <tbody class="divide-y divide-slate-800">
         {#each rows as r (r.id)}
           <tr class={r.unavailable ? 'opacity-40' : ''} title={r.unavailable ?? ''}>
-            <td class="py-1 pr-2 text-slate-200">{r.name}</td>
+            <td class="py-1 pr-2 text-slate-200">
+              {r.name}
+              {#if r.imbuedBy}<span
+                  class="ml-1 rounded border border-emerald-700 bg-emerald-950/40 px-1 text-[9px] uppercase tracking-wide text-emerald-300"
+                  title="{r.imbuedBy} is active on this weapon">{r.imbuedBy} active</span
+                >{/if}
+            </td>
             <td class="py-1 pr-2 font-mono">
               {r.hit}
               {#if r.advantage}<span
@@ -29,7 +35,12 @@
                   title="Advantage on this attack roll">ADV</span
                 >{/if}
             </td>
-            <td class="py-1 pr-2 font-mono">{r.damage}</td>
+            <td class="py-1 pr-2 font-mono">
+              {r.damage}
+              {#if r.versatile}
+                <div class="text-xs text-slate-400" title="Versatile: damage when held with two hands">{r.versatile} (two-handed)</div>
+              {/if}
+            </td>
             <td class="py-1 text-xs text-slate-400">{r.notes}</td>
           </tr>
         {/each}

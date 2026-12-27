@@ -219,6 +219,21 @@ export function inventoryRows(doc: CharacterDocument, lookup: ContentLookup): In
   });
 }
 
+/** Inventory order for display: loose items first, then each container's
+ *  (in order of first use). `heading` is set on a container's first row. */
+export function inventoryByContainer(
+  rows: InventoryRow[]
+): Array<{ row: InventoryRow; heading: { name: string; count: number } | null }> {
+  const groups = new Map<string, InventoryRow[]>([['', []]]);
+  for (const r of rows) {
+    const key = r.slot.container?.trim() ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups].flatMap(([name, list]) =>
+    list.map((row, i) => ({ row, heading: name && i === 0 ? { name, count: list.length } : null }))
+  );
+}
+
 export function totalCarriedWeight(rows: InventoryRow[]): number {
   const sum = rows.reduce((acc, r) => acc + (r.totalWeight ?? 0), 0);
   return Math.round(sum * 100) / 100;
@@ -372,6 +387,11 @@ interface ActionLike {
   cantripRiders?: Array<{ name: string; damage: Array<{ formula: string; type: string }> }>;
   /** Set on a weapon-cantrip attack variant (Shillelagh Using Colossus). */
   viaWeapon?: { slug: string; name: string };
+  /** See the same fields on Action. */
+  healing?: string;
+  versatile?: { damageRolls: Array<{ formula: string; type: string }> };
+  imbuedBy?: { spell: { slug: string }; name: string; damageTypeOptions?: string[] };
+  castingAbility?: string;
 }
 
 interface ResourceLike {
@@ -541,6 +561,10 @@ export interface AttackRow {
   hit: string;
   damage: string;
   notes: string;
+  /** Damage when a Versatile weapon is swung with two hands. */
+  versatile?: string;
+  /** The spell currently on the weapon (Shillelagh). */
+  imbuedBy?: string;
   /** Why it can't be used right now (a cantrip while raging). */
   unavailable?: string;
   /** The attack roll has Advantage (Reckless Attack on). */
@@ -605,7 +629,7 @@ export function weaponAttackRows(
     const kind = a.sourceContent.kind;
     const row = lookup?.({ kind, slug: a.sourceContent.slug });
     const data = (row?.data ?? {}) as Record<string, unknown>;
-    const damage = (a.damageRolls ?? []).map((r) => `${r.formula} ${titleCase(r.type)}`).join(' + ');
+    const damage = rollsText(a.damageRolls ?? []);
     if (kind === 'spell') {
       const level = typeof data.level === 'number' ? data.level : null;
       if (level !== 0) continue;
@@ -658,6 +682,11 @@ export function weaponAttackRows(
       const range = rangeNote(data.thrownRange) ?? rangeNote(data.range);
       if (range) notes.push(range);
     }
+    if (a.imbuedBy) {
+      const types = [a.damageRolls?.[0]?.type, ...(a.imbuedBy.damageTypeOptions ?? [])].filter(Boolean) as string[];
+      notes.push('Magical');
+      if (types.length > 1) notes.push(types.map(titleCase).join(' or '));
+    }
     for (const rider of a.cantripRiders ?? []) {
       notes.push(`${rider.name}: ${rider.damage.map((d) => `${d.formula} ${titleCase(d.type)}`).join(', ')}`);
     }
@@ -667,6 +696,8 @@ export function weaponAttackRows(
       hit: fmtMod(a.attackBonus),
       damage,
       notes: notes.join(', '),
+      ...(a.versatile ? { versatile: rollsText(a.versatile.damageRolls) } : {}),
+      ...(a.imbuedBy ? { imbuedBy: a.imbuedBy.name } : {}),
       ...(a.advantage ? { advantage: true } : {})
     });
   }
@@ -693,7 +724,8 @@ const SOURCE_ABBR: Record<string, string> = {
   'tashas-cauldron-of-everything': 'TCoE',
   'xanathars-guide-to-everything': 'XGtE',
   'elemental-evil-players-companion': 'EEPC',
-  'fizbans-treasury-of-dragons': 'FToD'
+  'fizbans-treasury-of-dragons': 'FToD',
+  'forgotten-realms-heroes-of-the-forgotten-kingdoms': 'FRHoF'
 };
 
 export function sourceLabel(source: string | null | undefined): string {
@@ -886,6 +918,24 @@ export function featuresAndTraits(
       entries.push(...subEntries);
     }
     sections.push({ key: `class:${c.slug}`, title: `${className} Features`, entries });
+  }
+
+  if (doc.optionalFeatures?.length) {
+    sections.push({
+      key: 'optional',
+      title: 'Optional Features',
+      entries: doc.optionalFeatures.map((f, i) => {
+        const row = lookup({ kind: 'feature', slug: f.slug, authorUserId: f.authorUserId ?? undefined });
+        return {
+          key: `optional:${f.slug}:${i}`,
+          name: row?.name ?? titleCase(f.slug),
+          source: sourceLabel(row?.source),
+          level: null,
+          badges: badgesFor(f.slug, 'feature', derived),
+          choices: []
+        };
+      })
+    });
   }
 
   // Species traits: the row's named traits plus any feature rows it pulls
@@ -1082,6 +1132,8 @@ export interface SpellRow {
   /** null = not preparable from this list (cantrips, item spells). */
   prepared: boolean | null;
   saveAtk: string;
+  /** Damage or healing with the caster's numbers in ("2d4+1 Healing"). */
+  effect: string;
   time: string;
   range: string;
   components: string;
@@ -1091,13 +1143,53 @@ export interface SpellRow {
 }
 
 export interface SpellLevelGroup {
+  /** 0–9, or -1 for spells whose content row wasn't found. */
   level: number;
   label: string;
   slots: { max: number; used: number } | null;
   rows: SpellRow[];
 }
 
+/** "1d6 Fire + 2d4"; an untyped roll shows its dice only. */
+function rollsText(rolls: Array<{ formula: string; type: string }>): string {
+  return rolls
+    .map((r) => (r.type && r.type !== 'untyped' ? `${r.formula} ${titleCase(r.type)}` : r.formula))
+    .join(' + ');
+}
+
+/** A spell's damage or healing: the character's own cast action when there
+ *  is one, else the row's base dice (a known spell that isn't prepared has
+ *  no action). */
+function spellEffect(
+  data: Record<string, unknown>,
+  cast: ActionLike | undefined,
+  weapon: ActionLike | undefined
+): string {
+  if (weapon?.damageRolls?.length) return rollsText(weapon.damageRolls);
+  if (cast?.healing) return `${cast.healing} Healing`;
+  if (cast?.damageRolls?.length) return rollsText(cast.damageRolls);
+  if (cast) return '--';
+  const act = (Array.isArray(data.activities) ? data.activities[0] : undefined) as
+    | {
+        heal?: { amount?: unknown };
+        damage?: { parts?: Array<{ dice?: unknown; type?: unknown }> };
+        attack?: { damage?: Array<{ dice?: unknown; type?: unknown }> };
+      }
+    | undefined;
+  const amount = act?.heal?.amount;
+  if (typeof amount === 'number' || (typeof amount === 'string' && /^\d/.test(amount)))
+    return `${String(amount).replace(/\s*\+\s*spellMod/, ' + mod')} Healing`;
+  const parts = (act?.damage?.parts ?? act?.attack?.damage ?? []).filter(
+    (p) => typeof p?.dice === 'string' && typeof p?.type === 'string'
+  );
+  return parts.length ? rollsText(parts.map((p) => ({ formula: p.dice as string, type: p.type as string }))) : '--';
+}
+
 const ORDINAL = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+
+/** Group for spells whose content row wasn't found: their level is unknown,
+ *  so they must not pass for cantrips. */
+const UNRESOLVED_LEVEL = -1;
 
 interface SpellDerived {
   stats: {
@@ -1123,17 +1215,33 @@ function spellRowFrom(
     /** The item's cast action, whose to-hit / DC wins (a non-caster's
      *  item cantrip has no character spell attack bonus). */
     actionId?: string;
+    /** The feat's own casting ability; its action has the numbers. */
+    castingAbility?: string;
   }
 ): SpellRow | null {
   const row = lookup({ kind: 'spell', slug, authorUserId: opts.authorUserId ?? undefined });
   const data = (row?.data ?? {}) as Record<string, unknown>;
-  const level = typeof data.level === 'number' ? data.level : 0;
+  const level = !row ? UNRESOLVED_LEVEL : typeof data.level === 'number' ? data.level : 0;
   const ritual = data.ritual === true;
   const act = (Array.isArray(data.activities) ? data.activities[0] : undefined) as
     | { attack?: unknown; save?: { ability?: string }; target?: unknown; type?: string }
     | undefined;
   let saveAtk = '--';
-  const cast = opts.actionId ? derived.actions?.find((a) => a.id === opts.actionId) : undefined;
+  const own = derived.actions?.filter((a) => a.sourceContent.kind === 'spell' && a.sourceContent.slug === slug && !a.viaWeapon);
+  const cast = opts.actionId
+    ? derived.actions?.find((a) => a.id === opts.actionId)
+    : opts.castingAbility
+      ? own?.find((a) => a.castingAbility === opts.castingAbility)
+      : undefined;
+  // The weapon a cantrip turns into its own attack: listed separately while
+  // the spell is off, the weapon's attack itself while it is on.
+  const weapon = opts.actionId
+    ? undefined
+    : derived.actions?.find(
+        (a) =>
+          a.attackBonus != null &&
+          ((a.viaWeapon && a.sourceContent.slug === slug) || a.imbuedBy?.spell.slug === slug)
+      );
   if (cast?.attackBonus != null) saveAtk = fmtMod(cast.attackBonus);
   else if (cast?.saveDC) saveAtk = `${abilityAbbr(cast.saveDC.ability)} ${cast.saveDC.value}`;
   else if (act?.attack && derived.stats.spellAttackBonus != null) saveAtk = fmtMod(derived.stats.spellAttackBonus);
@@ -1142,10 +1250,7 @@ function spellRowFrom(
   else {
     // Weapon cantrip that becomes the weapon (Shillelagh): the imbued
     // weapon attack's to-hit, like D&D Beyond.
-    const via = derived.actions?.find(
-      (a) => a.viaWeapon && a.sourceContent.slug === slug && a.attackBonus != null
-    );
-    if (via) saveAtk = fmtMod(via.attackBonus!);
+    if (weapon) saveAtk = fmtMod(weapon.attackBonus!);
   }
   const area = spellAreaLabel(act?.target);
   const range = spellRangeLabel(data.range);
@@ -1168,6 +1273,7 @@ function spellRowFrom(
     source: opts.source,
     prepared: opts.prepared,
     saveAtk,
+    effect: spellEffect(data, cast ?? own?.[0], weapon),
     time: spellTimeLabel(data.castingTime, ritual),
     range: area ? `${range}/${area}` : range,
     components: letters.join(','),
@@ -1175,6 +1281,14 @@ function spellRowFrom(
     book: sourceLabel(row?.source),
     notes
   };
+}
+
+/** "1 / Long Rest" for a spell a feat lets the character cast without a
+ *  slot, with "(Used)" once it is spent. */
+function freeCastNote(derived: SpellDerived, featSlug: string, spellSlug: string): string | undefined {
+  const pool = derived.resources.find((r) => r.id === `free-cast/${featSlug}/${spellSlug}`);
+  if (!pool) return undefined;
+  return `${usesLabel(pool.max, pool.per)}${pool.used >= pool.max ? ' (Used)' : ''}`;
 }
 
 /** The spell list grouped Cantrips / 1st … 9th like the PDF: known
@@ -1198,24 +1312,28 @@ export function spellTable(
       authorUserId: ref.authorUserId
     });
     if (!r) continue;
-    r.prepared = r.level === 0 ? null : prepared.has(ref.slug);
+    r.prepared = r.level <= 0 ? null : prepared.has(ref.slug);
     rows.push(r);
   }
   // Feat-picked spells (Magic Initiate's two cantrips + level 1 spell),
   // with the feat as their source. The level 1+ pick is always prepared.
   const knownSlugs = new Set(doc.spells.known.map((r) => r.slug));
   for (const feat of doc.feats ?? []) {
-    const picks = (feat.choices?.spell as { spells?: unknown } | undefined)?.spells;
+    const spellPick = feat.choices?.spell as { spells?: unknown; ability?: unknown } | undefined;
+    const picks = spellPick?.spells;
     if (!Array.isArray(picks)) continue;
+    const castingAbility = typeof spellPick?.ability === 'string' ? spellPick.ability : undefined;
     const featName = rowName(lookup, 'feat', feat.slug, feat.authorUserId);
     for (const slug of picks) {
       if (typeof slug !== 'string' || knownSlugs.has(slug)) continue;
       const r = spellRowFrom(`feat:${feat.slug}:${slug}`, slug, lookup, derived, {
         source: featName,
-        prepared: null
+        prepared: null,
+        castingAbility,
+        chargeNote: freeCastNote(derived, feat.slug, slug)
       });
       if (!r) continue;
-      r.prepared = r.level === 0 ? null : true;
+      r.prepared = r.level <= 0 ? null : true;
       rows.push(r);
     }
   }
@@ -1256,6 +1374,9 @@ export function spellTable(
   });
 
   const groups: SpellLevelGroup[] = [];
+  const unresolved = rows.filter((r) => r.level === UNRESOLVED_LEVEL);
+  if (unresolved.length > 0)
+    groups.push({ level: UNRESOLVED_LEVEL, label: 'Not found (missing content)', slots: null, rows: unresolved });
   for (let level = 0; level <= 9; level++) {
     const at = rows.filter((r) => r.level === level);
     const slots = level > 0 ? (derived.stats.spellSlots[level] ?? null) : null;

@@ -103,6 +103,9 @@ export interface VitalsActivationLimit {
   /** Why it can't be started now (derive()'s `blocked`): heavy armor,
    *  Incapacitated, its required activation off. Starting it is refused. */
   blocked?: string;
+  /** Pool one start draws on, on top of its own uses (an item's charges,
+   *  Sorcery Points). Starting is refused when too little is left. */
+  spends?: { key: string; n: number };
 }
 
 /** Bounds an op is clamped to — computed from derive() by whoever applies
@@ -755,6 +758,14 @@ function applyOne(
           usesRemaining = left - 1;
           undo.push({ op: 'restoreActivation', id: op.id, n: 1 });
         }
+        if (op.spendUse && lim.spends) {
+          const { key, n } = lim.spends;
+          const spent = s.resourcesSpent[key] ?? 0;
+          if ((limits.resources[key] ?? 0) - spent < n)
+            throw new VitalsOpError(`not enough ${nameOf(key, limits)} for ${lim.name}`, 'no-uses');
+          s.resourcesSpent[key] = spent + n;
+          undo.push({ op: 'restore', key, n });
+        }
         // Same exclusions toggleActivation applies on the sheet.
         for (const [otherId, other] of Object.entries(limits.activations ?? {})) {
           if (otherId === op.id || !actOf(s, otherId).active) continue;
@@ -1086,7 +1097,10 @@ export function vitalsLimitsFrom(
         ? { endsAtZeroHp: true }
         : {}),
       ...(a.requiresActivation ? { requiresActivation: a.requiresActivation } : {}),
-      ...(a.blocked ? { blocked: a.blocked } : {})
+      ...(a.blocked ? { blocked: a.blocked } : {}),
+      ...(a.spendsResource && resources[a.spendsResource] !== undefined
+        ? { spends: { key: a.spendsResource, n: Math.max(1, a.resourceCost ?? 1) } }
+        : {})
     };
   }
   const zeroHpSavers = zeroHpSaverDecls(derived?.triggers ?? []);

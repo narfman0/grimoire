@@ -164,6 +164,10 @@ export const FeatChoicesSchema = z
         level: z.number().int().min(0).max(9).optional(),
         allowedSpells: z.array(z.string()).optional()
       })
+      // The sheet and engine read more keys (label, allowedLevels,
+      // allowedClasses, freeCast, …); the import stores the parsed body, so
+      // stripping them loses the row's limits.
+      .passthrough()
       .optional(),
     feature: z
       .object({

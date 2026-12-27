@@ -70,14 +70,16 @@ export const CHARACTER: CharacterDocument = {
       version: 1,
       choices: {
         spell: {
-          spells: ['shillelagh', 'guidance', 'healing-word']
+          spells: ['shillelagh', 'guidance', 'healing-word'],
+          ability: 'wis'
         }
       }
     },
     {
       kind: 'feat',
       slug: 'lucky',
-      version: 1
+      version: 1,
+      gainedAt: 'Fighter 12'
     }
   ],
   abilityScores: {
